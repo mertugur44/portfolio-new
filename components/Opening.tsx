@@ -151,7 +151,7 @@ export default function Opening() {
       const want = wanted(box);
       // uzağa atlanınca (bağlantı, klavye, yenileme) aradaki film gösterilmez
       if (t < 0 || reduced || Math.abs(want - t) > 4) t = want;
-      else t += (want - t) * (1 - Math.exp(-dt / 95));
+      else t += (want - t) * (1 - Math.exp(-dt / film.ease(t)));
       if (Math.abs(want - t) < 0.0004) t = want;
 
       const e = 1 - Math.exp(-dt / 260);

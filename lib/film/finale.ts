@@ -1,6 +1,6 @@
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, DROP, HANG, HIT, SWAP, T, WALL_AT } from './timeline';
+import { APPLE_END, DROP, DROP_AT, HANG, HIT, SWAP, T, WALL_AT } from './timeline';
 
 /** Elmanın geri takıldığı yer (çayır resminde): kalın dalın altı. */
 const HOOK: Pt = { x: 0.3325, y: 0.4812 };
@@ -31,7 +31,7 @@ export class Finale {
 
   /** Newton'un başındaki aydınlanma: elma geri kalkınca kitabına döner. */
   awake(t: number) {
-    return T.back(t) > 3.84;
+    return T.back(t) > 3.9;
   }
 
   /**
@@ -155,9 +155,7 @@ export class Finale {
     const { W, H } = f;
     const goal = f.fruit(u, HOOK);
     if (t >= HANG) {
-      // yükselirken az önce durduğu yerlerde izi kalır: zaman geri akar
-      const pace = ramp(t, HANG, HANG + 0.07) * range(u, 3.5, 3.62);
-      f.newton(u, { hook: HOOK, echo: pace, shake: range(u, 3.62, 3.5) * range(u, 3.05, 3.42) });
+      f.newton(u, { hook: HOOK, shake: range(u, 3.58, DROP_AT) * range(u, 3.05, 3.38) });
       this.leaves(t, u);
       return;
     }
@@ -179,7 +177,7 @@ export class Finale {
     const { H, seeds, time } = f;
     const on = ramp(t, HANG - 0.02, HANG + 0.08) * range(u, 3.1, 3.4);
     if (on <= 0) return;
-    const k = range(u, HIT, 3.42);
+    const k = range(u, HIT, 3.38);
     for (let i = 0; i < 70; i++) {
       const q = i * 5;
       const go = clamp(k * 1.5 - seeds[q] * 0.5);

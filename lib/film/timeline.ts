@@ -34,6 +34,8 @@ export const ROOM_END = 14.6;
 export const clock = track(CLOCK);
 
 export const SWAP = 2.15;
+/** Elmanın daldan koptuğu ve başa değdiği an. */
+export const DROP_AT = 3.45;
 export const HIT = 3.95;
 export const HOLE = 4.92;
 export const PRISM = 10.5;
@@ -101,18 +103,19 @@ export const T = {
   night: track([[1.9, 0], [2.5, 1]]),
 
   // Newton: önce resmin tamamı, sonra yavaşça yaklaşma
-  newtonZ: zoomTrack([[2.1, 1.0], [2.8, 1.025], [3.2, 1.12], [HIT, 1.6], [4.5, 1.76], [5.0, 1.9]]),
-  newtonX: track([[2.1, 0.5], [2.8, 0.49], [HIT, 0.4], [5.0, 0.39]]),
-  newtonY: track([[2.1, 0.49], [2.8, 0.49], [3.3, 0.52], [HIT, 0.635], [5.0, 0.65]]),
-  newtonZTall: zoomTrack([[2.1, 0.55], [2.8, 0.6], [3.3, 0.72], [HIT, 1.02], [5.0, 1.18]]),
-  newtonXTall: track([[2.1, 0.58], [2.6, 0.51], [3.2, 0.42], [HIT, 0.365], [5.0, 0.355]]),
-  newtonYTall: track([[2.1, 0.3], [2.8, 0.35], [3.3, 0.45], [HIT, 0.605], [5.0, 0.65]]),
+  // elma koptuktan sonra kamera artık dönmez, yalnız dala doğru pek az yaklaşır (Film.newtonCam)
+  newtonZ: zoomTrack([[2.1, 1.0], [2.7, 1.03], [DROP_AT, 1.5], [HIT, 1.58], [4.5, 1.72], [5.0, 1.86]]),
+  newtonX: track([[2.1, 0.5], [2.7, 0.497], [DROP_AT, 0.405], [HIT, 0.405]]),
+  newtonY: track([[2.1, 0.5], [2.7, 0.501], [DROP_AT, 0.6], [HIT, 0.6]]),
+  newtonZTall: zoomTrack([[2.1, 0.55], [2.7, 0.6], [DROP_AT, 0.95], [HIT, 1.0], [5.0, 1.15]]),
+  newtonXTall: track([[2.1, 0.58], [2.6, 0.51], [DROP_AT, 0.37], [HIT, 0.37]]),
+  newtonYTall: track([[2.1, 0.3], [2.7, 0.35], [DROP_AT, 0.575], [HIT, 0.575]]),
   newtonDolly: track([[2.1, -0.06], [HIT, 0.14], [5.0, 0.2]]),
 
   // elma (ekran boyuna göre)
-  fall: track([[3.5, 0], [HIT, 1]]),
+  fall: track([[DROP_AT, 0], [HIT, 1]]),
   appleSize: zoomTrack([[HIT, 0.042], [4.12, 0.1], [4.4, 0.36], [4.7, 0.98], [HOLE, 1.55], [5.15, 1.95]]),
-  appleRot: track([[HIT, 0.1], [4.15, -0.5], [4.5, -0.16], [4.8, 0.0]]),
+  appleRot: track([[HIT, 0.1], [4.7, 0]]),
 
   // atölye (1 = resmin boyu ekranı kaplar)
   shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [STOPS[0][0], 1.4], [STOPS[2][1], 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
@@ -131,10 +134,10 @@ export const T = {
   obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.03], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),
 
   /** Elma yükselirken kamera Newton'la dala yakın durur; geri sarma başlayınca bırakır. */
-  lean: track([[APPLE_END, 1], [E + 0.76, 1], [E + 1.04, 0]]),
+  lean: track([[APPLE_END, 1], [E + 0.76, 1], [E + 1.06, 0], [E + 1.3, 0]]),
   /** Son bölümde filmin okunduğu eski an: elmanın başa değdiği yerden açılışa kadar geriye. */
   back: track([
-    [APPLE_END, 3.935], [HANG, 3.928], [E + 0.55, 3.82], [E + 0.66, 3.66], [E + 0.78, 3.5], [E + 0.89, 3.36],
+    [APPLE_END, 3.935], [HANG, 3.928], [E + 0.55, 3.82], [E + 0.66, 3.64], [E + 0.78, DROP_AT], [E + 0.89, 3.32],
     // buradan sonrası tek nefes: yavaş kalkar, ortada sabit hızla akar, duvarda yumuşak durur
     [E + 1.0, 3.06], [E + 1.12, 2.62], [E + 1.24, 2.12], [E + 1.36, 1.6], [E + 1.48, 1.08], [E + 1.59, 0.6], [E + 1.68, 0.24], [WALL_AT, 0]]),
 };

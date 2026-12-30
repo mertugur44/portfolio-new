@@ -7,7 +7,7 @@ import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { APPLE_END, BURST, DIVE, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -98,9 +98,7 @@ export class Film {
   tall = false;
   time = 0;
   private now = 0;
-  private shakeAt = -1e9;
   private idea = 0;
-  private lastT = 0;
   private ptr: Pt = { x: 0, y: 0 };
   private born = -1;
   private dots_ = 0;
@@ -235,9 +233,9 @@ export class Film {
     const { gl } = this;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
-    const { idea, shakeAt, lastT } = this;
+    const { idea } = this;
     for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.6, 23.9, 24.4, 24.8, 25.3, TOTAL]) this.scene(t);
-    Object.assign(this, { idea, shakeAt, lastT });
+    this.idea = idea;
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
   }
@@ -249,11 +247,8 @@ export class Film {
     if (this.born < 0) this.born = ms;
     if (!this.opt.reduced) {
       this.time = ms / 1000;
-      if (this.lastT < HIT && t >= HIT) this.shakeAt = ms;
-      const want = this.awake(t) ? 1 : 0;
-      const step = Math.min(1, (ms - (this.prev || ms)) / 70);
-      this.idea = want > this.idea ? Math.min(1, this.idea + step) : Math.max(0, this.idea - step);
-      this.prev = ms;
+      // iki poz üst üste binmesin: değiştiği kare, elmanın başa değdiği karedir
+      this.idea = this.awake(t) ? 1 : 0;
       this.lastT = t;
       this.after.step(t, ms - this.last);
       this.end.step(t, ms - this.last);
@@ -287,18 +282,24 @@ export class Film {
   private awake(t: number) {
     return t >= HIT && (t < APPLE_END || this.end.awake(t));
   }
-  private prev = 0;
   private last = 0;
+  /** Son çizilen an. */
+  private lastT = 0;
 
   /** Hareketi azalt açıkken solma sürüyor mu? */
   get fading() {
     return this.opt.reduced && (this.now - this.still.at < 800 || this.now - this.born < 1700);
   }
 
+  /** Kaydırmayı izleme yumuşaklığı (ms). Elma düşerken artar: tekerleğin kesik adımları düşüşe geçmez. */
+  ease(t: number) {
+    return 95 + 150 * ramp(t, 3.2, DROP_AT) * (1 - ramp(t, 4.1, 4.6));
+  }
+
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
   alive(t: number) {
     if (this.opt.reduced) return this.fading;
-    return t > 4.4 || (t > 1.25 && t < 3.3) || this.now - this.shakeAt < 900 || this.now - this.born < 2200;
+    return t > 4.4 || (t > 1.25 && t < 3.3) || this.now - this.born < 2200;
   }
 
   private target() {
@@ -548,14 +549,19 @@ export class Film {
   lean = 0;
   private newtonCam(t: number) {
     const { W, H, tall } = this;
-    const k = this.opt.reduced ? 1e9 : (this.now - this.shakeAt) / 1000;
-    const amp = k < 0.9 ? Math.exp(-k * 7.5) * H * 0.0125 : 0;
-    const h = (tall ? H * T.newtonZTall(t) : this.cover * T.newtonZ(t)) * (1 + amp / H);
+    const zoom = tall ? T.newtonZTall : T.newtonZ;
+    const h = (tall ? H : this.cover) * zoom(t);
     const dolly = T.newtonDolly(t);
     // dikey ekranda manzara gökyüzüne ve toprağa doğru uzar, orada kenar tutulmaz
     const c = tall ? { x: T.newtonXTall(t), y: T.newtonYTall(t) } : this.hold(T.newtonX(t), T.newtonY(t), h, dolly, 0.6);
-    const ax = W / 2 + Math.sin(k * 61) * amp * 0.65;
-    const ay = H / 2 + Math.cos(k * 53) * amp;
+    if (t > DROP_AT) {
+      // elma düşerken koptuğu dal ekranda kıpırdamaz; böylece elma dümdüz ve yalnız aşağı iner
+      const k = zoom(DROP_AT) / zoom(t);
+      c.x = FRUIT[0] + (c.x - FRUIT[0]) * k;
+      c.y = FRUIT[1] + (c.y - FRUIT[1]) * k;
+    }
+    const ax = W / 2;
+    const ay = H / 2;
     if (this.lean > 0) {
       const mid = [FRUIT[0] + 0.02, 0.548];
       const big = h * (1 + 0.42 * this.lean);
@@ -572,13 +578,11 @@ export class Film {
   fruit(t: number, hook?: Pt) {
     const cam = this.newtonCam(t);
     const f = T.fall(t);
-    // kopmadan önce sapında titrer, sonra hızlanarak düşer
-    const wob = ramp(t, 3.2, 3.5) * (1 - range(f, 0, 0.1));
     const x = hook ? lerp(hook.x, FRUIT[0], ramp(f, 0.3, 1)) : FRUIT[0];
     return {
-      at: cam.at(x + Math.sin(t * 46) * 0.0006 * wob, lerp(hook?.y ?? FRUIT[1], FRUIT[2], f * f)),
+      at: cam.at(x, lerp(hook?.y ?? FRUIT[1], FRUIT[2], f * f)),
       px: FRUIT_SIZE * cam.h,
-      rot: Math.sin(t * 46) * 0.1 * wob + f * f * 0.1,
+      rot: f * f * 0.1,
     };
   }
   /** Çayırdaki bir yerin ekrandaki konumu. */
@@ -587,10 +591,10 @@ export class Film {
   }
 
   /**
-   * Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız; echo: elmanın geride bıraktığı iz;
+   * Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız;
    * hook: elmanın takıldığı dal altı; shake: takılınca titreyen yapraklar.
    */
-  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; echo?: number; hook?: Pt; shake?: number } = {}) {
+  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; hook?: Pt; shake?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
     if (o.zoom && o.to) {
@@ -610,12 +614,6 @@ export class Film {
     this.fill();
 
     if (t >= HIT || o.bare) return;
-    if (o.echo) {
-      for (let i = 6; i > 0; i--) {
-        const g = this.fruit(Math.min(HIT - 0.01, t + i * 0.04), o.hook);
-        this.apple(g.at, g.px * (1 - i * 0.02), g.rot, 0, 0, o.echo * 0.42 * (1 - i / 7));
-      }
-    }
     const a = this.fruit(t, o.hook);
     this.apple(a.at, a.px, a.rot, 0, 0, 1);
   }
@@ -642,15 +640,16 @@ export class Film {
     const start = FRUIT_SIZE * this.newtonCam(HIT).h;
     const unit = tall ? W * 1.5 : H;
     const px = T.appleSize(t) * lerp(start / 0.042, unit, ramp(t, HIT, 4.45));
-    const e = ramp(t, HIT, 4.72);
-    const hop = Math.sin(Math.PI * range(t, HIT, 4.6)) * H * (tall ? 0.09 : 0.13);
+    const e = ramp(t, HIT, 4.6);
+    // başa değince tek küçük sekme, sonra dosdoğru kameraya
+    const up = range(t, HIT, 4.4);
+    const hop = 6.75 * up * (1 - up) ** 2 * H * 0.055;
     const rot = T.appleRot(t);
-    const w = ramp(t, 4.25, 4.78);
     const c = Math.cos(rot);
     const s = Math.sin(rot);
-    const ox = (HILITE[0] * c - HILITE[1] * s) * px * w;
-    const oy = (HILITE[0] * s + HILITE[1] * c) * px * w;
-    const at = { x: lerp(from.x, W * 0.5, e) + hop * 0.35 - ox, y: lerp(from.y, H * 0.5, e) - hop - oy };
+    const ox = (HILITE[0] * c - HILITE[1] * s) * px;
+    const oy = (HILITE[0] * s + HILITE[1] * c) * px;
+    const at = { x: lerp(from.x, W * 0.5 - ox, e), y: lerp(from.y, H * 0.5 - oy, e) - hop };
     this.apple(at, px, rot, ramp(t, HIT, 4.4), ramp(t, 4.5, 5.0), 1 - ramp(t, 4.9, 5.06));
   }
 
