@@ -171,9 +171,9 @@ export default function Opening() {
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
-          {STATIONS.map((s, i) => (
+          {STATIONS.map((s) => (
             <li key={s.place} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <StationNote station={s} below={i === 1} />
+              <StationNote station={s} />
             </li>
           ))}
           {BANDS.map((b) => (

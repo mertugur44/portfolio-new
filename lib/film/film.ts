@@ -23,9 +23,11 @@ const LIGHT_E = [0.68, 0.69, 0.7] as const;
 const WIDE = [0.0072, 0.112] as const;
 /** 7. resimdeki tuval yüzeyi. */
 const CANVAS = [0.258, 0.246, 0.743, 0.671];
-/** Durak yazılarının sahnedeki sol kenarı. İkincisi ışığın altında, masanın karanlık ön yüzündedir. */
-const STOP_X = [0.272, 0.455, 0.524];
-const BELOW = 1;
+/** Durak yazılarının sahnedeki sol kenarı. İkincisi (VAKKO) sahneye değil, ışığın ucuna göre durur. */
+const STOP_X = [0.272, 0, 0.524];
+const AHEAD = 1;
+/** Teleskobun üst ucunun hemen üstü, 6. resimde y. */
+const OVER_SCOPE = 0.478;
 /** Tuvalin eni / boyu; lekelerin yeri bu ölçüyle verilir. */
 const CLOTH_ASPECT = 2.03;
 
@@ -758,7 +760,7 @@ export class Film {
     return out;
   }
 
-  /** Durak yazısının sol alt köşesi: huzmenin üstündeki karanlık duvar ya da masanın karanlık ön yüzü. */
+  /** Durak yazısının sol alt köşesi: huzmenin üstündeki ya da ucunun sağındaki karanlık duvar. */
   private stopAt(t: number, i: number): Pt {
     const { W, H, tall } = this;
     const above = (x: number) => {
@@ -766,18 +768,23 @@ export class Film {
       return lerp(LIGHT_A[1], LIGHT_B[1], s) - 1.3 * lerp(WIDE[0], WIDE[1], s) - 0.03;
     };
     const cam = this.shopCam(t);
+    const [a, b] = STOPS[i];
+    if (!tall && i === AHEAD) {
+      // ışığın ucundan önde, teleskobun üstünde; pencere darsa sola ve huzmenin üstüne çekilir
+      const x = Math.min(W * lerp(0.635, 0.61, range(t, a, b)), W * 0.93 - (this.widths[i] ?? 0) * this.scale);
+      const u = cam.fx + (x - W / 2) / (cam.h * SHOP_ASPECT);
+      const ahead = ramp(x - this.along(cam, T.light(t)).x, 0, W * 0.05);
+      return { x, y: cam.at(0, lerp(Math.min(OVER_SCOPE, above(u)), OVER_SCOPE, ahead), 0.5).y };
+    }
     if (!tall) {
       // yazı sahneyle birlikte kayar ama pencerenin dışına taşmaz
       const edge = W * 0.965 - (this.widths[i] ?? 0) * this.scale;
       const x = Math.min(cam.at(STOP_X[i], 0, 0.5).x, edge);
-      if (i === BELOW) return { x, y: H * 0.965 };
       const u = cam.fx + (x - W / 2) / (cam.h * SHOP_ASPECT);
       return { x, y: cam.at(0, above(u), 0.5).y };
     }
     // dar ekranda yazı duvarla birlikte akıp gitmez, kenarda hafifçe süzülür
-    const [a, b] = STOPS[i];
-    const x = W * lerp(0.085, 0.055, range(t, a, b));
-    if (i === BELOW) return { x, y: H * 0.93 };
+    const x = W * (lerp(0.085, 0.055, range(t, a, b)) + (i === AHEAD ? 0.045 : 0));
     const left = this.shopCam(a).fx - W / 2 / (cam.h * SHOP_ASPECT);
     return { x, y: Math.max(H * 0.3, cam.at(0, above(left), 0.5).y) };
   }

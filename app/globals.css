@@ -6,7 +6,7 @@ body {
   overflow-x: clip;
 }
 
-/* Işığın durakları: birinci ve üçüncü huzmenin üstünde, ikinci altındaki karanlık masada durur. */
+/* Işığın durakları: yazı huzmenin üstündeki ya da önündeki karanlık duvarda durur. */
 .station {
   position: absolute;
   bottom: 0;
@@ -38,15 +38,6 @@ body {
 }
 .station li::marker {
   color: #b08d5c;
-}
-
-/* Işığın altındaki yazının arkası, kenarı belli olmayan bir gölgeyle sakinleşir. */
-.station.below::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -3.2em -5em -5em;
-  background: radial-gradient(closest-side, rgb(4 3 3 / 0.86) 35%, rgb(4 3 3 / 0.55) 65%, rgb(4 3 3 / 0));
 }
 
 /* Tuvaldeki projeler. --cloth: tuvalin ekrandaki eni. */
