@@ -622,17 +622,17 @@ export class Film {
       if (shut) {
         // baştan aşağı örtülü: kumaşın üst köşeleri çerçevenin köşelerine oturur, eteği hemen altında biter
         const kx = (w * 1.012) / (COVER.right - COVER.left);
-        const ky = (h * 1.03) / (COVER.hem - COVER.top);
+        const ky = (h + H * 0.009 * zf) / (COVER.hem - COVER.top);
         const s = this.use('sheet');
         this.bind(s, 'uTex', this.tex.cover, 0);
         const bx = x - ((COVER.left + COVER.right) / 2 - COVER.box[0]) * kx;
-        const by = y - h / 2 - h * 0.012 - (COVER.top - COVER.box[1]) * ky;
+        const by = y - h / 2 - H * 0.005 * zf - (COVER.top - COVER.box[1]) * ky;
         const bw = COVER.box[2] * kx;
         const bh = COVER.box[3] * ky;
         const drop = wall.h * 0.7 * zf;
         gl.uniform4f(s.u('uBox'), bx, by, bw, bh);
         gl.uniform1f(s.u('uUnit'), drop);
-        gl.uniform1f(s.u('uGlow'), 0.135);
+        gl.uniform1f(s.u('uGlow'), 0.16);
         gl.uniform4f(s.u('uLamp'), 0, 0, 1, 0);
         this.box(bx + bw / 2, by + bh / 2 + drop * 0.03, bw + drop * 0.2, bh + drop * 0.2, () => this.fill());
       }
@@ -664,7 +664,7 @@ export class Film {
     const p = this.use('rope');
     gl.uniform1f(p.u('uBlur'), H * (shade ? 0.008 : 0.03 * ramp(go, 0.04, 0.62)));
     gl.uniform1f(p.u('uShade'), shade ? 0.4 * (1 - go * 2) : 0);
-    const g = glow * (shut ? 0.5 : 0.8);
+    const g = glow * (shut ? 0.25 : 0.8);
     gl.uniform3f(p.u('uGlow'), g, g * (shut ? 1 : 0.97), g * (shut ? 1.06 : 0.92));
     gl.uniform3f(p.u('uStrip'), 1, 1, 0);
     const wide = H * 0.08 * go;
