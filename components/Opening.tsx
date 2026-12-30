@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
-import { SCREENS } from '@/lib/film/clock';
+import { HEIGHT } from '@/lib/film/clock';
 import { clock } from '@/lib/film/timeline';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
@@ -56,7 +56,7 @@ export default function Opening() {
     };
 
     /** Sayfanın kaydığı yerin film saati. */
-    const wanted = (box: DOMRect) => clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * SCREENS);
+    const wanted = (box: DOMRect) => clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))), el.clientHeight || innerHeight);
 
     let film: Film;
     try {
@@ -227,7 +227,7 @@ export default function Opening() {
   if (mode === 'stills') return <StillOpening />;
 
   return (
-    <section ref={section} className="relative" style={{ height: `${(SCREENS + 1) * 100}lvh` }}>
+    <section ref={section} className="relative" style={{ height: HEIGHT }}>
       <div className="sticky top-0 h-lvh w-full overflow-hidden">
         <div ref={open} aria-hidden className="invisible absolute h-svh" />
         <div className="sr-only">

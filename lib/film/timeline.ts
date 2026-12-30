@@ -1,5 +1,5 @@
-import { CLOCK, TOTAL } from './clock';
-import { track, zoomTrack } from './math';
+import { clockPoints, screens, TOTAL } from './clock';
+import { track, zoomTrack, type Track } from './math';
 
 /**
  * Filmin saati. Kaydırmanın bu saate nasıl çevrildiği clock.ts'tedir.
@@ -30,8 +30,12 @@ import { track, zoomTrack } from './math';
 export { TOTAL };
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
-/** Kaydırılan ekran sayısından filmin saatine. */
-export const clock = track(CLOCK);
+let paced: { h: number; clock: Track; length: number } | undefined;
+/** Kaydırma payından (0..1) filmin saatine; h: ekranın boyu, CSS pikseli. */
+export const clock = (share: number, h: number) => {
+  if (paced?.h !== h) paced = { h, clock: track(clockPoints(h)), length: screens(h) };
+  return paced.clock(share * paced.length);
+};
 
 export const SWAP = 2.15;
 /** Elmanın daldan koptuğu ve başa değdiği an. */
@@ -49,7 +53,7 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-/** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Altı durak eşittir. */
+/** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Altı durak eşittir. Sınırları clock.ts'te PACED'de de yazar. */
 export const TOUR = BURST + 0.28;
 export const STEP = 0.5;
 export const TOUR_END = TOUR + 6 * STEP;
@@ -115,7 +119,6 @@ export const T = {
   // elma (ekran boyuna göre)
   fall: track([[DROP_AT, 0], [HIT, 1]]),
   appleSize: zoomTrack([[HIT, 0.042], [4.12, 0.1], [4.4, 0.36], [4.7, 0.98], [HOLE, 1.55], [5.15, 1.95]]),
-  appleRot: track([[HIT, 0.1], [4.7, 0]]),
 
   // atölye (1 = resmin boyu ekranı kaplar)
   shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [STOPS[0][0], 1.4], [STOPS[2][1], 1.4], [PRISM, 1.34], [ROOM, 1.32]]),

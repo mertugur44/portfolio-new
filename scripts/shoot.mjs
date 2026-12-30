@@ -2,20 +2,21 @@
 // node scripts/shoot.mjs <adres> <çıkış> <1440x900|2560x1230|390x844> <t,t,t | a:b:adım> [--reduced]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { CLOCK, SCREENS } from '../lib/film/clock.ts';
+import { clockPoints, screens } from '../lib/film/clock.ts';
 import { track } from '../lib/film/math.ts';
 
 const [url, out, size, list] = process.argv.slice(2);
 const reduced = process.argv.includes('--reduced');
+const [w, h] = size.split('x').map(Number);
 // film saatini kaydırma payına çevirir
-const clock = track(CLOCK);
+const clock = track(clockPoints(h));
+const SCREENS = screens(h);
 const shareAt = (t) => {
   let a = 0;
   let b = SCREENS;
   for (let i = 0; i < 40; i++) clock((a + b) / 2) < t ? (a = (a + b) / 2) : (b = (a + b) / 2);
   return b / SCREENS;
 };
-const [w, h] = size.split('x').map(Number);
 const phone = w < 600;
 const ts = list.includes(':')
   ? (() => {

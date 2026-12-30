@@ -356,23 +356,38 @@ export const APPLE = HEAD + `
 uniform sampler2D uApple, uDabs;
 uniform vec2 uCenter;
 uniform float uPx, uRot, uLight, uGloom, uAlpha, uMoon;
+const vec2 MID = vec2(.5,.55);
 void main(){
-  vec2 p = P();
+  // s: ekrandaki duruşu, a: kabuğun dönmüş hali; dönüş gövdenin ortasındandır ki elma yalpalamasın
+  vec2 s = (P()-uCenter)/uPx + .5;
   float cs = cos(uRot), sn = sin(uRot);
-  vec2 a = mat2(cs,-sn,sn,cs)*(p-uCenter)/uPx + .5;
+  vec2 a = mat2(cs,-sn,sn,cs)*(s-MID) + MID;
   if(a.x<=0.||a.y<=0.||a.x>=1.||a.y>=1.) discard;
   vec4 t = texture(uApple,a);
   vec3 skin = t.rgb;
+  if(uRot!=0.){
+    // ışık elmayla dönmez: resimdeki parlama ve gölge kabuktan ayrılır, ışığa bakan yerine geri konur
+    float on = smoothstep(0.,.35,abs(uRot));
+    vec2 twin = vec2(1.-a.x,a.y+.05);
+    float old = 1.-smoothstep(.50,1.,length((a-vec2(.665,.40))/vec2(.21,.18)));
+    skin = mix(skin, texture(uApple,twin).rgb, old*on);
+    float lod = log2(float(textureSize(uApple,0).x)/13.);
+    vec4 l0 = mix(textureLod(uApple,a,lod), textureLod(uApple,twin,lod), old), l1 = textureLod(uApple,s,lod);
+    float k = (luma(l1.rgb)*l0.a)/max(luma(l0.rgb)*l1.a,.002);
+    skin *= mix(1., clamp(k,.45,1.8), on*smoothstep(.25,.75,min(l0.a,l1.a)));
+    float now = 1.-smoothstep(.45,1.,length((s-vec2(.672,.395))/vec2(.17,.15)));
+    skin = mix(skin, texture(uApple,s).rgb, now*on);
+  }
   skin *= mix(vec3(.72,.62,.62), vec3(1.), uLight);
   float mag = uPx/float(textureSize(uApple,0).x);
   float det = texture(uDabs, a*4.1).r*.6+texture(uDabs, a.yx*9.7+.3).r*.4;
   skin *= 1.+(det-.45)*.42*smoothstep(1.,2.6,mag);
   // göz parlaklığa alışır: ışığın çevresinden uzaklaştıkça kabuk önce kararır
-  float r = length((a-vec2(.6839,.3844))*vec2(1.,1.15));
+  float r = length((s-vec2(.6839,.3844))*vec2(1.,1.15));
   float dark = 1.-uGloom*smoothstep(.02,.30,r+uGloom*.16);
   skin *= dark;
   // gözlemevinde ay ışığı yukarıdan vurur, altı masanın gölgesinde kalır
-  skin *= mix(vec3(1.), mix(vec3(1.30,1.25,1.26), vec3(.34,.33,.44), smoothstep(.12,.98,a.y+(.5-a.x)*.22)), uMoon);
+  skin *= mix(vec3(1.), mix(vec3(1.30,1.25,1.26), vec3(.34,.33,.44), smoothstep(.12,.98,s.y+(.5-s.x)*.22)), uMoon);
   o = vec4(skin,t.a)*uAlpha;
 }`;
 

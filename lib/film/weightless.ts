@@ -162,6 +162,15 @@ export class Weightless {
     return this.f.H * (this.f.tall ? 0.013 : 0.022);
   }
 
+  /** Gerideki yeri: turda home, tur biterken toplu görünüme, oda belirirken kubbedeki yerine kayar. */
+  private home(t: number, i: number) {
+    const v = this.f.tall ? 1 : 0;
+    const { home, all, room } = PLANETS[i];
+    const a = ramp(t, TOUR_END - 0.3, TOUR_END + 0.2);
+    const b = ramp(t, SKILL_END + 0.05, SKILL_END + 0.42);
+    return [0, 1, 2].map((n) => lerp(lerp(home[v][n], all[v][n], a), room[v][n], b));
+  }
+
   /**
    * Gerçek perspektif: gezegen yanımızdan geçer, durağına yerleşir, sonra uzaklaştıkça küçülerek gökteki yerine gider.
    * Yeri de boyu da uzaklığın tersiyle değişir; kamera hiç ileri gitmez.
@@ -170,7 +179,7 @@ export class Weightless {
     const { W, H, open, tall, time } = this.f;
     const at = this.stop(i);
     const u = travel(t) - 0.5 - i;
-    const [hx, hy, hr] = PLANETS[i].home[tall ? 1 : 0];
+    const [hx, hy, hr] = this.home(t, i);
     const end = hr / PLANETS[i].stop[tall ? 1 : 0][2];
     const gone = u < 0 ? 0 : leaving(u) / leaving(5.5 + REST - i);
     const d = u >= 0 ? 1 + (1 / end - 1) * gone : i ? coming(u) : Math.max(0.36, 1 + 0.5 * u);
@@ -260,7 +269,7 @@ export class Weightless {
   private label(t: number, i: number): Pt {
     const { W, tall, scale } = this.f;
     const [w, h] = (this.boxes[i] ?? [0, 0]).map((v) => v * scale * this.big(t));
-    const { reach, left } = PLANETS[i];
+    const { reach } = PLANETS[i];
     if (t < TOUR_END) {
       // durakta yazı gezegenle birlikte kaymaz, boş yanda durup okunur; yalnız belli belirsiz süzülür
       const at = this.stop(i);
@@ -272,7 +281,8 @@ export class Weightless {
     }
     const b = this.planet(t, i);
     const off = b.size * reach + this.gap();
-    return { x: left[tall ? 1 : 0] ? b.x - off - w : b.x + off, y: b.y };
+    // oda belirirken gezegen kenara kayar; sönmekte olan yazı ekrandan taşmaz
+    return { x: Math.min(b.x + off, W * 0.985 - w), y: b.y };
   }
 
   /** Durakta yazı büyük gezegenin yanında biraz iridir. */
@@ -285,8 +295,9 @@ export class Weightless {
     if (t < TOUR_END) {
       const s = (t - TOUR) / STEP - i;
       // dikey ekranda son ikisi aşağı, yazılarının üstünden uzaklaşır: yazı önce çekilir
-      const off = this.f.tall && i > 3 ? 0.76 : 0.87;
-      return ramp(s, 0.06, 0.2) * (1 - ramp(s, off, off + 0.12));
+      const early = this.f.tall && i > 3;
+      const off = early ? 0.76 : 0.87;
+      return ramp(s, early ? 0.02 : 0.06, early ? 0.14 : 0.2) * (1 - ramp(s, off, off + 0.12));
     }
     const at = ALL_AT + 0.018 * i;
     return ramp(t, at, at + 0.12) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
