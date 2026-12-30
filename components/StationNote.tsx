@@ -1,9 +1,9 @@
 import type { Station } from '@/lib/content';
 
 /** Işığın bir durağı: kurum, tarih ve kısa maddeler. */
-export default function StationNote({ station }: { station: Station }) {
+export default function StationNote({ station, below }: { station: Station; below?: boolean }) {
   return (
-    <div className="station">
+    <div className={below ? 'station below' : 'station'}>
       <h2>{station.place}</h2>
       <p>
         <span>{station.label}</span>

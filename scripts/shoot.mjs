@@ -2,10 +2,19 @@
 // node scripts/shoot.mjs <adres> <çıkış> <1440x900|2560x1230|390x844> <t,t,t | a:b:adım> [--reduced]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { CLOCK, SCREENS } from '../lib/film/clock.ts';
+import { track } from '../lib/film/math.ts';
 
 const [url, out, size, list] = process.argv.slice(2);
 const reduced = process.argv.includes('--reduced');
-const TOTAL = 14.6;
+// film saatini kaydırma payına çevirir
+const clock = track(CLOCK);
+const shareAt = (t) => {
+  let a = 0;
+  let b = SCREENS;
+  for (let i = 0; i < 40; i++) clock((a + b) / 2) < t ? (a = (a + b) / 2) : (b = (a + b) / 2);
+  return b / SCREENS;
+};
 const [w, h] = size.split('x').map(Number);
 const phone = w < 600;
 const ts = list.includes(':')
@@ -32,10 +41,10 @@ await page.goto(url, { waitUntil: 'networkidle' });
 await page.waitForTimeout(1900);
 if (!(await page.$('canvas'))) bad.push('FILM AÇILMADI, yedek mod');
 for (const t of ts) {
-  await page.evaluate(([t, T]) => {
+  await page.evaluate((share) => {
     const max = document.documentElement.scrollHeight - innerHeight;
-    scrollTo(0, (max * t) / T);
-  }, [t, TOTAL]);
+    scrollTo(0, max * share);
+  }, shareAt(t));
   await page.waitForTimeout(reduced ? 1700 : 850);
   await page.screenshot({ path: `${out}/${t.toFixed(2).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 88 });
 }

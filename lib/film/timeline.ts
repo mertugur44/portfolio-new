@@ -1,9 +1,10 @@
+import { CLOCK } from './clock';
 import { track, zoomTrack } from './math';
 
 /**
- * Filmin saati. 1 birim = bir ekran boyu kaydırma.
+ * Filmin saati. Kaydırmanın bu saate nasıl çevrildiği clock.ts'tedir.
  *
- *  0.0 –  0.9  ekranı saran çerçeve kenarlardan çıkar
+ *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, plaka ve çerçeve ekrandan çıkar
  *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
  *  2.1 –  3.2  manzaranın tamamı
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
@@ -14,6 +15,8 @@ import { track, zoomTrack } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  */
 export const TOTAL = 14.6;
+/** Kaydırılan ekran sayısından filmin saatine. */
+export const clock = track(CLOCK);
 
 export const SWAP = 2.15;
 export const HIT = 3.95;
@@ -31,13 +34,15 @@ export const STOPS: [number, number][] = [[5.9, 7.42], [7.45, 8.97], [9, 10.52]]
 export const STOP_FADE = 0.11;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0.05, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), TOTAL];
 
 export const T = {
   // çerçeve + Dünya
   earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),
   earthY: track([[0, 0.5], [0.5, 0.497], [1.4, 0.47], [2.3, 0.469]]),
   earthX: track([[0, 0.5], [0.5, 0.5005], [1.4, 0.5035], [2.3, 0.5045]]),
+  /** Tablo duvarda ekranın %85'i kadardır; kamera yaklaşınca eski boyuna gelir. */
+  hang: track([[0, 0], [0.45, 0.4], [1.25, 1]]),
   sweep: track([[0, -0.5], [0.95, 0.8]]),
   haze: track([[1.5, 0], [2.15, 0.75]]),
 

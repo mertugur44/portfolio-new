@@ -1,11 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PROJECTS, STATIONS } from '@/lib/content';
+import { PLAQUE, PROJECTS, STATIONS } from '@/lib/content';
+import ProjectNote from './ProjectNote';
 import StationNote from './StationNote';
 
 const STILLS: { id: string; file: string; note?: ReactNode }[] = [
-  { id: 'dunya', file: 'earth' },
+  {
+    id: 'dunya',
+    file: 'earth',
+    note: (
+      <div className="still-name">
+        <h1>{PLAQUE.name}</h1>
+        <p>{PLAQUE.role}</p>
+      </div>
+    ),
+  },
   { id: 'newton', file: 'newton' },
   ...STATIONS.map((s) => ({ id: s.place, file: 'workshop', note: <StationNote station={s} /> })),
   {
@@ -14,7 +24,9 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
     note: (
       <ul className="still-projects">
         {PROJECTS.map((w) => (
-          <li key={w}>{w}</li>
+          <li key={w.name}>
+            <ProjectNote project={w} />
+          </li>
         ))}
       </ul>
     ),

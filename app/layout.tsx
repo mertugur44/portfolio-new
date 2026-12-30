@@ -6,8 +6,8 @@ import './globals.css';
 const caslon = Libre_Caslon_Text({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-caslon' });
 
 export const metadata: Metadata = {
-  title: 'Mert Ugur',
-  description: 'Mert Ugur, kişisel portfolyo.',
+  title: 'Mert Uğur',
+  description: 'Mert Uğur, yazılım mühendisi. Kişisel portfolyo.',
 };
 
 export const viewport: Viewport = {

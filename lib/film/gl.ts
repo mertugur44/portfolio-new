@@ -52,7 +52,7 @@ export function blankTexture(gl: WebGL2RenderingContext, rgba: number[], repeat 
   return { id, w: 1, h: 1, rect: [0, 0, 1, 1] };
 }
 
-export function upload(gl: WebGL2RenderingContext, tex: Tex, src: ImageBitmap | HTMLImageElement, premultiply: boolean) {
+export function upload(gl: WebGL2RenderingContext, tex: Tex, src: ImageBitmap | HTMLImageElement | HTMLCanvasElement, premultiply: boolean) {
   gl.bindTexture(gl.TEXTURE_2D, tex.id);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);

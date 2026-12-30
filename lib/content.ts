@@ -27,12 +27,45 @@ export const STATIONS: Station[] = [
   },
 ];
 
+/** Girişteki pirinç plaka. */
+export const PLAQUE = { name: 'Mert Uğur', role: 'Yazılım Mühendisi' };
+
+export interface Project {
+  name: string;
+  about: string;
+  tech: string[];
+}
+
 /** Işıkların vuruş sırasıyla. Dosyada beş proje var; altıncı ışık oradaki "Sıradaki Durak"ı taşır. */
-export const PROJECTS = [
-  'Tadimetre',
-  'Finansal Analiz & AI Platformu',
-  'MU Sigorta',
-  'Finansal Haber Sınıflandırma',
-  'DietCok',
-  'Sıradaki Durak',
+export const PROJECTS: Project[] = [
+  {
+    name: 'Tadimetre',
+    about: 'Yorumlardan mekân öneren, yapay zekâ asistanlı canlı platform.',
+    tech: ['Python/FastAPI', 'React', 'PostgreSQL'],
+  },
+  {
+    name: 'Finansal Analiz & AI Platformu',
+    about: 'Piyasa takibi ve yapay zekâ asistanı sunan bitirme projesi.',
+    tech: ['Java/Spring Boot', 'React', 'SQL Server'],
+  },
+  {
+    name: 'MU Sigorta',
+    about: 'Poliçe, ödeme ve hasarı tek yerden yöneten sigorta sistemi.',
+    tech: ['Java/Spring Boot', 'Oracle', 'Spring AI'],
+  },
+  {
+    name: 'Finansal Haber Sınıflandırma',
+    about: '4.845 haberi sınıflandıran, makaleye dönüşen NLP projesi.',
+    tech: ['Python', 'TensorFlow', 'Scikit-learn'],
+  },
+  {
+    name: 'DietCok',
+    about: "Sorgu süresini 10,6 ms'den 0,1 ms'ye indirdiğim kalori takip uygulaması.",
+    tech: ['C#', 'ASP.NET Core', 'SQL Server'],
+  },
+  {
+    name: 'Sıradaki Durak',
+    about: 'İyi bir ekip ve çözülecek güzel problemler arıyorum.',
+    tech: ['Open to Work'],
+  },
 ];

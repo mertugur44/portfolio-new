@@ -6,7 +6,7 @@ body {
   overflow-x: clip;
 }
 
-/* Işığın durakları: yazı huzmenin üstündeki karanlık duvarda durur. */
+/* Işığın durakları: birinci ve üçüncü huzmenin üstünde, ikinci altındaki karanlık masada durur. */
 .station {
   position: absolute;
   bottom: 0;
@@ -14,7 +14,7 @@ body {
   width: max-content;
   max-width: min(27em, 88vw);
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(1.0625rem, 0.72rem + 0.62vw, 1.75rem);
+  font-size: clamp(0.8125rem, 0.5rem + 0.434vw, 1.225rem);
   line-height: 1.4;
   color: #f6ecdb;
   text-shadow: 0 0 1em rgb(0 0 0 / 0.75);
@@ -40,17 +40,34 @@ body {
   color: #b08d5c;
 }
 
-/* Tuvaldeki adlar */
+/* Işığın altındaki yazının arkası, kenarı belli olmayan bir gölgeyle sakinleşir. */
+.station.below::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3.2em -5em -5em;
+  background: radial-gradient(closest-side, rgb(4 3 3 / 0.86) 35%, rgb(4 3 3 / 0.55) 65%, rgb(4 3 3 / 0));
+}
+
+/* Tuvaldeki projeler. --cloth: tuvalin ekrandaki eni. */
 .project {
   position: absolute;
   transform: translate(-50%, -50%);
   width: max-content;
-  max-width: 8.6em;
+  max-width: min(18.5em, calc(var(--cloth, 100vw) * 0.45));
   text-align: center;
   text-wrap: balance;
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(0.875rem, 0.5rem + 1.45vw, 2.5rem);
-  line-height: 1.15;
+  font-size: max(0.75rem, calc(var(--cloth, 0px) * 0.0138));
+  line-height: 1.38;
+}
+.project h2 {
+  font-size: 1.62em;
+  line-height: 1.12;
+  margin-bottom: 0.3em;
+}
+.project .tech {
+  margin-top: 0.4em;
 }
 
 /* WebGL2 olmayan tarayıcıdaki durağan sürüm */
@@ -64,10 +81,23 @@ body {
   position: static;
 }
 .still-projects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3em 1.6em;
-  font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(1.125rem, 0.8rem + 1vw, 2rem);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1em 1.6em;
   color: #f6ecdb;
+}
+.still-projects .project {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: none;
+  text-align: left;
+}
+.still-name {
+  text-align: center;
+  font-family: var(--font-caslon), Georgia, serif;
+  color: #f6ecdb;
+}
+.still-name h1 {
+  font-size: 1.75rem;
 }

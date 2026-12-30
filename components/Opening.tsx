@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
-import { TOTAL } from '@/lib/film/timeline';
+import { SCREENS } from '@/lib/film/clock';
+import { clock } from '@/lib/film/timeline';
 import type { Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { STATIONS } from '@/lib/content';
+import { PLAQUE, STATIONS } from '@/lib/content';
+import ProjectNote from './ProjectNote';
 import StationNote from './StationNote';
 import StillOpening from './StillOpening';
 
@@ -19,6 +21,7 @@ export default function Opening() {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLUListElement>(null);
+  const open = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'film' | 'stills'>('film');
   const [life, setLife] = useState(0);
   const [reduced, setReduced] = useState<boolean | null>(null);
@@ -69,12 +72,16 @@ export default function Opening() {
       const w = el.clientWidth;
       const h = el.clientHeight;
       const s = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))) * STEPS[step];
-      film.resize(w, h, s);
+      film.resize(w, h, s, open.current?.clientHeight || h);
+      labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
+      film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
       dirty = true;
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
+    let gone = false;
+    void document.fonts.ready.then(() => gone || fit());
 
     // Kaydırma tarayıcınındır; biz yalnızca okur ve kamerayı ona yumuşakça yetiştiririz.
     let raf = 0;
@@ -93,7 +100,7 @@ export default function Opening() {
       last = ms;
       const box = sec.getBoundingClientRect();
       if (box.bottom < 0) return;
-      const want = Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * TOTAL;
+      const want = clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * SCREENS);
       if (t < 0 || reduced) t = want;
       else t += (want - t) * (1 - Math.exp(-dt / 95));
       if (Math.abs(want - t) < 0.0004) t = want;
@@ -137,6 +144,7 @@ export default function Opening() {
     el.addEventListener('webglcontextlost', lost);
     el.addEventListener('webglcontextrestored', back);
     return () => {
+      gone = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('pointermove', move);
@@ -149,25 +157,28 @@ export default function Opening() {
   if (mode === 'stills') return <StillOpening />;
 
   return (
-    <section ref={section} className="relative" style={{ height: `${(TOTAL + 1) * 100}lvh` }}>
+    <section ref={section} className="relative" style={{ height: `${(SCREENS + 1) * 100}lvh` }}>
       <div className="sticky top-0 h-lvh w-full overflow-hidden">
+        <div ref={open} aria-hidden className="invisible absolute h-svh" />
+        <div className="sr-only">
+          <h1>{PLAQUE.name}</h1>
+          <p>{PLAQUE.role}</p>
+        </div>
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
-          {STATIONS.map((s) => (
+          {STATIONS.map((s, i) => (
             <li key={s.place} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <StationNote station={s} />
+              <StationNote station={s} below={i === 1} />
             </li>
           ))}
           {BANDS.map((b) => (
             <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <span className="project" style={{ color: b.ink }}>
-                {b.label}
-              </span>
+              <ProjectNote project={b.project} ink={b.ink} />
             </li>
           ))}
         </ul>
