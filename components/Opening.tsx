@@ -6,7 +6,8 @@ import { SCREENS } from '@/lib/film/clock';
 import { clock } from '@/lib/film/timeline';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { CONTACT, PLAQUE, SKILLS, STATIONS } from '@/lib/content';
+import { PLAQUE, SKILLS, STATIONS } from '@/lib/content';
+import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -94,7 +95,7 @@ export default function Opening() {
       film.resize(w, h, s, open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
-      contact.current?.style.setProperty('top', `${film.end.contactTop.toFixed(1)}px`);
+      contact.current?.style.setProperty('top', `${film.end.logosAt.toFixed(1)}px`);
       const first = tags.length - SKILLS.length;
       film.after.boxes = SKILLS.map((_, i) => {
         const note = tags[first + i]?.firstElementChild as HTMLElement | null;
@@ -214,7 +215,7 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar, ay ışığındaki bir gözlemevinde altı gezegene dönüşür. Eşyalar yerçekimsiz süzülürken masadaki elma hiç kıpırdamaz; kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Sergi kapanmıştır; beyaz bir örtü tablonun yarısını kapatır, isim plakası tek vidada eğik sarkar, altında iletişim bilgileri durur."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar, ay ışığındaki bir gözlemevinde altı gezegene dönüşür. Eşyalar yerçekimsiz süzülürken masadaki elma hiç kıpırdamaz; kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki tabloya dönülür. İsim plakasının bir vidası düşer, plaka tek vidada eğik asılı kalır; altında üç pirinç logo belirir ve müzenin ışıkları sırayla söner."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
@@ -234,13 +235,7 @@ export default function Opening() {
             </li>
           ))}
         </ul>
-        <nav ref={contact} aria-label="İletişim" className="contact pointer-events-none">
-          {CONTACT.map((c) => (
-            <a key={c.href} href={c.href} onFocus={toEnd} className="opacity-[0.001] will-change-[opacity]" {...(c.href.startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}>
-              <span>{c.label}</span>
-            </a>
-          ))}
-        </nav>
+        <ContactLinks ref={contact} onFocus={toEnd} hidden />
       </div>
     </section>
   );

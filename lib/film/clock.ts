@@ -17,6 +17,6 @@ export const CLOCK: [number, number][] = [
   [13.375, 15.9],
   [13.895, 16.72],
   [16.445, 19.45],
-  [19.205, 22.21],
+  [19.445, 22.45],
 ];
-export const SCREENS = 19.205;
+export const SCREENS = 19.445;

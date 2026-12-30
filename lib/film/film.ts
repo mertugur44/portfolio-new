@@ -155,7 +155,6 @@ export class Film {
       planet: program(gl, S.PLANET),
       puff: program(gl, S.PUFF),
       paint: program(gl, S.PAINT),
-      drape: program(gl, S.DRAPE),
       beam: program(gl, S.BEAM),
       vignette: program(gl, S.VIGNETTE),
       copy: program(gl, S.COPY),
@@ -244,6 +243,7 @@ export class Film {
       this.prev = ms;
       this.lastT = t;
       this.after.step(t, ms - this.last);
+      this.end.step(t, ms - this.last);
       this.last = ms;
       this.scene(t);
       return;
@@ -390,7 +390,7 @@ export class Film {
   }
 
   /** Tablonun duvardaki yeri. Plaka, çerçevenin altıyla görünen ekranın altı arasında ortalanır. */
-  private hanging() {
+  hanging() {
     const { W, tall, open } = this;
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
@@ -399,7 +399,7 @@ export class Film {
     return { w, h, cy, ph, py: (cy + h / 2 + open) / 2 - ph * 0.02 };
   }
 
-  /** shut: kapanıştaki kapalı sergi; verilmezse açılış. */
+  /** shut: kapanıştaki duvar; verilmezse açılış. */
   earth(t: number, shut?: Shut) {
     const { gl, W, H, tall } = this;
     const turn = W < H;
@@ -428,6 +428,7 @@ export class Film {
       gl.uniform1f(m.u('uZoom'), zf);
       gl.uniform1f(m.u('uUnit'), H);
       gl.uniform1f(m.u('uGlow'), glow * (shut?.lamp ?? 1));
+      gl.uniform2f(m.u('uSide'), shut?.side[0] ?? 1, shut?.side[1] ?? 1);
       gl.uniform4f(m.u('uPool'), cx, cy + (wall.py + wall.ph - wall.cy) * zf, wall.ph * 4.4 * zf, shut?.pool ?? 0);
       this.fill();
     }
@@ -435,8 +436,7 @@ export class Film {
     const p = this.use('earth');
     const h = (tall ? 1.05 * W : Math.min(0.99 * H, 0.86 * W)) * SMALL * g * near * z * (1 + 0.1 * ramp(t, 0.6, 2.1));
     this.plane(p, 'earth', null, { fx: T.earthX(t), fy: T.earthY(t), ax: cx, ay: cy, h });
-    // kapanışta tablo daha basıktır; gökyüzü, resimdeki küre kadraja girmeyecek kadar büyür
-    const skyH = tall ? Math.max(oh * 1.12, shut ? ow * 2.6 : 0) * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
+    const skyH = tall ? oh * 1.12 * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
     gl.uniform2f(p.u('uSkyFocus'), tall ? 0.862 : T.earthX(t), tall ? 0.46 : T.earthY(t));
     gl.uniform2f(p.u('uSkySize'), skyH * ASPECT, skyH);
     gl.uniform4f(p.u('uClip'), cx - ow / 2 - 2, cy - oh / 2 - 2, cx + ow / 2 + 2, cy + oh / 2 + 2);
@@ -471,7 +471,9 @@ export class Film {
       gl.uniform2f(q.u('uSize'), pw, ph);
       gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
       gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
-      this.box(cx, py + ph * 0.1, pw + ph, ph * (shut ? 3.6 : 2), () => this.fill());
+      gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
+      if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 1.4, H - py + ph * 1.2, () => this.fill());
+      else this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());
     }
   }
 
@@ -544,14 +546,15 @@ export class Film {
     return { fx: c.x, fy: c.y, ax, ay, h, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: ax + (x - c.x) * h * ASPECT, y: ay + (y - c.y) * h }) };
   }
 
-  /** Dalındaki ya da düşmekte olan elma. */
-  fruit(t: number) {
+  /** Dalındaki ya da düşmekte olan elma. hook: kapanışta takıldığı dal altı. */
+  fruit(t: number, hook?: Pt) {
     const cam = this.newtonCam(t);
     const f = T.fall(t);
     // kopmadan önce sapında titrer, sonra hızlanarak düşer
     const wob = ramp(t, 3.2, 3.5) * (1 - range(f, 0, 0.1));
+    const x = hook ? lerp(hook.x, FRUIT[0], ramp(f, 0.3, 1)) : FRUIT[0];
     return {
-      at: cam.at(FRUIT[0] + Math.sin(t * 46) * 0.0006 * wob, lerp(FRUIT[1], FRUIT[2], f * f)),
+      at: cam.at(x + Math.sin(t * 46) * 0.0006 * wob, lerp(hook?.y ?? FRUIT[1], FRUIT[2], f * f)),
       px: FRUIT_SIZE * cam.h,
       rot: Math.sin(t * 46) * 0.1 * wob + f * f * 0.1,
     };
@@ -561,12 +564,15 @@ export class Film {
     return this.newtonCam(t).at(x, y);
   }
 
-  /** zoom ve to: kapanışta elma öndeyken çayırın büyüklüğü; bare: elmasız; echo: elmanın geride bıraktığı iz. */
-  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; echo?: number } = {}) {
+  /**
+   * Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız; echo: elmanın geride bıraktığı iz;
+   * hook: elmanın takıldığı dal altı; shake: takılınca titreyen yapraklar.
+   */
+  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; echo?: number; hook?: Pt; shake?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
     if (o.zoom && o.to) {
-      const y = lerp(FRUIT[1], FRUIT[2], T.fall(t) ** 2);
+      const y = lerp(o.hook?.y ?? FRUIT[1], FRUIT[2], T.fall(t) ** 2);
       cam.h *= o.zoom;
       cam.ax = o.to.x - (FRUIT[0] - cam.fx) * cam.h * ASPECT;
       cam.ay = o.to.y - (y - cam.fy) * cam.h;
@@ -578,16 +584,17 @@ export class Film {
     gl.uniform1f(p.u('uIdea'), this.idea);
     gl.uniform1f(p.u('uDim'), ramp(t, 4.35, 4.86));
     gl.uniform1f(p.u('uTall'), this.tall ? 1 : 0);
+    gl.uniform3f(p.u('uShake'), o.hook?.x ?? 0, o.hook?.y ?? 0, o.shake ?? 0);
     this.fill();
 
     if (t >= HIT || o.bare) return;
     if (o.echo) {
       for (let i = 6; i > 0; i--) {
-        const g = this.fruit(Math.min(HIT - 0.01, t + i * 0.04));
+        const g = this.fruit(Math.min(HIT - 0.01, t + i * 0.04), o.hook);
         this.apple(g.at, g.px * (1 - i * 0.02), g.rot, 0, 0, o.echo * 0.42 * (1 - i / 7));
       }
     }
-    const a = this.fruit(t);
+    const a = this.fruit(t, o.hook);
     this.apple(a.at, a.px, a.rot, 0, 0, 1);
   }
 

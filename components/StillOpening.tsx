@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CONTACT, PLAQUE, PROJECTS, SKILLS, STATIONS } from '@/lib/content';
+import { PLAQUE, PROJECTS, SKILLS, STATIONS } from '@/lib/content';
+import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -52,13 +53,7 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
       <div className="still-name">
         <p className="still-again">{PLAQUE.name}</p>
         <p>{PLAQUE.role}</p>
-        <nav aria-label="İletişim" className="contact">
-          {CONTACT.map((c) => (
-            <a key={c.href} href={c.href} {...(c.href.startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}>
-              <span>{c.label}</span>
-            </a>
-          ))}
-        </nav>
+        <ContactLinks />
       </div>
     ),
   },

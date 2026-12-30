@@ -85,9 +85,18 @@ export const SKILLS: Skill[] = [
   { field: 'DevOps', items: ['Docker', 'GitHub Actions'] },
 ];
 
-/** Sergi kapanınca plakanın altında kalanlar. */
-export const CONTACT = [
-  { label: 'ugurmert323@gmail.com', href: 'mailto:ugurmert323@gmail.com' },
-  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/mertugur4416' },
-  { label: 'GitHub', href: 'https://github.com/mertugur44' },
+export interface Contact {
+  id: 'linkedin' | 'github' | 'mail';
+  /** Ekran okuyucunun söylediği ad. */
+  name: string;
+  /** Üstüne gelince görünen küçük yazı. */
+  hint: string;
+  href: string;
+}
+
+/** Müze kapanınca plakanın altında kalan üç logo. */
+export const CONTACT: Contact[] = [
+  { id: 'linkedin', name: 'LinkedIn', hint: 'LinkedIn', href: 'https://www.linkedin.com/in/mertugur4416' },
+  { id: 'github', name: 'GitHub', hint: 'GitHub', href: 'https://github.com/mertugur44' },
+  { id: 'mail', name: 'E-posta: ugurmert323@gmail.com', hint: 'ugurmert323@gmail.com', href: 'mailto:ugurmert323@gmail.com' },
 ];

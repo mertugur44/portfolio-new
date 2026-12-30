@@ -4,7 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
-  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets' | 'drape'
+  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -48,7 +48,6 @@ const DEFS: Record<TexName, Def> = {
   observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
   planets: { file: sized('planets'), alpha: true, lq: 'planets' },
   objects: { file: sized('objects'), alpha: true, lq: 'objects' },
-  drape: { file: sized('drape'), alpha: true, lq: 'drape' },
 };
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
@@ -57,7 +56,7 @@ const NEEDED: Partial<Record<TexName, number[]>> = {
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
   newton: [3.2, 20], newtonDepth: [3.2, 20], idea: [4, 19.7], apple: [3.5, 17.5, 19.6],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
-  observatory: [16, 18], observatoryDepth: [16, 18], planets: [17, 18], objects: [16.5, 18], drape: [21],
+  observatory: [16, 18], observatoryDepth: [16, 18], planets: [17, 18], objects: [16.5, 18],
 };
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */

@@ -134,6 +134,7 @@ export const MUSEUM = HEAD + `
 uniform sampler2D uDabs, uStrokes;
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
+uniform vec2 uSide;            // sol ve sağ duvar ışıkları
 uniform vec4 uPool;            // kapanışta plakanın üstündeki zayıf ışık: yer, yarıçap, güç
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
@@ -151,9 +152,11 @@ void main(){
   float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
   c *= 1.-.80*exp(-max(d,0.)*70.);
   c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
+  float out_ = smoothstep(.10,.62,abs(q.x)/hf.x);
+  c *= mix(1., .16, out_*(1.-(q.x<0.?uSide.x:uSide.y)));
   c *= uGlow;
   if(uPool.w>0.){
-    vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.25);
+    vec2 k = (P()-uPool.xy)/uPool.z*vec2(.62,1.05);
     c += wall*vec3(1.,.80,.56)*uPool.w*exp(-dot(k,k)*1.6);
   }
   o = vec4(c,1.);
@@ -164,6 +167,7 @@ export const PLAQUE = HEAD + `
 uniform sampler2D uText, uDabs, uStrokes;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
 uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
+uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
   float H = uSize.y;
@@ -204,7 +208,8 @@ void main(){
   vec2 slot = mat2(.82,-.57,.57,.82)*vec2(p.x<0.?s.x:-s.x,s.y);
   screw *= 1.-.8*(1.-smoothstep(.007,.007+px*1.5,abs(slot.y)));
   c *= 1.-.6*(1.-disc)*exp(-pow(max(length(s-vec2(0.,.012))-.05,0.)*45.,2.));
-  if(uTilt!=0. && p.x>0.){ screw = vec3(.022,.016,.012)*(1.+sn.y*1.6); disc = 1.-smoothstep(.034-px,.034+px,rs); }
+  bool gone = uScrew.y!=0. || uTilt!=0.;
+  if(gone && p.x>0.){ screw = vec3(.022,.016,.012)*(1.+sn.y*1.6); disc = 1.-smoothstep(.034-px,.034+px,rs); }
   c = mix(c,screw,disc);
   // kazınmış yazı: içi koyu, alt dudağı ışıklı
   float e = max(px,.010);
@@ -214,7 +219,7 @@ void main(){
   c *= 1.-.25*sat(below-t);
   c = mix(c, vec3(.070,.042,.016)*(1.+.8*sat(t-above)*0.+.6*sat(t-below)), t*.95);
   o = vec4(c*on*uGlow, max(on, shade*(1.-on)));
-  if(uTilt!=0.){
+  if(gone){
     // plakanın yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
     float d0 = box(p0,hs,.05), rest = 1.-on;
     float mark = 1.-smoothstep(-.03,.02,d0), rimd = exp(-abs(d0)*34.);
@@ -222,6 +227,15 @@ void main(){
     o.rgb += vec3(.82,.76,.62)*mark*(.030+.018*n1)*(1.-shade)*rest*uGlow;
     o.a = max(o.a, rest*max(rimd*.26, peg*.92));
     o.rgb *= 1.-peg*rest;
+    // düşen vida: başı görünür, altında kısa dişi
+    vec2 v = p0-vec2(hs.x-.20,0.)-uScrew.xy;
+    float cv = cos(uScrew.z), sv = sin(uScrew.z);
+    v = vec2(cv*v.x+sv*v.y, -sv*v.x+cv*v.y);
+    float cap = 1.-smoothstep(.052-px,.052+px,length(v*vec2(1.,1.35)));
+    float shank = (1.-smoothstep(.016,.016+px*2.,abs(v.x)))*step(0.,v.y)*step(v.y,.15)*smoothstep(.05,.3,length(uScrew.xy));
+    vec3 brass = vec3(.62,.46,.22)*(1.-v.y*6.)*(1.-.7*(1.-smoothstep(.007,.007+px*1.5,abs(v.y)))*cap);
+    float sc = max(cap,shank*.9);
+    o = mix(o, vec4(brass*mix(.6,1.,cap)*uGlow,1.), sc);
   }
 }`;
 
@@ -229,8 +243,14 @@ export const NEWTON = HEAD + PLANE + `
 uniform sampler2D uIdeaTex;
 uniform vec4 uIdeaRect;
 uniform float uIdea, uDim, uTall;
+uniform vec3 uShake;       // elma takılınca titreyen dal ucu: yer ve güç
 void main(){
   vec2 u = deepUv(flatUv(P()));
+  if(uShake.z>0.){
+    vec2 b = (u-uShake.xy-vec2(0.,.012))*vec2(16./9.,1.);
+    float near = uShake.z*exp(-dot(b,b)*190.)*smoothstep(-.10,.03,b.y+.03);
+    u += near*vec2(.0024*sin(uTime*13.+b.x*60.+b.y*35.), .0030*sin(uTime*11.+b.x*75.));
+  }
   vec3 c = beyond(u, u.y<.5?1.5:9.);
   vec2 h = (u-uIdeaRect.xy)/uIdeaRect.zw;
   if(uIdea>0. && h.x>0. && h.y>0. && h.x<1. && h.y<1.){
@@ -726,51 +746,6 @@ void main(){
   // yırtığın kenarı ışığı geçirir
   c += L*.5*(1.-out_)*out_*2.;
   o = vec4(c,1.)*a;
-}`;
-
-/** Kapanan serginin örtüsü: üstten sabit, eteği havayla dalgalanan boyalı kumaş ve tabloya düşen gölgesi. */
-export const DRAPE = HEAD + `
-uniform sampler2D uTex, uDabs;
-uniform vec2 uAt, uSize;          // üst kenarın ortası ve ölçüsü
-uniform float uAir, uDrop, uLong, uLight;
-vec4 cloth(vec2 u, float lod){
-  float n = textureLod(uDabs, vec2(u.y*.7,.3), 2.).r-.45;
-  float n2 = textureLod(uDabs, vec2(.6,u.y*.8+.2), 2.).r-.45;
-  float in_ = smoothstep(-.0015,.0015,u.x-.010-n*.030*u.y)*smoothstep(-.0015,.0015,.990-u.x+n2*.05-.022*smoothstep(.02,.10,u.y))*step(0.,u.y);
-  // sol alttaki uç düz bitmez, kıvrılarak toplanır
-  float hem = .978+.016*sin(u.x*62.+.6)-n2*.03-.55*max(0.,u.x-.045);
-  in_ *= 1.-smoothstep(-.0025,.0025,u.y-(u.x<.12 ? hem : 1.));
-  return (lod>0. ? textureLod(uTex,clamp(u,0.,1.),lod) : texture(uTex,clamp(u,0.,1.)))*in_;
-}
-void main(){
-  vec2 p = P();
-  vec2 u = (p-uAt)/uSize+vec2(.5,0.);
-  float hang = sat(u.y);
-  // dalga yukarıdan eteğe doğru büyür; kaydırma dursa da havada hafifçe sürer
-  float a = uAir*.030+.0016;
-  float ph = u.y*6.5-uDrop-uTime*1.1, ph2 = u.x*8.+uDrop*.7+uTime*.8;
-  vec2 v = u;
-  v.x += sin(ph+u.x*2.5)*a*hang;
-  v.y = u.y/uLong+sin(ph2)*a*1.3*hang;
-  // çerçevenin üstünde kumaş hafifçe bombeli durur
-  v.y += (.5+.5*sin(u.x*21.+1.))*.007*(1.-hang)*(1.-hang);
-  vec4 t = cloth(v,0.);
-  vec3 c = t.rgb;
-  // kıvrımların dalgayla ışığı tutması
-  c *= 1.+cos(ph+u.x*2.5)*a*9.*hang;
-  // çerçevenin üst kenarından arkaya kıvrılan sırt: önce ışık, sonra karanlık
-  c *= mix(.30,1.,smoothstep(0.,.022,v.y))*(1.+.30*exp(-pow((v.y-.032)/.014,2.)));
-  // lamba yukarıda: aşağı indikçe loşlaşır, ortadan uzaklaştıkça da
-  float side = u.x-.5;
-  c *= vec3(1.,.955,.875)*mix(1.02,.70,hang)*(1.-.55*side*side)*uLight;
-  // gölgesi tabloya ve duvara yumuşak düşer
-  float sh = 0.;
-  for(int i=0;i<4;i++){
-    vec2 o2 = vec2(.006+.004*float(i), .010+.013*float(i));
-    sh += cloth(v-o2, 3.5+float(i)*.6).a*(.40-.08*float(i));
-  }
-  sh = min(sh,.78);
-  o = vec4(c, t.a+(1.-t.a)*sh);
 }`;
 
 export const VIGNETTE = HEAD + `

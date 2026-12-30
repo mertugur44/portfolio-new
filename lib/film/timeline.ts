@@ -19,12 +19,11 @@ import { track, zoomTrack } from './math';
  * 16.7 – 18.7  eşyalar uçar, altı yetenek sırayla belirir ve birlikte okunur
  * 18.7 – 19.45 elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
  * 19.45 – 19.9 kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
- * 19.9 – 20.3  elma yukarı çıkar, dalına takılır; Newton kitabına döner
- * 20.3 – 20.94 açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 20.8 – 21.35 kapanmış sergi: örtü iner, plaka tek vidada sallanır
- * 21.3 – 21.95 iletişim belirir, ışık kısılır, site biter
+ * 19.9 – 20.3  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
+ * 20.3 – 21.2  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
+ * 21.2 – 22.45 müze kapanır: plakanın vidası düşer, logolar belirir, ışıklar sırayla söner
  */
-export const TOTAL = 22.21;
+export const TOTAL = 22.45;
 /** Gözlemevi bölümünün bittiği an. */
 export const APPLE_END = 19.45;
 /** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
@@ -32,9 +31,12 @@ const E = APPLE_END;
 export const HANG = E + 0.45;
 /** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
 export const WALL_AT = E + 1.75;
-export const DRAPE = [21.06, 21.56];
-export const CONTACT_AT = [21.58, 21.68, 21.78];
-export const DIM = [21.76, 22.19];
+/** Plakanın sağ vidasının düştüğü an. */
+export const DROP = WALL_AT + 0.1;
+/** Üç logonun belirdiği anlar. */
+export const LOGOS = [0, 1, 2].map((i) => DROP + 0.38 + 0.08 * i);
+/** Sergi ışıklarının söndüğü anlar: duvarın solu, sağı, sonra genel ışık. */
+export const LIGHTS_OUT = [DROP + 0.72, DROP + 0.84, DROP + 0.98];
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
