@@ -54,7 +54,9 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
   { t: 4, x: 0.8, y: -0.2, z: 6.1, s: 1.2, f: 1 },
 ];
 
-const DUST = 320;
+/** Işıktaki toz ve bir kerede çizilebilen en çok zerre. */
+const MOTES = 320;
+const DUST = 640;
 /** Plakanın eni / boyu. */
 const PLAQUE_ASPECT = 3.5;
 
@@ -151,6 +153,8 @@ export class Film {
       glow: program(gl, S.GLOW),
       room: program(gl, S.ROOM),
       observatory: program(gl, S.OBSERVATORY),
+      sky: program(gl, S.SKY),
+      shade: program(gl, S.SHADE),
       thing: program(gl, S.THING),
       planet: program(gl, S.PLANET),
       puff: program(gl, S.PUFF),
@@ -204,6 +208,12 @@ export class Film {
     }
   }
 
+  get ptrX() {
+    return this.ptr.x;
+  }
+  get ptrY() {
+    return this.ptr.y;
+  }
   pointer(x: number, y: number) {
     this.ptr = { x, y };
   }
@@ -223,7 +233,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.4, 18, 19.3, 19.6, 20.1, 20.5, 20.9, TOTAL]) this.scene(t);
+    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.8, 18, 18.9, 19.6, 20.6, 21.1, 21.4, 21.9, 22.3, 22.7, TOTAL]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
@@ -914,7 +924,7 @@ export class Film {
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const dx = (b.x - a.x) / len;
       const dy = (b.y - a.y) / len;
-      for (let i = 0; i < DUST; i++) {
+      for (let i = 0; i < MOTES; i++) {
         const q = i * 5;
         const s = Math.sqrt(fr(seeds[q] + time * (0.003 + 0.006 * seeds[q + 1])));
         if (s > front) continue;
@@ -928,7 +938,7 @@ export class Film {
     } else {
       const cam = this.roomCam(t);
       const o = this.source();
-      for (let i = 0; i < DUST; i++) {
+      for (let i = 0; i < MOTES; i++) {
         const j = i % BANDS.length;
         const fly = range(t, HITS[j] - FLIGHT, HITS[j]);
         const q = i * 5;

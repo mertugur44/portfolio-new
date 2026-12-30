@@ -71,12 +71,17 @@ body {
   position: absolute;
   transform: translateY(-50%);
   width: max-content;
-  max-width: min(16.5em, 58vw);
+  max-width: min(17em, 19.5vw);
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(0.8125rem, 0.5rem + 0.434vw, 1.225rem);
+  font-size: clamp(0.9rem, 0.5rem + 0.78vw, 1.7rem);
   line-height: 1.4;
   color: #f6ecdb;
   text-shadow: 0 0 1em rgb(0 0 0 / 0.85), 0 0 0.3em rgb(0 0 0 / 0.5);
+}
+@media (max-aspect-ratio: 4/5) {
+  .skill {
+    max-width: 55vw;
+  }
 }
 .skill h2 {
   font-size: 1.55em;

@@ -7,7 +7,7 @@ import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
 
-const STILLS: { id: string; file: string; note?: ReactNode }[] = [
+const STILLS: { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; note?: ReactNode }[] = [
   {
     id: 'dunya',
     file: 'earth',
@@ -34,8 +34,8 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
     ),
   },
   {
-    id: 'gozlemevi',
-    file: 'observatory',
+    id: 'uzay',
+    file: 'sky',
     note: (
       <ul className="still-projects">
         {SKILLS.map((s) => (
@@ -46,6 +46,7 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
       </ul>
     ),
   },
+  { id: 'gozlem-odasi', file: 'observatory', back: 'sky' },
   {
     id: 'kapanis',
     file: 'earth',
@@ -80,9 +81,10 @@ export default function StillOpening() {
   return (
     <section ref={section} className="relative" style={{ height: `${STILLS.length * 100}lvh` }}>
       <div className="sticky top-0 h-lvh overflow-hidden">
-        {STILLS.map(({ id, file, note }, i) => (
+        {STILLS.map(({ id, file, back, note }, i) => (
           <div key={id} className="absolute inset-0 transition-opacity duration-700" inert={i !== at} style={{ opacity: i <= at ? 1 : 0 }}>
-            <img src={`/film/${file}-m.webp`} alt="" className="h-full w-full object-cover" />
+            {back && <img src={`/film/${back}-m.webp`} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
+            <img src={`/film/${file}-m.webp`} alt="" className="relative h-full w-full object-cover" />
             {note && <div className="still-note">{note}</div>}
           </div>
         ))}

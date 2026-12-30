@@ -15,17 +15,19 @@ import { track, zoomTrack } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 17.2  gözlemevi görünür, renkler gezegenlere toplanır
- * 16.7 – 18.7  eşyalar uçar, altı yetenek sırayla belirir ve birlikte okunur
- * 18.7 – 19.45 elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
- * 19.45 – 19.9 kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
- * 19.9 – 20.3  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
- * 20.3 – 21.2  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 21.2 – 22.45 müze kapanır: plakanın vidası düşer, logolar belirir, ışıklar sırayla söner
+ * 15.7 – 17.3  uzay: renkler yıldız tozuna dağılır, altı gezegen yanımızdan geçip yerleşir
+ * 17.3 – 18.6  altı yetenek birlikte okunur, kamera ağır ağır geri çekilir
+ * 18.6 – 19.6  çekiliş sürer: gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
+ * 19.7 – 20.7  kısa sessizlikten sonra (LIFT) eşyalar havalanır, zaman geri akar
+ * 20.7 – 21.2  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 21.2 – 21.7  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
+ * 21.7 – 22.1  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
+ * 22.1 – 23.0  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
+ * 23.0 – 24.2  müze kapanır: plakanın vidası düşer, logolar belirir, ışıklar sırayla söner
  */
-export const TOTAL = 22.45;
-/** Gözlemevi bölümünün bittiği an. */
-export const APPLE_END = 19.45;
+export const TOTAL = 24.22;
+/** Gözlem odası bölümünün bittiği an. */
+export const APPLE_END = 21.22;
 /** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
 const E = APPLE_END;
 export const HANG = E + 0.45;
@@ -56,12 +58,17 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-/** Her rengin gezegenine toplanmaya başladığı ve gezegenin oluştuğu an. */
-export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [16.1 + 0.06 * i, 16.68 + 0.09 * i]);
-/** Yetenek yazılarının belirdiği anlar. */
-export const SKILL_AT = [0, 1, 2, 3, 4, 5].map((i) => 16.72 + 0.09 * i);
+/** Her gezegenin yanımızdan geçmeye başladığı ve yerine oturduğu an. */
+export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [BURST + 0.24 + 0.13 * i, BURST + 0.86 + 0.13 * i]);
+/** Yetenek yazılarının belirdiği anlar ve hep birlikte söndükleri an. */
+export const SKILL_AT = GATHER.map(([, b]) => b - 0.1);
+export const SKILL_END = BURST + 2.84;
+/** Odanın kenarlardan kadraja girmeye başladığı an. */
+export const REVEAL = BURST + 2.7;
+/** Sessizliğin bitip eşyaların havalandığı an. */
+export const LIFT = BURST + 3.98;
 /** Elmaya girişin başladığı an. */
-export const FALL_IN = 18.67;
+export const FALL_IN = BURST + 4.98;
 
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
@@ -71,7 +78,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, BURST + 2.2, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -112,9 +119,13 @@ export const T = {
   roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05]]),
   dive: zoomTrack([[ROOM_END, 1], [DIVE, 1.06], [DIVE + 0.3, 1.5], [BURST, 4.2]]),
 
-  // patlama ve gözlemevi
+  // patlama, uzay ve gözlem odası
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
-  obsZ: zoomTrack([[BURST, 1], [16.4, 1.025], [FALL_IN, 1.1], [FALL_IN + 0.3, 2.1], [FALL_IN + 0.55, 9.5], [APPLE_END, 50]]),
+/** Göğün kendisi: baştan sona yavaşça uzaklaşır. */
+  skyZ: zoomTrack([[BURST, 1.34], [BURST + 0.6, 1.17], [BURST + 1.5, 1.06], [SKILL_END, 1.0], [FALL_IN, 0.99]]),
+  /** Oda, son duruşuna göre kaç kat yakında: önce kubbenin dibindeyiz, geri çekiliriz. */
+  obsBack: zoomTrack([[REVEAL, 17], [REVEAL + 0.26, 7], [REVEAL + 0.55, 2.5], [REVEAL + 0.82, 1.3], [REVEAL + 1.1, 1.02], [FALL_IN, 1]]),
+  obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.02], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),
 
   /** Elma yükselirken kamera Newton'la dala yakın durur; geri sarma başlayınca bırakır. */
   lean: track([[APPLE_END, 1], [E + 0.76, 1], [E + 1.04, 0]]),

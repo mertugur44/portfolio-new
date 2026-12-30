@@ -309,6 +309,91 @@ def job_objects():
     save(out, 'objects-s', (1536, 864), 82)
 
 
+def job_objects2():
+    """14-esyalar-2: on esya. Fenerin ve merceğin cami yari saydam kalir; cep saatinin kollari silinir, sahnede donerler."""
+    e = load('14-esyalar-2.jpeg').astype(np.float32)
+    k = W / 1600
+    box = lambda x0, y0, x1, y1: (slice(int(y0 * k), int(y1 * k)), slice(int(x0 * k), int(x1 * k)))
+    def area(*shapes):
+        m = np.zeros((H, W), np.uint8)
+        for s in shapes:
+            cv2.fillPoly(m, [np.int32(np.array(s) * k)], 1)
+        return m
+    far = np.abs(e - np.median(e[:60].reshape(-1, 3), 0)).max(2)
+    free = (cv2.dilate((far > 9).astype(np.uint8), np.ones((25, 25), np.uint8)) == 0).astype(np.float32)
+    den = cv2.GaussianBlur(free, (0, 0), 90)
+    bg = np.dstack([cv2.GaussianBlur(e[..., i] * free, (0, 0), 90) / np.maximum(den, 1e-4) for i in range(3)])
+    # saatin kollari: kadranin rengiyle doldurulur
+    hands = area([(1355, 646), (1368, 642), (1386, 664), (1436, 664), (1436, 676), (1388, 680), (1376, 684), (1364, 672)])
+    e = cv2.inpaint(np.clip(e, 0, 255).astype(np.uint8), hands * 255, 9, cv2.INPAINT_TELEA).astype(np.float32)
+    dist = np.sqrt(((e - bg) ** 2).sum(2))
+    sat = e.max(2) - e.min(2)
+    L = (e * [0.114, 0.587, 0.299]).sum(2)
+    Lb = (bg * [0.114, 0.587, 0.299]).sum(2)
+    def pieces(m, small, score, limit):
+        q, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=4)
+        n = np.maximum(np.bincount(lab.ravel()), 1)
+        ok = (st[:, 4] > small) & (np.bincount(lab.ravel(), score.ravel()) / n < limit)
+        ok[0] = False
+        return ok[lab].astype(np.uint8)
+    hole = pieces(cv2.GaussianBlur(dist, (0, 0), 0.6) < 24, 70, dist, 9)
+    # zincir halkalari ve tabure araliklari: kucuk ve renksiz
+    chain = area([(1375, 585), (1530, 585), (1530, 820), (1375, 820)], [(1090, 80), (1195, 80), (1195, 175), (1090, 175)], [(750, 175), (975, 175), (975, 430), (750, 430)])
+    hole |= pieces((cv2.GaussianBlur(sat, (0, 0), 0.5) < 15) & (L > 165), 5, sat, 11) & chain
+    # kagit ve ahsap uzerindeki acik lekeler delik degildir
+    for r in [box(85, 110, 362, 428), box(410, 120, 702, 415), box(1328, 90, 1478, 428), box(85, 500, 360, 812), box(395, 528, 686, 786), box(694, 500, 982, 808)]:
+        q, lab = cv2.connectedComponents(hole[r])
+        hole[r] = np.isin(lab, np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) & (lab > 0)
+    lens = np.zeros((H, W), np.uint8)
+    cv2.ellipse(lens, (int(1133 * k), int(588 * k)), (int(62 * k), int(61 * k)), 0, 0, 360, 1, -1)
+    panes = area([(1077, 238), (1168, 246), (1167, 386), (1080, 370)], [(1176, 246), (1207, 236), (1208, 366), (1176, 384)])
+    glass = lens | panes
+    hole &= 1 - glass
+    n, best, col = 5, dist.copy(), e.copy()
+    for dy in range(-(n // 2), n // 2 + 1):
+        for dx in range(-(n // 2), n // 2 + 1):
+            d2 = np.roll(dist, (dy, dx), (0, 1))
+            m = d2 > best
+            best[m] = d2[m]
+            col[m] = np.roll(e, (dy, dx), (0, 1))[m]
+    rim = cv2.distanceTransform(1 - hole, cv2.DIST_L2, 5)
+    soft = np.clip((dist / np.maximum(best, 1) - 0.22) / 0.6, 0, 1)
+    a = np.where(rim > 3, 1, np.where(rim > 0, np.maximum(soft, np.clip(rim - 2, 0, 1)), 0)).astype(np.float32)
+    c = np.where((rim <= 3)[..., None], col, e)
+    # cam: arkasini gosterir, yalniz parlakligi ve mumun sicagi kalir
+    grey = np.clip(1 - (sat - 26) / 26, 0, 1) * cv2.GaussianBlur(glass.astype(np.float32), (0, 0), 1.2) * np.clip((L - 96) / 50, 0, 1)
+    dark, lite = np.clip((Lb - L) / Lb, 0, 1), np.clip((L - Lb - 2) / (250 - Lb), 0, 1)
+    ga = np.clip(np.maximum(dark * 0.5, lite * 0.85) + np.where(lens > 0, 0.13, 0.08), 0, 1)
+    gc = np.where((lite > dark)[..., None], np.float32([255, 250, 240]), np.float32([120, 108, 92]))
+    a = a * (1 - grey) + ga * grey
+    c = c * (1 - grey[..., None]) + gc * grey[..., None]
+    # fenerin caminda yalniz mum, alev ve arka direk tam gorunur; kalan yansimalar hafif bir parilti olur
+    keep = area([(1113, 306), (1160, 306), (1160, 392), (1113, 392)], [(1129, 308), (1131, 284), (1139, 262), (1148, 284), (1150, 308)], [(1112, 236), (1125, 236), (1125, 392), (1112, 392)], [(1070, 366), (1215, 366), (1215, 392), (1070, 392)])
+    keep = np.clip(cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 3) * 1.15, 0, 1)
+    inside = cv2.erode(panes, np.ones((7, 7), np.uint8)).astype(np.float32)
+    inside = cv2.GaussianBlur(inside, (0, 0), 1.2) * (1 - keep)
+    a = a * (1 - inside) + (cv2.GaussianBlur(a, (0, 0), 7) * 0.34) * inside
+    c = c * (1 - inside[..., None]) + np.float32([150, 196, 236]) * inside[..., None]
+    # koyu parcalarin kenarinda kalan gri isilti
+    fringe = (rim > 0) & (rim < 6) & (sat < 16) & (L > 150) & (glass == 0)
+    ink = cv2.erode(np.clip(e, 0, 255).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
+    c = np.where(fringe[..., None], ink, c)
+    q, lab, st, _ = cv2.connectedComponentsWithStats((a > 0.06).astype(np.uint8))
+    a[~np.isin(lab, 1 + np.where(st[1:, 4] > 900)[0])] = 0
+    c = np.clip(c, 0, 255)
+    s = (a > 0.6).astype(np.float32)
+    den = cv2.GaussianBlur(s, (0, 0), 4)
+    c = np.where((a <= 0)[..., None], np.dstack([cv2.GaussianBlur(c[..., i] * s, (0, 0), 4) for i in range(3)]) / np.maximum(den, 1e-3)[..., None], c)
+    c[den < 0.002] = 0
+    out = np.dstack([np.clip(c, 0, 255), a * 255]).astype(np.uint8)
+    q, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate((a > 0.1).astype(np.uint8), np.ones((15, 15), np.uint8)))
+    for b in sorted(st[1:].tolist(), key=lambda b: (b[1] > H / 2, b[0])):
+        print('esya', [round(v, 4) for v in (b[0] / W, b[1] / H, b[2] / W, b[3] / H)])
+    save(out, 'objects2-l', q=86)
+    save(out, 'objects2-m', (1920, 1080), 84)
+    save(out, 'objects2-s', (1536, 864), 82)
+
+
 def job_planets():
     e = load('10-gezegenler.jpeg').astype(np.float32)
     bg = np.median(e[:60].reshape(-1, 3), 0)
@@ -357,26 +442,65 @@ def job_planets():
 
 
 def job_observatory():
-    a = load('8-gozlemevi.jpeg')
-    tiers(a, 'observatory', (0.0, 1.0), 80, sh=1080, mw=2240)
-    sky = poly([(1100, 0), (1470, 0), (1425, 605), (1155, 605)]).astype(np.float32) / 255
-    table = poly([(945, 985), (1000, 970), (1570, 970), (1630, 1000), (1630, 1055), (1590, 1060), (1590, 1355), (990, 1355), (990, 1060), (945, 1050)]).astype(np.float32) / 255
-    # yan duvarlar kameraya dogru gelir, arka duvar uzakta
-    d = 0.30 + 0.55 * np.clip(np.abs(xx - 0.5) / 0.5 - 0.22, 0, 1) ** 1.1
-    d = np.maximum(d, 0.42 + 0.5 * np.clip((yy - 0.76) / 0.24, 0, 1) - np.clip((0.76 - yy) / 0.03, 0, 1))
-    d = np.maximum(d, 0.30 + 0.45 * np.clip((0.34 - yy) / 0.34, 0, 1) * np.clip(np.abs(xx - 0.5) / 0.2, 0, 1))
-    s = cv2.GaussianBlur(sky, (0, 0), 6)
-    d = d * (1 - s) + 0.04 * s
-    m = cv2.GaussianBlur(cv2.dilate(table, np.ones((41, 41), np.uint8)), (0, 0), 10)
-    d = d * (1 - m) + 0.6 * m
+    """12-gozlemevi-acik: kubbenin acikligindaki gok saydam olur; teleskop ve kemer onde kalir."""
+    a = load('12-gozlemevi-acik.jpeg').astype(np.float32)
+    B, G, R = a[..., 0], a[..., 1], a[..., 2]
+    # gok mavidir, ahsap ve pirinc kahverengi: ustteki tek buyuk mavi bolge ve icindeki yildizlar
+    blue = ((cv2.GaussianBlur(B, (0, 0), 1.0) - cv2.GaussianBlur(R, (0, 0), 1.0)) > 9).astype(np.uint8)
+    blue[int(H * 0.43):] = 0
+    q, lab, st, _ = cv2.connectedComponentsWithStats(blue, connectivity=4)
+    sky = (lab == 1 + st[1:, 4].argmax()).astype(np.uint8)
+    q, lab, st, _ = cv2.connectedComponentsWithStats(1 - sky, connectivity=4)
+    for n in range(1, q):
+        if st[n, 4] < 2600 and st[n, 1] > 0:
+            sky[lab == n] = 1
+    sky = cv2.morphologyEx(sky, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    # kemerin mavimsi kenar pikseli de goge katilir, rengi icerideki ahsaptan gelir
+    wide = cv2.dilate(sky, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    alpha = np.clip(1 - cv2.GaussianBlur(wide.astype(np.float32), (0, 0), 0.9), 0, 1)
+    solid = 1 - cv2.dilate(sky, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.where(solid > 0)
+    look = np.zeros((idx.max() + 1, 3), np.float32)
+    look[idx[ys, xs]] = a[ys, xs]
+    near = cv2.dilate(sky, np.ones((3, 3), np.uint8)) > 0
+    c = np.where((solid == 0)[..., None] & near[..., None], cv2.GaussianBlur(look[idx], (0, 0), 1.2), a)
+    # gorunen yerin altina ahsap rengi yayilir ki kucultulunce kenara mavi sizmasin
+    out = np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)
+    out[cv2.erode(wide, np.ones((41, 41), np.uint8)) > 0] = 0
+    save(out, 'observatory-l', q=86)
+    save(out, 'observatory-m', (2240, 1260), 84)
+    save(out[:, int(0.22 * W):int(0.78 * W)], 'observatory-s', (round(0.56 * 16 / 9 * 1350), 1350), 80)
+    # derinlik: yan duvarlar yakin, arka duvar uzak; masa ve teleskop ortada
+    d = 0.30 + 0.5 * np.clip(np.abs(xx - 0.5) / 0.5 - 0.30, 0, 1) ** 1.1
+    d = np.maximum(d, 0.34 + 0.6 * np.clip((yy - 0.77) / 0.23, 0, 1) - np.clip((0.77 - yy) / 0.03, 0, 1))
+    k = W / 1600
+    def mask(pts, grow):
+        m = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(m, [np.int32(np.array(pts) * k)], 1)
+        return cv2.GaussianBlur(cv2.dilate(m, np.ones((grow, grow), np.uint8)).astype(np.float32), (0, 0), 10)
+    for pts, v in [([(585, 630), (650, 612), (950, 612), (1010, 635), (1010, 655), (980, 660), (985, 840), (950, 840), (940, 690), (660, 690), (650, 840), (615, 840), (615, 655), (585, 650)], 0.62),
+                   ([(862, 290), (890, 275), (1265, 520), (1200, 760), (1190, 805), (1000, 785), (1060, 570), (995, 600), (1060, 450)], 0.66)]:
+        m = mask(pts, 31)
+        d = d * (1 - m) + v * m
     save_depth(d, 'observatory-depth')
+
+
+def job_sky():
+    """13-gokyuzu: uzayda tam ekran, odada kubbenin arkasinda ayni resim."""
+    a = load('13-gokyuzu.jpeg')
+    # resmin en kenarindaki ince cizgi atilir
+    a = cv2.resize(a[10:-10, 18:-18], (W, H), interpolation=cv2.INTER_CUBIC)
+    save(a, 'sky-l', q=84)
+    save(a, 'sky-m', (1920, 1080), 80)
+    save(a[:, int(0.22 * W):int(0.78 * W)], 'sky-s', (round(0.56 * 16 / 9 * 1350), 1350), 78)
 
 
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'observatory', 'planets', 'objects']:
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'observatory', 'planets', 'objects', 'objects2']:
         p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))

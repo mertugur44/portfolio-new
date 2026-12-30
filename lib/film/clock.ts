@@ -13,10 +13,9 @@ export const CLOCK: [number, number][] = [
   [8.575, 10.5],
   [9.275, 11.2],
   [12.175, 14.6],
-  // renkler dağılıp gezegenlere toplanırken biraz hızlanır
-  [13.375, 15.9],
-  [13.895, 16.72],
-  [16.445, 19.45],
-  [19.445, 22.45],
+  // patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim
+  [13.209, 15.72],
+  [18.709, 21.22],
+  [21.709, 24.22],
 ];
-export const SCREENS = 19.445;
+export const SCREENS = 21.709;

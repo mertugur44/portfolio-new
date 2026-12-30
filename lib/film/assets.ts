@@ -4,7 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
-  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets'
+  | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -44,19 +44,21 @@ const DEFS: Record<TexName, Def> = {
   workshopDepth: { file: () => 'workshop-depth', fill: [190, 190, 190, 255] },
   room: { file: sized('room'), lq: 'room' },
   roomDepth: { file: () => 'room-depth', fill: [128, 128, 128, 255] },
-  observatory: { file: sized('observatory'), lq: 'observatory' },
+  sky: { file: sized('sky'), rect: cropped(0.22, 0.78), lq: 'sky' },
+  observatory: { file: sized('observatory'), rect: cropped(0.22, 0.78), alpha: true, lq: 'observatory' },
   observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
   planets: { file: sized('planets'), alpha: true, lq: 'planets' },
   objects: { file: sized('objects'), alpha: true, lq: 'objects' },
+  objects2: { file: sized('objects2'), alpha: true, lq: 'objects2' },
 };
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 21], earth: [0.5, 21], dabs: [0], strokes: [0],
+  frame: [0, 23], earth: [0.5, 23], dabs: [0], strokes: [0],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
-  newton: [3.2, 20], newtonDepth: [3.2, 20], idea: [4, 19.7], apple: [3.5, 17.5, 19.6],
+  newton: [3.2, 21.8], newtonDepth: [3.2, 21.8], idea: [4, 21.5], apple: [3.5, 19.5, 21.4],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
-  observatory: [16, 18], observatoryDepth: [16, 18], planets: [17, 18], objects: [16.5, 18],
+  sky: [16, 18, 20], planets: [16.4, 18], observatory: [18.6, 20], observatoryDepth: [18.6, 20], objects: [19.2, 20.5], objects2: [19.2, 20.5],
 };
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
