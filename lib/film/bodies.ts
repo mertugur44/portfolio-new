@@ -97,18 +97,24 @@ export interface Planet {
   r: number;
   /** Halkasıyla birlikte kapladığı yer, yarıçapın katı. */
   reach: number;
-  /** Ötekilere göre boyu. */
-  size: number;
+  /** Altısı birlikte okunurken yeri (ekranın enine ve boyuna oran) ve yarıçapı. Hiçbiri ötekiyle aynı hizada değildir. */
+  wide: readonly [number, number, number];
+  /** Dikey ekranda yeri ve yarıçapı (ekranın enine oran). */
+  tall: readonly [number, number, number];
+  /** Uzaklığı: ilk gezegen 0, kameranın okuma anındaki yeri -1. Küçükse daha yakındır, kamerayla daha hızlı kayar. */
+  z: number;
+  /** Yazısı hangi yanında: geniş ve dikey ekranda. */
+  left: readonly [boolean, boolean];
   spin: number;
   roll: number;
 }
 
-/** Sıra BANDS ve SKILLS ile aynıdır: kırmızı, turuncu, sarı, yeşil, mavi, mor. Üçerli iki sıraya dizilirler. */
+/** Sıra BANDS ve SKILLS ile aynıdır: kırmızı, turuncu, sarı, yeşil, mavi, mor. */
 export const PLANETS: Planet[] = [
-  { at: [0.18955, 0.27315], r: 0.19296, reach: 1, size: 0.96, spin: 0.05, roll: 0 },
-  { at: [0.49981, 0.27315], r: 0.19329, reach: 1, size: 1, spin: 0.06, roll: 0.02 },
-  { at: [0.80688, 0.27216], r: 0.167, reach: 1.72, size: 0.78, spin: 0, roll: 0.03 },
-  { at: [0.18955, 0.72421], r: 0.19263, reach: 1, size: 0.92, spin: -0.05, roll: 0.02 },
-  { at: [0.49981, 0.72421], r: 0.19263, reach: 1, size: 1, spin: 0.07, roll: 0 },
-  { at: [0.81064, 0.72421], r: 0.19279, reach: 1, size: 0.95, spin: -0.06, roll: 0.02 },
+  { at: [0.18955, 0.27315], r: 0.19296, reach: 1, wide: [0.14, 0.33, 0.135], tall: [0.2, 0.125, 0.15], z: 0, left: [false, false], spin: 0.05, roll: 0 },
+  { at: [0.49981, 0.27315], r: 0.19329, reach: 1, wide: [0.87, 0.415, 0.09], tall: [0.26, 0.43, 0.1], z: 0.45, left: [true, false], spin: 0.06, roll: 0.02 },
+  { at: [0.80688, 0.27216], r: 0.167, reach: 1.72, wide: [0.46, 0.13, 0.057], tall: [0.8, 0.272, 0.062], z: 1.7, left: [false, true], spin: 0, roll: 0.03 },
+  { at: [0.18955, 0.72421], r: 0.19263, reach: 1, wide: [0.765, 0.735, 0.17], tall: [0.89, 0.588, 0.186], z: -0.3, left: [true, true], spin: -0.05, roll: 0.02 },
+  { at: [0.49981, 0.72421], r: 0.19263, reach: 1, wide: [0.36, 0.555, 0.073], tall: [0.12, 0.742, 0.076], z: 0.95, left: [false, false], spin: 0.07, roll: 0 },
+  { at: [0.81064, 0.72421], r: 0.19279, reach: 1, wide: [0.235, 0.86, 0.1], tall: [0.68, 0.885, 0.12], z: 0.2, left: [false, true], spin: -0.06, roll: 0.02 },
 ];

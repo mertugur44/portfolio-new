@@ -10,16 +10,16 @@ const ASPECT = 16 / 9;
 const APPLE = { x: 0.5, base: 0.709, size: 0.082, foot: 0.966, skin: [0.5, 0.58] as const };
 /** Kubbenin açıklığının oda resmindeki ortası; gök buraya ortalanır. */
 const DOME: Pt = { x: 0.5, y: 0.2 };
-/** Renk bulutları: her renkten kaç küme. İlk ikisi gezegenine toplanır, ötekiler yıldız tozuna dağılır. */
+/** Renk bulutları: her renkten kaç küme ve kırmızının kaçı ilk gezegene toplanır. */
 const PUFFS = 5;
-const KEPT = 2;
+const KEPT = 3;
 const BODIES = PLANETS.length + THINGS.length;
 const SPARKS = 320;
 /** Her gezegene toplanan renkli yıldız tozu. */
 const TINTED = 60;
 const STARS = 260;
-/** Gezegen yanımızdan geçerken kaç kat yakındır. */
-const CLOSE = 7;
+/** Gezegenler uzaktan yakına: çizim sırası. */
+const FAR_FIRST = PLANETS.map((_, i) => i).sort((a, b) => PLANETS[b].z - PLANETS[a].z);
 
 const softMin = (a: number, b: number, p: number) => (a ** -p + b ** -p) ** (-1 / p);
 const fract = (x: number) => x - Math.floor(x);
@@ -63,7 +63,7 @@ export class Weightless {
       const planet = i < PLANETS.length;
       let ax = -1.5 * push[q] - 1.7 * push[q + 2];
       let ay = -1.5 * push[q + 1] - 1.7 * push[q + 3];
-      if (hand.on && (planet ? t > SKILL_AT[0] : t > LIFT + 0.2) && t < FALL_IN + 0.2) {
+      if (hand.on && (planet ? t > SKILL_AT : t > LIFT + 0.2) && t < FALL_IN + 0.2) {
         const b = planet ? this.planet(t, i) : this.thing(t, i - PLANETS.length);
         if (b) {
           const dx = b.x - hand.x;
@@ -108,12 +108,13 @@ export class Weightless {
     const { W, H, tall } = this.f;
     const cover = Math.max(H, W / ASPECT);
     const drift = T.skyZ(t);
-    if (t < REVEAL) return { x: W / 2, y: H / 2, h: cover * 1.12 * drift, m: drift ** 0.45 };
+    if (t < REVEAL) return { x: W * (0.5 + 0.13 * T.turn(t)), y: H / 2, h: cover * 1.12 * drift, m: drift ** 0.45, g: 1 };
     const cam = this.cam(t);
     const c = cam.at(DOME.x, DOME.y);
     // elmaya girerken gök uzakta kalır, oda kadar büyümez
     const into = cam.z ** 0.75;
-    return { ...c, h: cover * softMin(0.76 * cam.back, 1.12, 8) * drift * into, m: softMin((tall ? 0.43 : 0.5) * cam.back, 1, 6) * drift ** 0.45 * into };
+    const g = softMin((tall ? 0.43 : 0.46) * cam.back, 1, 6) * into;
+    return { ...c, h: cover * softMin(0.76 * cam.back, 1.12, 8) * drift * into, m: g * drift ** 0.45, g };
   }
 
   /** Elmaya girilen noktanın oda resmindeki yeri. */
@@ -137,47 +138,43 @@ export class Weightless {
 
   // ---------------------------------------------------------------- gezegenler ve eşyalar
 
-  /** Altısı birlikte okunurken gezegenin yeri: masaüstünde üçerli iki sıra, dikey ekranda altı satır. */
+  /** Altısı birlikte okunurken gezegenin yeri ve yarıçapı. */
   private home(i: number): Pt & { r: number } {
-    const { W, H, open, tall, scale } = this.f;
-    const p = PLANETS[i];
-    if (tall) {
-      const r = Math.min(open * 0.052, W * 0.115) * p.size;
-      const edge = W * 0.045 + r * Math.min(p.reach, 1.45);
-      return { x: i % 2 ? W - edge : edge, y: open * (0.115 + 0.154 * i), r };
-    }
-    // dar pencerede yazılara yer kalsın diye gezegenler biraz küçülür
-    const texts = [0, 1, 2].reduce((a, c) => a + Math.max(this.boxes[c]?.[0] ?? 0, this.boxes[c + 3]?.[0] ?? 0) * scale + this.gap(), 0);
-    const r1 = Math.min(H * 0.105, W * 0.054, (W * 0.9 - texts) / 6.7);
-    const r = r1 * p.size;
-    // sütunlar içeriklerinin eni kadardır, aralarındaki boşluklar eşittir
-    const wide = [0, 1, 2].map((c) => Math.max(...[c, c + 3].map((n) => 2 * r1 * PLANETS[n].size * PLANETS[n].reach + this.gap() + (this.boxes[n]?.[0] ?? 0) * scale)));
-    const free = (W - wide[0] - wide[1] - wide[2]) / 4;
-    const c = i % 3;
-    const left = free * (c + 1) + wide.slice(0, c).reduce((a, b) => a + b, 0);
-    // sütunun gezegenleri alt alta ortalıdır
-    const half = r1 * Math.max(PLANETS[c].size * PLANETS[c].reach, PLANETS[c + 3].size);
-    return { x: left + half, y: H * (i < 3 ? 0.285 : 0.715), r };
+    const { W, H, open, tall } = this.f;
+    const [x, y, r] = tall ? PLANETS[i].tall : PLANETS[i].wide;
+    return { x: x * W, y: y * (tall ? open : H), r: r * (tall ? Math.min(W, open * 0.5) : Math.min(H, W * 0.62)) };
   }
   private gap() {
     return this.f.H * (this.f.tall ? 0.013 : 0.022);
   }
 
+  /** Gerçek perspektif: her gezegen kendi uzaklığında durur, geri çekilen kameradır. */
   private planet(t: number, i: number): Body {
-    const { W, H, time } = this.f;
+    const { W, H, tall, time } = this.f;
+    const D = T.retreat(t);
+    const { z } = PLANETS[i];
     const h = this.home(i);
     const q = i * 4;
-    const u = range(t, GATHER[i][0], GATHER[i][1]);
-    // kameranın arkasından gelir: önce çok yakın, sonra yavaşlayarak yerine çekilir
-    const grow = Math.exp(Math.log(CLOSE) * (1 - u) ** 2);
-    const c = this.sky(t);
-    const bob = H * 0.005 * c.m;
-    const k = c.m * grow;
+    // başta kamera ilk gezegenin önündedir; çekilirken yana da kayar ve onu köşesine bırakır
+    const red = this.home(0);
+    const k = ramp(D, 0.24, 0.95);
+    const rx = lerp((tall ? -0.12 : -0.21) * W, red.x - W / 2, k);
+    const ry = lerp((tall ? -0.12 : 0.02) * H, red.y - H / 2, k);
+    const far = z + D;
+    const w = Math.max(far, 0.07);
+    // uzaktakiler, bakış yönü dönerken yana daha çok kayar
+    const x = ((h.x - W / 2) * (z + 1) - (red.x - W / 2) + rx * D) / w + (T.turn(t) * W * z) / w;
+    const y = ((h.y - H / 2) * (z + 1) - (red.y - H / 2) + ry * D) / w;
+    const c = t < REVEAL ? { x: W / 2, y: H / 2, g: 1 } : this.sky(t);
+    const bob = H * 0.005 * c.g;
+    // odada gökteki takım kubbenin açıklığına biraz daha iner ki en üstteki kesilmesin
+    const low = (tall ? 0 : 0.045) * H * (1 - Math.min(1, c.g));
+    const look = (H * 0.011 * c.g) / Math.max(w, 0.5);
     return {
-      x: c.x + (h.x - W / 2) * k + Math.sin(time * 0.31 + i * 2.1) * bob + this.push[q],
-      y: c.y + (h.y - H / 2) * k + Math.cos(time * 0.24 + i * 1.3) * bob + this.push[q + 1],
-      size: h.r * k,
-      alpha: u > 0 && u <= 1 ? 1 : 0,
+      x: c.x + x * c.g + Math.sin(time * 0.31 + i * 2.1) * bob - this.f.ptrX * look + this.push[q],
+      y: c.y + low + y * c.g + Math.cos(time * 0.24 + i * 1.3) * bob - this.f.ptrY * look + this.push[q + 1],
+      size: ((h.r * (z + 1)) / w) * c.g,
+      alpha: far > 0.07 ? 1 : 0,
     };
   }
 
@@ -239,14 +236,45 @@ export class Weightless {
 
   /** Yetenek yazısının sol kenarı ve düşey ortası, ekran pikseli. */
   private label(t: number, i: number): Pt {
-    const { tall, scale } = this.f;
+    const { W, tall, scale } = this.f;
     const b = this.planet(t, i);
     const off = b.size * PLANETS[i].reach + this.gap();
-    return { x: tall && i % 2 ? b.x - off - (this.boxes[i]?.[0] ?? 0) * scale : b.x + off, y: b.y };
+    if (tall && !i) {
+      // dikey ekranda ilk gezegenin yanı dardır: yazı altından başlar, gezegen küçüldükçe yanına döner
+      const [w, h] = this.boxes[0] ?? [0, 0];
+      const a = (Math.PI / 2) * ramp(b.size / this.home(0).r, 1.12, 1.6);
+      const x = b.x + Math.cos(a) ** 0.6 * (off + (w * scale) / 2) - (w * scale) / 2;
+      return { x: clamp(x, W * 0.05, Math.max(W * 0.05, W * 0.95 - w * scale)), y: b.y + Math.sin(a) ** 0.6 * (off + (h * scale) / 2) };
+    }
+    return { x: PLANETS[i].left[tall ? 1 : 0] ? b.x - off - (this.boxes[i]?.[0] ?? 0) * scale : b.x + off, y: b.y };
   }
 
+  /** Yazı, gezegeni kadraja yerleşip yazının tamamı ekrana sığınca belirir. */
   private shown(t: number, i: number) {
-    return ramp(t, SKILL_AT[i], SKILL_AT[i] + 0.13) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
+    const on = ramp(t, SKILL_AT, SKILL_AT + 0.13) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
+    if (on <= 0) return 0;
+    const { W, H, scale } = this.f;
+    const b = this.planet(t, i);
+    if (!b.alpha) return 0;
+    const at = this.label(t, i);
+    const [w, h] = this.boxes[i] ?? [0, 0];
+    const half = (h * scale) / 2;
+    let room = Math.min(at.x, W - at.x - w * scale, at.y - half, H - at.y - half);
+    // başka bir gezegenin önüne düşüyorsa da bekler
+    for (let j = 0; j < PLANETS.length; j++) {
+      if (j === i) continue;
+      const o = this.planet(t, j);
+      const dx = Math.max(at.x - o.x, 0, o.x - at.x - w * scale);
+      const dy = Math.max(at.y - half - o.y, 0, o.y - at.y - half);
+      if (o.alpha) room = Math.min(room, Math.hypot(dx, dy) - o.size);
+      if (j > i) continue;
+      // iki yazı karşılaşırsa sonraki, ötekinin çekilmesini bekler
+      const p = this.label(t, j);
+      const [pw, ph] = this.boxes[j] ?? [0, 0];
+      room = Math.min(room, Math.max(p.x - at.x - w * scale, at.x - p.x - pw * scale, Math.abs(p.y - at.y) - half - (ph * scale) / 2));
+    }
+    const settled = i ? (1 - ramp(b.size / this.home(i).r, 1.3, 1.75)) * ramp((W - b.x) / b.size, 0, 0.35) * ramp((H - b.y) / b.size, 0, 0.35) : 1;
+    return on * settled * ramp(room, 0, Math.min(H * 0.02, W * 0.025));
   }
 
   /** Altı yetenek yazısı. */
@@ -271,7 +299,7 @@ export class Weightless {
     if (t >= BURST) {
       // gök, yıldızlar ve gezegenler odanın arkasındadır; kubbe ile teleskop onları kendiliğinden örter
       this.heaven(t);
-      PLANETS.forEach((_, i) => this.drawPlanet(t, i));
+      FAR_FIRST.forEach((i) => this.drawPlanet(t, i));
       if (t > REVEAL) {
         this.room(t);
         const all = THINGS.map((_, i) => i).sort((a, b) => THINGS[b].depth - THINGS[a].depth);
@@ -403,13 +431,13 @@ export class Weightless {
     gl.uniform2f(p.u('uAt'), b.x, b.y);
     gl.uniform1f(p.u('uR'), b.size);
     gl.uniform1f(p.u('uRing'), pl.reach > 1 ? 1 : 0);
-    gl.uniform1f(p.u('uSpin'), Math.sin(f.time * pl.spin * 1.6 + i) * 0.42);
+    gl.uniform1f(p.u('uSpin'), Math.sin(f.time * pl.spin * 1.6 + i) * (i ? 0.42 : 0.12));
     gl.uniform1f(p.u('uRoll'), pl.roll * Math.sin(f.time * 0.35 + i) * 2 + (this.push[i * 4] / f.H) * 1.2);
-    // önce kendi renginde bir boya bulutudur, yerine otururken yüzeyi netleşir
-    gl.uniform1f(p.u('uForm'), lerp(0.5, 1, ramp(t, GATHER[i][0] + 0.1, GATHER[i][1])));
-    gl.uniform1f(p.u('uAlpha'), 1);
+    // ilki kendi renginde bir boya bulutundan doğar, yüzeyi giderek netleşir
+    gl.uniform1f(p.u('uForm'), i ? 1 : lerp(0.5, 1, ramp(t, BURST + 0.04, GATHER[0][1])));
+    gl.uniform1f(p.u('uFar'), range(pl.z, 0.2, 1.7));
     gl.uniform3fv(p.u('uGlow'), BANDS[i].light);
-    const s = b.size * 4.4;
+    const s = b.size * 2.4 * pl.reach;
     f.box(b.x, b.y, s, s, () => f.fill());
   }
 
@@ -443,7 +471,7 @@ export class Weightless {
     f.fill();
   }
 
-  /** Bir renk kümesinin yeri: tuvalden fırlar, üstümüze gelir, ikisi gezegenine toplanır, ötekiler yıldız tozuna dağılır. */
+  /** Bir renk kümesinin yeri: tuvalden fırlar, üstümüze gelir; kırmızılar ilk gezegene toplanır, ötekiler yıldız tozuna dağılır. */
   private puff(t: number, i: number, j: number) {
     const { f } = this;
     const { W, H, tall } = f;
@@ -454,7 +482,7 @@ export class Weightless {
     };
     const u = range(t, DIVE + 0.04 + 0.13 * rnd(1), BURST + 0.02);
     const [g0, g1] = GATHER[i];
-    const kept = j < KEPT;
+    const kept = i === 0 && j < KEPT;
     if (u <= 0 || t > (kept ? g1 + 0.06 : BURST + 0.75)) return null;
     const s = f.spotAt(f.roomCam(DIVE + 0.1), f.spot(i));
     // uzaktan yüze: 1/z ile büyür
@@ -505,7 +533,7 @@ export class Weightless {
   }
 
   private puffs(t: number) {
-    if (t < DIVE || t > GATHER[5][1] + 0.1) return;
+    if (t < DIVE || t > BURST + 0.8) return;
     const { f } = this;
     const { gl } = f;
     const p = f.use('puff');

@@ -84,6 +84,7 @@ body {
   }
 }
 .skill h2 {
+  width: fit-content;
   font-size: 1.55em;
   line-height: 1.12;
   margin-bottom: 0.22em;

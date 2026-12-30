@@ -705,38 +705,47 @@ void main(){
 }`;
 export const PLANET = HEAD + `
 uniform sampler2D uTex, uDabs;
-uniform vec3 uSrc, uGlow;         // dokudaki merkez ve yarıçap; çevresine yaydığı renk
+uniform vec3 uSrc, uGlow;         // dokudaki merkez ve yarıçap; atmosferinin rengi
 uniform vec2 uAt;
-uniform float uR, uRing, uSpin, uRoll, uForm, uAlpha;
+uniform float uR, uRing, uSpin, uRoll, uForm, uFar;
+const vec3 L = vec3(.625,-.600,.500);   // hepsine aynı yıldızdan, sağ üstten gelen ışık
 void main(){
   vec2 d = (P()-uAt)/uR;
   float r = length(d);
   float cs = cos(uRoll), sn = sin(uRoll);
   vec2 q = vec2(cs*d.x+sn*d.y, -sn*d.x+cs*d.y);
   float a = 1.-smoothstep(1.-1.6/uR,1.,r);
+  float z = sqrt(max(0.,1.-r*r));
   if(uRing<.5 && r<1.){
-    float z = sqrt(1.-r*r);
     vec3 n = vec3(q.x*cos(uSpin)+z*sin(uSpin), q.y, z*cos(uSpin)-q.x*sin(uSpin));
     if(n.z<0.) n.xy = normalize(n.xy);
     q = n.xy;
   }
   vec4 t = vec4(0.);
+  float texR = uSrc.z*float(textureSize(uTex,0).y);
   if(uRing>.5 ? max(abs(q.x)-1.82,abs(q.y)-1.02)<0. : r<1.)
-    t = textureLod(uTex, uSrc.xy+q*uSrc.z*.975*vec2(9./16.,1.), max(0.,log2(uSrc.z*float(textureSize(uTex,0).y)/uR)-.35));
+    t = textureLod(uTex, uSrc.xy+q*uSrc.z*.975*vec2(9./16.,1.), max(0.,log2(texR/uR)-.35));
   if(uRing<.5) t = vec4(t.rgb/max(t.a,.5),1.)*a;
-  vec3 c = t.rgb*1.12;
-  // küre duygusu: yukarı sağdan ay ışığı, kenarda ince bir atmosfer
-  if(r<1.) c *= mix(.72,1.12,sat(.55-.5*dot(d,normalize(vec2(-.45,.8)))));
-  float rim = smoothstep(.72,1.,r)*step(r,1.);
-  c += uGlow*rim*.20*t.a*sat(.4+dot(d,vec2(.45,-.8)));
+  // burnunun dibindeyken bulanıklık yerine boya dokusu görünür
+  float mag = smoothstep(.9,2.4,uR/texR);
+  if(mag>0.) t.rgb *= 1.+mag*((texture(uDabs,q*.83+.1).r-.45)*.34+(texture(uDabs,q.yx*2.3+.4).r-.45)*.30);
+  // gündüz yüzü, yumuşak bir geçiş ve geceye karışan arka yüz
+  float sun = dot(vec3(d,z),L);
+  float day = r<1. ? smoothstep(-.14,.62,sun) : mix(.16,1.,smoothstep(-1.4,.6,dot(d,L.xy)));
+  vec3 c = t.rgb*mix(vec3(.030,.034,.055),vec3(1.24,1.20,1.13),day*mix(.75,1.,day));
+  // atmosfer: yalnız aydınlık kenarda, ince bir çizgi
+  float edge = smoothstep(.90,1.,r)*step(r,1.);
+  c += uGlow*edge*edge*.30*t.a*smoothstep(-.05,.6,sun);
   // boya bulutundan yavaşça yüzeye dönüşme
   float n = textureLod(uDabs, d*.33+.2, 1.).r;
   float form = smoothstep(n-.10,n+.22,uForm*1.35-.12);
   c = mix(c+uGlow*t.a*.5, c, form)*form;
   float alpha = t.a*form;
-  float halo = exp(-max(r-1.,0.)*3.4)*(1.-smoothstep(1.7,2.15,r))*(1.-t.a)*uForm;
-  c += uGlow*halo*.26;
-  o = vec4(c,alpha)*uAlpha;
+  // uzaktakiler göğün mavisine doğru solar
+  c = mix(c, vec3(.045,.075,.145)*alpha+c*.42, uFar*.42);
+  float air = exp(-max(r-1.,0.)*34.)*(1.-smoothstep(1.10,1.18,r))*(1.-t.a)*smoothstep(-.25,.75,dot(d,L.xy));
+  c += uGlow*air*.24*form*(1.-.4*uFar);
+  o = vec4(c,alpha);
 }`;
 
 /** Boya ve ışık bulutu: bulut kümelerinin fırça dokusu, tuvaldeki rengin tonlarıyla. */

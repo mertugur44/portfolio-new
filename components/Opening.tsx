@@ -101,7 +101,9 @@ export default function Opening() {
       const first = tags.length - SKILLS.length;
       film.after.boxes = SKILLS.map((_, i) => {
         const note = tags[first + i]?.firstElementChild as HTMLElement | null;
-        return [note?.offsetWidth ?? 0, note?.offsetHeight ?? 0];
+        // satır kırılınca kutu yazıdan geniş kalır; yazının gerçek eni ölçülür
+        const w = Math.max(0, ...[...(note?.querySelectorAll<HTMLElement>('h2, span') ?? [])].map((e) => e.offsetLeft + e.offsetWidth));
+        return [w, note?.offsetHeight ?? 0];
       });
       dirty = true;
     };
@@ -217,7 +219,7 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar ve kendimizi uzayda buluruz. Altı gezegen yanımızdan geçip gökteki yerini alır; kamera geri çekildikçe gökyüzüne, açık kubbeli bir gözlem odasından bakıldığı anlaşılır. Odadaki eşyalar havalanır, kum saatinin kumu yukarı akar, cep saati geriye döner. Masadaki elma hiç kıpırdamaz; kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki tabloya dönülür. İsim plakasının bir vidası düşer, plaka tek vidada eğik asılı kalır; altında üç pirinç logo belirir ve müzenin ışıkları sırayla söner."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar ve kendimizi uzayda buluruz. Önce kırmızı bir gezegenin yanı başındayız; kamera geri çekildikçe farklı uzaklıklardaki öteki beş gezegen birer birer kadraja girer. Sonra bu gökyüzüne, açık kubbeli bir gözlem odasından bakıldığı anlaşılır. Odadaki eşyalar havalanır, kum saatinin kumu yukarı akar, cep saati geriye döner. Masadaki elma hiç kıpırdamaz; kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki tabloya dönülür. İsim plakasının bir vidası düşer, plaka tek vidada eğik asılı kalır; altında üç pirinç logo belirir ve müzenin ışıkları sırayla söner."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">

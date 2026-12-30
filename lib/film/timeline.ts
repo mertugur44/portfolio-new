@@ -15,8 +15,9 @@ import { track, zoomTrack } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 17.3  uzay: renkler yıldız tozuna dağılır, altı gezegen yanımızdan geçip yerleşir
- * 17.3 – 18.6  altı yetenek birlikte okunur, kamera ağır ağır geri çekilir
+ * 15.7 – 16.4  uzay: renkler dağılır, ilk gezegenin yanı başındayız
+ * 16.4 – 17.1  kamera geri çekilir, öteki beşi uzaklıklarına göre birer birer kadraja girer
+ * 17.1 – 18.6  altı yetenek birlikte okunur, çekiliş ağırca sürer
  * 18.6 – 19.6  çekiliş sürer: gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
  * 19.7 – 20.7  kısa sessizlikten sonra (LIFT) eşyalar havalanır, zaman geri akar
  * 20.7 – 21.2  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
@@ -58,10 +59,10 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-/** Her gezegenin yanımızdan geçmeye başladığı ve yerine oturduğu an. */
-export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [BURST + 0.24 + 0.13 * i, BURST + 0.86 + 0.13 * i]);
-/** Yetenek yazılarının belirdiği anlar ve hep birlikte söndükleri an. */
-export const SKILL_AT = GATHER.map(([, b]) => b - 0.1);
+/** Renk tozunun her gezegene toplandığı aralık. İlki patlamanın içinden belirir, ötekiler kadraja girerken. */
+export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => (i ? [BURST + 0.3 + 0.07 * i, BURST + 0.95 + 0.07 * i] : [BURST + 0.02, BURST + 0.5]));
+/** İlk yetenek yazısının belirdiği an ve hepsinin birlikte söndüğü an. */
+export const SKILL_AT = BURST + 0.42;
 export const SKILL_END = BURST + 2.84;
 /** Odanın kenarlardan kadraja girmeye başladığı an. */
 export const REVEAL = BURST + 2.7;
@@ -123,6 +124,10 @@ export const T = {
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
 /** Göğün kendisi: baştan sona yavaşça uzaklaşır. */
   skyZ: zoomTrack([[BURST, 1.34], [BURST + 0.6, 1.17], [BURST + 1.5, 1.06], [SKILL_END, 1.0], [FALL_IN, 0.99]]),
+  /** Kameranın ilk gezegene uzaklığı: yanı başından başlar, altısı da görünene dek çekilir, sonra ağırca sürer. */
+  retreat: zoomTrack([[BURST, 0.17], [BURST + 0.45, 0.235], [BURST + 0.66, 0.29], [BURST + 1.0, 0.58], [BURST + 1.3, 0.92], [BURST + 1.6, 0.985], [SKILL_END, 1.02], [REVEAL + 1.1, 1.03], [FALL_IN, 1.035]]),
+  /** Aynı çekilişte kameranın yana dönüşü (ekran eni): başta yalnız ilk gezegene bakar, dönerken ötekiler sırayla kadraja girer. */
+  turn: track([[BURST, 1], [BURST + 0.52, 0.95], [BURST + 0.95, 0.42], [BURST + 1.36, 0]]),
   /** Oda, son duruşuna göre kaç kat yakında: önce kubbenin dibindeyiz, geri çekiliriz. */
   obsBack: zoomTrack([[REVEAL, 17], [REVEAL + 0.26, 7], [REVEAL + 0.55, 2.5], [REVEAL + 0.82, 1.3], [REVEAL + 1.1, 1.02], [FALL_IN, 1]]),
   obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.02], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),
