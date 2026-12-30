@@ -24,14 +24,17 @@ import { track, zoomTrack } from './math';
  * 20.8 – 21.35 kapanmış sergi: örtü iner, plaka tek vidada sallanır
  * 21.3 – 21.95 iletişim belirir, ışık kısılır, site biter
  */
-export const TOTAL = 21.95;
+export const TOTAL = 22.21;
 /** Gözlemevi bölümünün bittiği an. */
 export const APPLE_END = 19.45;
 /** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
-export const HANG = 19.9;
-export const DRAPE = [20.8, 21.3];
-export const CONTACT_AT = [21.32, 21.42, 21.52];
-export const DIM = [21.5, 21.93];
+const E = APPLE_END;
+export const HANG = E + 0.45;
+/** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
+export const WALL_AT = E + 1.75;
+export const DRAPE = [21.06, 21.56];
+export const CONTACT_AT = [21.58, 21.68, 21.78];
+export const DIM = [21.76, 22.19];
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
@@ -66,7 +69,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, APPLE_END, HANG, 20.33, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, APPLE_END, HANG, E + 0.88, TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -112,7 +115,10 @@ export const T = {
   obsZ: zoomTrack([[BURST, 1], [16.4, 1.025], [FALL_IN, 1.1], [FALL_IN + 0.3, 2.1], [FALL_IN + 0.55, 9.5], [APPLE_END, 50]]),
 
   /** Elma yükselirken kamera Newton'la dala yakın durur; geri sarma başlayınca bırakır. */
-  lean: track([[APPLE_END, 1], [20.16, 1], [20.36, 0]]),
+  lean: track([[APPLE_END, 1], [E + 0.76, 1], [E + 1.04, 0]]),
   /** Son bölümde filmin okunduğu eski an: elmanın başa değdiği yerden açılışa kadar geriye. */
-  back: track([[APPLE_END, 3.935], [HANG, 3.928], [20.0, 3.82], [20.11, 3.66], [20.23, 3.5], [20.33, 3.25], [20.46, 2.5], [20.6, 1.75], [20.76, 0.85], [20.86, 0.22], [20.94, 0]]),
+  back: track([
+    [APPLE_END, 3.935], [HANG, 3.928], [E + 0.55, 3.82], [E + 0.66, 3.66], [E + 0.78, 3.5], [E + 0.89, 3.36],
+    // buradan sonrası tek nefes: yavaş kalkar, ortada sabit hızla akar, duvarda yumuşak durur
+    [E + 1.0, 3.06], [E + 1.12, 2.62], [E + 1.24, 2.12], [E + 1.36, 1.6], [E + 1.48, 1.08], [E + 1.59, 0.6], [E + 1.68, 0.24], [WALL_AT, 0]]),
 };

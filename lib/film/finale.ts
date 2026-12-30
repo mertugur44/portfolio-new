@@ -48,7 +48,7 @@ export class Finale {
     const { g, ...wall } = this.wall();
     const dim = ramp(t, DIM[0], DIM[1]);
     // kamera durunca plaka tek vidada sallanır, gitgide yavaşlar; sonra belli belirsiz sürer
-    const k = Math.max(0, t - 20.72);
+    const k = Math.max(0, t - 20.98);
     const swing = reduced ? 0 : 0.085 * Math.exp(-k * 4.2) * Math.cos(k * 15) + 0.0065 * Math.sin(time * 1.25) + 0.003 * Math.sin(time * 2.1 + 1);
     return {
       wall,
@@ -153,7 +153,7 @@ export class Finale {
     const { f } = this;
     const { W, H, seeds, time } = f;
     const fr = (x: number) => x - Math.floor(x);
-    const on = ramp(t, 20.85, 21.1);
+    const on = ramp(t, 21.11, 21.36);
     const puff = ramp(t, DRAPE[1] - 0.1, DRAPE[1] + 0.02) * (1 - ramp(t, DRAPE[1] + 0.15, DRAPE[1] + 0.5));
     const { w, h, cy } = s.wall;
     for (let i = 0; i < 170; i++) {
