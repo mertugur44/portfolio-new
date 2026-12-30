@@ -97,7 +97,7 @@ export default function StillOpening({ lang }: { lang: Lang }) {
                 </div>
               </div>
             )}
-            {note && <div className="still-note">{note}</div>}
+            {note && <div className="still-note words">{note}</div>}
           </div>
         ))}
       </div>

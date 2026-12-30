@@ -6,6 +6,108 @@ body {
   overflow-x: clip;
 }
 
+/* Üstteki düğmeler: isim plakasının küçük kardeşleri. --day: 0 karanlık sahne, 1 açık renkli duvar. */
+.bar {
+  --day: 0;
+  --brass: color-mix(in oklab, #573a10 calc(var(--day) * 100%), #f0d6a0);
+  --tall: clamp(1.625rem, 1.45rem + 0.45vw, 2.1rem);
+  position: fixed;
+  z-index: 10;
+  /* tablonun üstündeki boşluğun ortasında, çerçeveye değmeden */
+  top: max(5px, env(safe-area-inset-top), calc((4.5svh - var(--tall)) / 2));
+  left: max(2.2vw, 0.6rem, env(safe-area-inset-left));
+  right: max(2.2vw, 0.6rem, env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  font-family: var(--font-caslon), Georgia, serif;
+  font-size: clamp(0.8125rem, 0.74rem + 0.2vw, 1.0625rem);
+  line-height: 1;
+  color: var(--brass);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.9s, visibility 0s 0.9s;
+}
+.bar[data-on] {
+  visibility: visible;
+  opacity: 0.998;
+  transition: opacity 0.9s;
+}
+.plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--tall);
+  padding-inline: 1.05em;
+  border: 1px solid color-mix(in srgb, var(--brass) 55%, transparent);
+  border-radius: 3px;
+  background: rgb(14 10 6 / calc(0.5 * (1 - var(--day))));
+  pointer-events: auto;
+}
+/* plakanın iki vidası */
+.plate::before,
+.plate::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1.5px);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brass) 75%, transparent);
+}
+.plate::before {
+  left: 0.42em;
+}
+.plate::after {
+  right: 0.42em;
+}
+.langs span {
+  display: contents;
+}
+.langs i {
+  font-style: normal;
+  opacity: 0.55;
+}
+.plate button {
+  position: relative;
+  cursor: pointer;
+  border-radius: 2px;
+  outline-offset: 2px;
+}
+.langs button {
+  padding-inline: 0.38em;
+  opacity: 0.62;
+  transition: opacity 0.25s;
+}
+.langs button[aria-pressed='true'],
+.langs button:hover {
+  opacity: 1;
+}
+/* parmak için pay */
+.langs button::before {
+  content: '';
+  position: absolute;
+  inset: -0.95rem -0.35rem;
+}
+.langs span:first-child button::before {
+  left: -1.3rem;
+}
+.langs span:last-child button::before {
+  right: -1.3rem;
+}
+.bar button:focus-visible {
+  outline: 2px solid var(--brass);
+}
+
+/* Dil değişirken yazılar söner, öbür dilde yeniden belirir (Site.tsx FADE). */
+.words {
+  transition: opacity 0.26s;
+}
+.turning .words {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
 /* Işığın durakları: yazı huzmenin üstündeki ya da önündeki karanlık duvarda durur. */
 .station {
   position: absolute;

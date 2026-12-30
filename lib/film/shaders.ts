@@ -168,12 +168,14 @@ void main(){
 
 /** Pirinç isim plakası: girişte tertemiz ve parlak (uAge 0), kapanışta eskimiş (uAge 1); kazınmış yazı, iki vida ve duvara düşen gölge. */
 export const PLAQUE = HEAD + `
-uniform sampler2D uText, uDabs, uStrokes;
+uniform sampler2D uText, uWorn, uDabs, uStrokes;   // uWorn: dil değişirken silinen eski yazı
+uniform float uOld;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
 uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
 uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
 uniform float uLit;        // sağındaki logoların sıcak ışığı
 uniform float uAge;
+float ink(vec2 u){ return mix(texture(uText,u).r, texture(uWorn,u).r, uOld); }
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
   float H = uSize.y;
@@ -223,8 +225,8 @@ void main(){
   c = mix(c,screw,disc);
   // kazınmış yazı: içi koyu, alt dudağı ışıklı
   float e = max(px,.010);
-  float t = texture(uText,uv).r;
-  float above = texture(uText,uv-vec2(0.,e)).r, below = texture(uText,uv+vec2(0.,e)).r;
+  float t = ink(uv);
+  float above = ink(uv-vec2(0.,e)), below = ink(uv+vec2(0.,e));
   c += vec3(1.,.84,.54)*.42*sat(above-t);
   c *= 1.-.25*sat(below-t);
   c = mix(c, vec3(.070,.042,.016)*(1.+.8*sat(t-above)*0.+.6*sat(t-below)), t*.95);

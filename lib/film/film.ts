@@ -6,7 +6,7 @@ import { Finale, type Shut } from './finale';
 import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
-import { PLAQUE, say } from '../content';
+import { PLAQUE } from '../content';
 import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
@@ -74,6 +74,8 @@ const HALF = 0.5;
 const SMALL = 0.84;
 /** Plakanın eni / boyu. */
 const PLAQUE_ASPECT = 3.5;
+/** Dil değişince plakadaki eski yazının silinme süresi (ms). */
+const WORN = 400;
 
 export interface Mark {
   x: number;
@@ -96,6 +98,8 @@ export interface FilmOptions {
   reduced: boolean;
   /** Sayfa açıldığında bakılan an; görseller oradan başlayarak iner. */
   start: number;
+  /** Plakanın ikinci satırı. */
+  role: string;
   onReady?: () => void;
 }
 
@@ -131,6 +135,9 @@ export class Film {
   /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
   open = 1;
   private plate: Tex;
+  /** Dil değişince silinen eski kazı ve silinmenin başladığı an. */
+  private worn: Tex;
+  private wornAt = -1e9;
   private etched = 0;
   /** Durak yazılarının eni, CSS pikseli. */
   private wide: number[] = [];
@@ -191,6 +198,7 @@ export class Film {
     this.asleep = Object.keys(this.p);
     this.clockGpu = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.plate = blankTexture(gl, [0, 0, 0, 255]);
+    this.worn = blankTexture(gl, [0, 0, 0, 255]);
     this.vao = gl.createVertexArray()!;
     this.dustVao = gl.createVertexArray()!;
     this.dustBuf = gl.createBuffer()!;
@@ -286,16 +294,28 @@ export class Film {
   }
 
   /** Plakanın yazısını ekrandaki boyuna göre yeniden çizer; bire bir oturan yazı keskin kalır. */
-  private etch() {
-    const { gl } = this;
+  private etch(fade = false) {
+    const { gl, opt } = this;
     const { ph } = this.hanging();
-    if (ph === this.etched || !this.gate) return;
+    if ((ph === this.etched && !fade) || !this.gate) return;
     this.etched = ph;
-    void drawPlaque({ name: PLAQUE.name, role: say(PLAQUE.role, 'tr') }, ph * PLAQUE_ASPECT, ph).then((c) => {
-      if (ph !== this.etched || this.abort.signal.aborted || gl.isContextLost()) return;
+    const { role } = opt;
+    void drawPlaque({ name: PLAQUE.name, role }, ph * PLAQUE_ASPECT, ph).then((c) => {
+      if (ph !== this.etched || role !== opt.role || this.abort.signal.aborted || gl.isContextLost()) return;
+      if (fade) {
+        [this.plate, this.worn] = [this.worn, this.plate];
+        this.wornAt = performance.now();
+      }
       upload(gl, this.plate, c, false);
       this.version++;
     });
+  }
+
+  /** Plakaya öbür dili kazır; eski yazı yumuşakça silinir. */
+  engrave(role: string) {
+    if (role === this.opt.role) return;
+    this.opt.role = role;
+    this.etch(true);
   }
 
   get ptrX() {
@@ -313,6 +333,7 @@ export class Film {
     const { gl } = this;
     Object.values(this.tex).forEach((t) => gl.deleteTexture(t.id));
     gl.deleteTexture(this.plate.id);
+    gl.deleteTexture(this.worn.id);
     Object.values(this.p).forEach((p) => gl.deleteProgram(p.id));
     gl.deleteBuffer(this.dustBuf);
   }
@@ -468,7 +489,7 @@ export class Film {
 
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
   alive(t: number) {
-    if (this.warming.length) return true;
+    if (this.warming.length || this.now - this.wornAt < WORN) return true;
     if (this.opt.reduced) return this.fading;
     return t > 4.4 || (t > 1.25 && t < 3.3) || this.now - this.born < 2200;
   }
@@ -688,6 +709,8 @@ export class Film {
       this.bind(q, 'uText', this.plate, 0);
       this.bind(q, 'uDabs', this.tex.dabs, 1);
       this.bind(q, 'uStrokes', this.tex.strokes, 2);
+      this.bind(q, 'uWorn', this.worn, 3);
+      gl.uniform1f(q.u('uOld'), 1 - ramp(this.now - this.wornAt, 0, WORN));
       gl.uniform2f(q.u('uAt'), cx, py);
       gl.uniform2f(q.u('uSize'), pw, ph);
       gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));

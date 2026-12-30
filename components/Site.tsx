@@ -1,0 +1,49 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { META, say, type Lang } from '@/lib/content';
+import { pathOf, remember } from '@/lib/lang';
+import LangSwitch from './LangSwitch';
+import Opening from './Opening';
+
+/** Yazıların sönme süresi (ms); globals.css'teki .words ile aynıdır. */
+const FADE = 200;
+
+/** Sayfanın tamamı: üstte dil, altta film. Dil değişince sayfa yenilenmez, sahne yerinde kalır. */
+export default function Site({ first }: { first: Lang }) {
+  /** picked: seçilen dil; lang: yazıların o anki dili. Arada yazılar söner. */
+  const [picked, setPicked] = useState(first);
+  const [lang, setLang] = useState(first);
+  const bar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (picked === lang) return;
+    const id = setTimeout(() => setLang(picked), FADE);
+    return () => clearTimeout(id);
+  }, [picked, lang]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = say(META.title, lang);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', say(META.description, lang));
+  }, [lang]);
+
+  const pick = (to: Lang) => {
+    if (to === picked) return;
+    setPicked(to);
+    remember(to);
+    // adres de dili söyler: yenilenince ya da paylaşılınca aynı dil açılır
+    history.replaceState(null, '', pathOf(to) + location.search + location.hash);
+  };
+
+  return (
+    <div className={picked === lang ? undefined : 'turning'}>
+      <header ref={bar} className="bar">
+        <LangSwitch lang={picked} onPick={pick} />
+      </header>
+      <main>
+        <Opening lang={lang} bar={bar} />
+      </main>
+    </div>
+  );
+}

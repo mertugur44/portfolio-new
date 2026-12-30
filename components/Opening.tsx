@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
 import { clock, ROOM_END, shareAt, TOTAL } from '@/lib/film/timeline';
@@ -30,6 +30,8 @@ const FULL = 0.998;
 /** İlk karelerde yazılar bu saydamlıkla (göze görünmez) bir kez gerçekten çizilir: tarayıcının hazırlığı okunacakları ana kalmaz. */
 const PRIME = 0.004;
 const PRIMING = 24;
+/** İlk kareden sonra üstteki düğmelerin belirdiği an (ms): önce resim açılır. */
+const ARRIVE = 1300;
 
 /** Klavyeyle iletişime gelen kişi, bağlantının göründüğü yere, sayfanın sonuna götürülür. */
 const toEnd = () => {
@@ -44,12 +46,16 @@ const toCanvas = (e: { currentTarget: HTMLElement }) => {
   scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
-export default function Opening({ lang }: { lang: Lang }) {
+/** bar: üstteki düğmeler; film, resim açılınca onları belirginleştirir. */
+export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTMLElement | null> }) {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLUListElement>(null);
   const contact = useRef<HTMLElement>(null);
   const open = useRef<HTMLDivElement>(null);
+  /** Yazılar değişince yerlerini yeniden ölçtürür. */
+  const relabel = useRef<(lang: Lang) => void>(undefined);
+  const spoken = useRef(lang);
   const [mode, setMode] = useState<'film' | 'stills'>('film');
   const [life, setLife] = useState(0);
   const [reduced, setReduced] = useState<boolean | null>(null);
@@ -61,6 +67,15 @@ export default function Opening({ lang }: { lang: Lang }) {
     q.addEventListener('change', read);
     return () => q.removeEventListener('change', read);
   }, []);
+
+  useLayoutEffect(() => {
+    spoken.current = lang;
+    relabel.current?.(lang);
+  }, [lang]);
+
+  useEffect(() => {
+    if (mode === 'stills') bar.current?.setAttribute('data-on', '');
+  }, [mode, bar]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -82,7 +97,7 @@ export default function Opening({ lang }: { lang: Lang }) {
     try {
       const start = clockOf(scrolled(sec.getBoundingClientRect()));
       prefetch(tierFor(), start);
-      film = new Film(el, { tier: tierFor(), reduced, start });
+      film = new Film(el, { tier: tierFor(), reduced, start, role: say(PLAQUE.role, spoken.current) });
     } catch (e) {
       console.warn('WebGL2 filmi açılamadı, durağan resimlere geçiliyor:', e);
       setMode('stills');
@@ -146,12 +161,22 @@ export default function Opening({ lang }: { lang: Lang }) {
       film.weak = steps.some((n) => n > 0);
       film.quality(STEPS[step]);
     };
+    /** Yazıların ölçüsü: film, kamera yolunu ve gezegenlerin yanındaki yerleri buna göre kurar. */
+    const measure = () => {
+      film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
+      const first = tags.length - SKILLS.length;
+      film.after.boxes = SKILLS.map((_, i) => {
+        const note = tags[first + i]?.firstElementChild as HTMLElement | null;
+        const w = Math.max(0, ...[...(note?.querySelectorAll<HTMLElement>('h2, span') ?? [])].map((e) => e.offsetWidth));
+        return [w, note?.offsetHeight ?? 0];
+      });
+    };
     const fit = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
       film.resize(w, h, Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))), open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
-      film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
+      measure();
       const shelf = film.end.shelf;
       const nav = contact.current;
       if (nav) {
@@ -160,18 +185,16 @@ export default function Opening({ lang }: { lang: Lang }) {
         nav.style.width = `${shelf.w.toFixed(1)}px`;
         nav.style.height = `${shelf.h.toFixed(1)}px`;
       }
-      const first = tags.length - SKILLS.length;
-      film.after.boxes = SKILLS.map((_, i) => {
-        const note = tags[first + i]?.firstElementChild as HTMLElement | null;
-        // satır kırılınca kutu yazıdan geniş kalır; yazının gerçek eni ölçülür
-        const w = Math.max(0, ...[...(note?.querySelectorAll<HTMLElement>('h2, span') ?? [])].map((e) => e.offsetLeft + e.offsetWidth));
-        return [w, note?.offsetHeight ?? 0];
-      });
       tune();
       dirty = true;
       paint();
     };
     fit();
+    relabel.current = (to) => {
+      measure();
+      film.engrave(say(PLAQUE.role, to));
+      dirty = true;
+    };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     let gone = false;
@@ -179,6 +202,8 @@ export default function Opening({ lang }: { lang: Lang }) {
 
     // Kaydırma tarayıcınındır; biz yalnızca okur ve kamerayı ona yumuşakça yetiştiririz.
     let raf = 0;
+    /** İlk karenin çizildiği an. */
+    let since = 0;
     let t = -1;
     let drawn = -1;
     let version = -1;
@@ -280,6 +305,7 @@ export default function Opening({ lang }: { lang: Lang }) {
         times = [];
         return;
       }
+      since ||= ms;
       try {
         draw(ms);
       } catch (e) {
@@ -287,6 +313,7 @@ export default function Opening({ lang }: { lang: Lang }) {
         setMode('stills');
         return;
       }
+      if (ms - since > ARRIVE) bar.current?.setAttribute('data-on', '');
       if (!reduced) adapt(raw);
     };
     raf = requestAnimationFrame(loop);
@@ -318,6 +345,7 @@ export default function Opening({ lang }: { lang: Lang }) {
     el.addEventListener('webglcontextrestored', back);
     return () => {
       gone = true;
+      relabel.current = undefined;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('pointermove', move);
@@ -331,7 +359,7 @@ export default function Opening({ lang }: { lang: Lang }) {
       el.removeEventListener('webglcontextrestored', back);
       film.destroy();
     };
-  }, [reduced, life, mode]);
+  }, [reduced, life, mode, bar]);
 
   if (mode === 'stills') return <StillOpening lang={lang} />;
 
@@ -349,7 +377,7 @@ export default function Opening({ lang }: { lang: Lang }) {
           aria-label={say(UI.film, lang)}
           className="block h-full w-full"
         />
-        <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
+        <ul ref={labels} className="words pointer-events-none absolute inset-0 select-none">
           {STATIONS.map((s) => (
             <li key={say(s.place, 'tr')} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
               <StationNote station={s} lang={lang} />
