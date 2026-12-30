@@ -34,6 +34,8 @@ export interface Project {
   name: string;
   about: string;
   tech: string[];
+  /** Başlığın açtığı adres; yoksa başlık düz yazıdır. */
+  href?: string;
 }
 
 /** Işıkların vuruş sırasıyla. Dosyada beş proje var; altıncı ışık oradaki "Sıradaki Durak"ı taşır. */
@@ -41,26 +43,31 @@ export const PROJECTS: Project[] = [
   {
     name: 'Tadimetre',
     about: 'Yorumlardan mekân öneren, yapay zekâ asistanlı canlı platform.',
+    href: 'https://github.com/mertugur44/venue-review-platform',
     tech: ['Python/FastAPI', 'React', 'PostgreSQL'],
   },
   {
     name: 'Finansal Analiz & AI Platformu',
     about: 'Piyasa takibi ve yapay zekâ asistanı sunan bitirme projesi.',
+    href: 'https://kriptotufan.com',
     tech: ['Java/Spring Boot', 'React', 'SQL Server'],
   },
   {
     name: 'MU Sigorta',
     about: 'Poliçe, ödeme ve hasarı tek yerden yöneten sigorta sistemi.',
+    href: 'https://github.com/mertugur44/insurance-operations-reporting-system',
     tech: ['Java/Spring Boot', 'Oracle', 'Spring AI'],
   },
   {
     name: 'Finansal Haber Sınıflandırma',
     about: '4.845 haberi sınıflandıran, makaleye dönüşen NLP projesi.',
+    href: 'https://github.com/mertugur44/financial-news-nlp-classification',
     tech: ['Python', 'TensorFlow', 'Scikit-learn'],
   },
   {
     name: 'DietCok',
     about: "Sorgu süresini 10,6 ms'den 0,1 ms'ye indirdiğim kalori takip uygulaması.",
+    href: 'https://github.com/mertugur44/dietcok-aspnet-core-calorie-tracker',
     tech: ['C#', 'ASP.NET Core', 'SQL Server'],
   },
   {

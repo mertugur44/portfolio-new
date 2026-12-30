@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
-import { clock } from '@/lib/film/timeline';
+import { clock, ROOM_END, shareAt } from '@/lib/film/timeline';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
 import { PLAQUE, SKILLS, STATIONS } from '@/lib/content';
@@ -23,6 +23,13 @@ const REST = 0.001;
 const toEnd = () => {
   const end = document.documentElement.scrollHeight - innerHeight;
   if (scrollY < end - innerHeight * 0.4) scrollTo(0, end);
+};
+
+/** Klavyeyle bir projeye gelen kişi, tuvalin bütünüyle okunduğu yere götürülür. */
+const toCanvas = (e: { currentTarget: HTMLElement }) => {
+  if (Number(e.currentTarget.closest<HTMLElement>('li')?.style.opacity) > 0.6) return;
+  const h = document.querySelector('canvas')?.clientHeight || innerHeight;
+  scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
 export default function Opening() {
@@ -71,6 +78,7 @@ export default function Opening() {
 
     // Yazılar resmin üstünde gerçek metindir; film yalnız yerlerini söyler.
     const tags = [...(labels.current?.children ?? [])] as HTMLElement[];
+    const titles = tags.map((tag) => tag.querySelector('a'));
     const links = [...(contact.current?.children ?? [])] as HTMLElement[];
     let mask = '';
     const place = () => {
@@ -89,6 +97,10 @@ export default function Opening() {
         if (!tag) return;
         const a = Math.max(m.a, REST).toFixed(3);
         if (tag.style.opacity !== a) tag.style.opacity = a;
+        // sönük yazı tıklanmaz
+        const title = titles[i];
+        const hit = m.a > 0.6 ? 'auto' : 'none';
+        if (title && title.style.pointerEvents !== hit) title.style.pointerEvents = hit;
         if (link) link.style.pointerEvents = m.a > 0.3 ? 'auto' : 'none';
         if (link || m.a <= 0) return;
         tag.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
@@ -248,7 +260,7 @@ export default function Opening() {
           ))}
           {BANDS.map((b) => (
             <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <ProjectNote project={b.project} ink={b.ink} />
+              <ProjectNote project={b.project} ink={b.ink} onFocus={toCanvas} />
             </li>
           ))}
           {SKILLS.map((s) => (

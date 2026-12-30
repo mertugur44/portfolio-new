@@ -65,6 +65,58 @@ body {
 .project .tech {
   margin-top: 0.4em;
 }
+.project a {
+  position: relative;
+  display: block;
+  width: fit-content;
+  margin-inline: auto;
+  text-decoration: underline 0.045em transparent;
+  text-underline-offset: 0.17em;
+  transition: text-shadow 0.25s, text-decoration-color 0.25s;
+  border-radius: 0.2em;
+  outline-offset: 0.3em;
+}
+/* film çizilene kadar ve yazılar sönükken tıklanmaz; Opening yazı belirince açar */
+.pointer-events-none .project a {
+  pointer-events: none;
+}
+/* parmak için pay: yazının yerini değiştirmeden dokunulan alanı büyütür */
+.project a::after {
+  content: '';
+  position: absolute;
+  inset: -0.7rem;
+}
+.project .last {
+  position: relative;
+}
+.project a svg {
+  position: absolute;
+  left: calc(100% + 0.24em);
+  top: 0.22em;
+  width: 0.46em;
+  height: 0.46em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+  transition: opacity 0.25s;
+}
+@media (hover: hover) {
+  .project a:hover {
+    text-decoration-color: currentColor;
+    text-shadow: 0 0 0.55em rgb(255 240 205 / 0.75);
+  }
+  .project a:hover svg {
+    opacity: 1;
+  }
+}
+.project a:focus-visible {
+  text-decoration-color: currentColor;
+  text-shadow: 0 0 0.55em rgb(255 240 205 / 0.75);
+  outline: 2px solid currentColor;
+}
 
 /* Gezegenlerin yanındaki yetenekler: duraklarla aynı yazı. */
 .skill {

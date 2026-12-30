@@ -37,6 +37,17 @@ export const clock = (share: number, h: number) => {
   return paced.clock(share * paced.length);
 };
 
+/** Filmin bir anına götüren kaydırma payı (0..1). */
+export const shareAt = (t: number, h: number) => {
+  let [a, b] = [0, 1];
+  for (let i = 0; i < 30; i++) {
+    const m = (a + b) / 2;
+    if (clock(m, h) < t) a = m;
+    else b = m;
+  }
+  return b;
+};
+
 export const SWAP = 2.15;
 /** Elmanın daldan koptuğu ve başa değdiği an. */
 export const DROP_AT = 3.45;
