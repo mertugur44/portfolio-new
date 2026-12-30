@@ -284,6 +284,9 @@ body {
   max-width: none;
   text-align: left;
 }
+.still-projects .project a {
+  margin-inline: 0;
+}
 .still-name {
   text-align: center;
   font-family: var(--font-caslon), Georgia, serif;
