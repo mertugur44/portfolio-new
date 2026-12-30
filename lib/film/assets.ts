@@ -5,7 +5,7 @@ export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
   | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets' | 'sheet'
-  | 'rope' | 'loose' | 'cover' | 'sideL' | 'sideR'
+  | 'post' | 'cord' | 'loose' | 'cover' | 'sideL' | 'sideR' | 'sideT'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -49,11 +49,13 @@ const DEFS: Record<TexName, Def> = {
   observatory: { file: sized('observatory'), rect: cropped(0.22, 0.78), alpha: true, lq: 'observatory' },
   observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
   sheet: { file: sized('sheet'), alpha: true, lq: 'sheet' },
-  rope: { file: sized('rope'), alpha: true, lq: 'rope' },
-  loose: { file: sized('loose'), alpha: true, lq: 'loose' },
+  post: { file: () => 'post', alpha: true, lq: 'post' },
+  cord: { file: () => 'cord', alpha: true, lq: 'cord' },
+  loose: { file: () => 'loose', alpha: true, lq: 'loose' },
   cover: { file: () => 'cover', alpha: true, lq: 'cover' },
   sideL: { file: () => 'side-light', lq: 'side-light' },
   sideR: { file: () => 'side-fall', lq: 'side-fall' },
+  sideT: { file: () => 'side-sky', lq: 'side-sky' },
   planets: { file: sized('planets'), alpha: true, lq: 'planets' },
   objects: { file: sized('objects'), alpha: true, lq: 'objects' },
   objects2: { file: sized('objects2'), alpha: true, lq: 'objects2' },
@@ -61,7 +63,7 @@ const DEFS: Record<TexName, Def> = {
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 25.3], earth: [0.5, 25.3], sheet: [24.8], rope: [0], sideL: [0, 25.6], sideR: [0, 25.6], loose: [24.9], cover: [24.9], dabs: [0], strokes: [0],
+  frame: [0, 25.3], earth: [0.5, 25.3], sheet: [24.8], post: [0, 25.6], cord: [0], sideL: [0, 25.6], sideR: [0, 25.6], sideT: [0, 25.6], loose: [24.9], cover: [24.9], dabs: [0], strokes: [0],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
   newton: [3.2, 24], newtonDepth: [3.2, 24], idea: [4, 23.9], apple: [3.5, 20.8, 23.8],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
@@ -69,7 +71,7 @@ const NEEDED: Partial<Record<TexName, number[]>> = {
 };
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
-const FIRST: TexName[] = ['frame', 'earth', 'dabs', 'rope', 'sideL', 'sideR'];
+const FIRST: TexName[] = ['frame', 'earth', 'dabs', 'post', 'cord', 'sideL', 'sideR', 'sideT'];
 
 /**
  * Kod daha inerken açılışın görsellerini istemeye başlayan küçük betik; layout.tsx sayfanın başına koyar.

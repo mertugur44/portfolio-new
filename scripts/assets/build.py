@@ -541,48 +541,80 @@ def keyed(name, floor=14, inner=5):
 
 
 def job_rope():
-    """Kordon (17) ve cozulmus hali (18). Ikisi ayni kesimdir ki ayaklar ust uste gelsin: film.ts ROPE."""
-    for n, name in (('17-kordon.jpeg', 'rope'), ('18-kordon-acik.jpeg', 'loose')):
-        c = keyed(n)[180:1440, 140:2448]
-        save(c, name + '-l', (1920, 1048), 88)
-        save(c, name + '-m', (1300, 710), 86)
-        save(c, name + '-s', (900, 491), 86)
+    """Kordon parcalara ayrilir: tek ayak (18'in sagdaki, kancasi bos olan), ayaktan sarkan halat (18) ve
+    ortasindan duzlestirilmis kordon seridi (17). Ekranin enine gore ayaklar acilir, serit aralarina bukulur: film.ts ROPE."""
+    b = keyed('18-kordon-acik.jpeg')
+    # ayagin orta ekseni x=2242, kancasi solunda
+    save(b[190:1140, 2122:2342], 'post', (132, 570), 90)
+    loose = b[190:1140, 337:717].copy()
+    loose[:, :500 - 337] = 0   # ayagin kendisi disarida kalir
+    save(loose, 'loose', (228, 570), 90)
+    c = keyed('17-kordon.jpeg')
+    a = c[..., 3] > 128
+    xs = np.arange(640, 2040)
+    mid = np.array([(lambda r: (r.min() + r.max()) / 2)(np.where(a[:, x])[0]) for x in xs])
+    m = (640 + 2040) / 2
+    fit = np.polynomial.Polynomial.fit(xs - m, mid, 8)
+    # kelepceler halatin ucundaki dogrultuda duz surer
+    x = np.linspace(530, 2 * m - 530, 20000)
+    q = np.clip(x, 660, 2 * m - 660) - m
+    y = fit(q) + fit.deriv()(q) * (x - m - q)
+    s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
+    n = int(s[-1])
+    px, py = np.interp(np.arange(n), s, x), np.interp(np.arange(n), s, y)
+    tx, ty = np.gradient(px), np.gradient(py)
+    v = np.arange(-54, 54)[:, None]
+    strip = cv2.remap(c.astype(np.float32), np.float32(px - ty * v), np.float32(py + tx * v), cv2.INTER_CUBIC, borderValue=0).clip(0, 255)
+    # burgu kendini hangi aralikla yineler
+    g = strip[34:74, n // 2 - 500:n // 2 + 500, :3].mean(2)
+    g = g - cv2.GaussianBlur(g, (0, 0), 40)
+    score = [float((g[:, :-d] * g[:, d:]).mean()) for d in range(30, 420)]
+    per = 30 + int(np.argmax(score))
+    c0 = n // 2
+    many = per * (420 // per)
+    piece = strip[:, c0 - many:c0]
+    tone = cv2.GaussianBlur(piece[34:74].mean(0, keepdims=True), (0, 0), per)
+    piece = np.concatenate([piece[..., :3] * (tone.mean(1, keepdims=True) / tone)[..., :3], piece[..., 3:]], 2)
+    parts = [strip[:, :c0]] + [piece] * round(1500 / many) + [strip[:, c0:]]
+    soft = 26   # ek yerleri birbirine karisir
+    out = parts[0]
+    for p in parts[1:]:
+        k = np.linspace(0, 1, soft)[None, :, None]
+        out = out.copy()
+        ext = strip[:, c0:c0 + soft] if len(parts) else None
+        p = p.copy()
+        p[:, :soft] = ext * (1 - k) + p[:, :soft] * k
+        out = np.concatenate([out, p], 1)
+    out = out.clip(0, 255).astype(np.uint8)
+    print('serit', out.shape, 'burgu', per, 'skor', max(score), 'ek', many)
+    save(out, 'cord', (round(out.shape[1] * .6), round(108 * .6)), 90)
 
 
 def job_cover():
-    """Yan tablolarin tam ortusu (19): film.ts COVER."""
+    """Komsu tablolarin tam ortusu (19): film.ts COVER."""
     c = keyed('19-ortu-tam.jpeg', inner=9)[200:1380, 312:2400]
     save(c, 'cover', (1300, 735), 84)
 
 
 def job_sides():
-    """Yan tablolarin gorunen parcalari. Isik: 6'dan prizma ve tuval; resim dar dilime sigsin diye
-    tavanin ve dosemenin karanligi yukari ve asagi surer. Yercekimi: 3'ten agacin dallari ve Newton."""
-    a = load('6-atolye-genis.jpeg').astype(np.float32)[:, 1560:2950]
-    h, w = a.shape[:2]
-    up, down = round(h * .62), round(h * .42)
-    out = cv2.copyMakeBorder(a, up, down, 0, 0, cv2.BORDER_REPLICATE)
-    row = lambda r: cv2.GaussianBlur(np.repeat(r.mean(0, keepdims=True), 9, 0), (0, 0), 70)[4:5]
-    soft = np.concatenate([np.repeat(row(a[:60]), up + h // 2, 0), np.repeat(row(a[-60:]), h - h // 2 + down, 0)])
-    wall = a[240:600, 190:540]
-    grain = np.tile(np.concatenate([np.concatenate([wall, wall[:, ::-1]], 1), np.concatenate([wall, wall[:, ::-1]], 1)[::-1]]), (4, 2, 1))[:out.shape[0], :w]
-    grain = grain - cv2.GaussianBlur(grain, (0, 0), 25)
-    y = np.arange(out.shape[0], dtype=np.float32)[:, None, None]
-    over = np.maximum(np.maximum(up - y, y - (up + h)), 0) / h
-    k = np.clip(np.minimum(y - up, up + h - 1 - y) / (h * .05), 0, 1)
-    k = 1 - k * k * (3 - 2 * k)
-    out = (out * (1 - k) + (soft * .8 + grain * .8) * k) * np.exp(-over * 1.8)
-    save(out.clip(0, 255).astype(np.uint8), 'side-light', (round(w * .46), round(out.shape[0] * .46)), 86)
-    b = load('3-newton-uzak.jpeg')[40:1500, 640:1560]
-    save(b, 'side-fall', (round(920 * .62), round(1460 * .62)), 86)
+    """Komsu tablolarin ekranda gorunen parcalari, kendi oranlarinda: 6'nin sag yarisi, 3'un sol yarisi, 12'nin alti. film.ts ART."""
+    for n, name, (x0, y0, x1, y1), w in (
+        ('6-atolye-genis.jpeg', 'side-light', (.42, 0, 1, 1), 1500),
+        ('3-newton-uzak.jpeg', 'side-fall', (0, 0, .58, 1), 1500),
+        ('12-gozlemevi-acik.jpeg', 'side-sky', (0, .5, 1, 1), 1100),
+    ):
+        a = load(n)
+        h, k = a.shape[0], a.shape[1]
+        a = a[round(y0 * h):round(y1 * h), round(x0 * k):round(x1 * k)]
+        save(a, name, (round((x1 - x0) * w), round((y1 - y0) * w * h / k)), 86)
 
 
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'rope', 'loose', 'cover', 'side-light', 'side-fall']:
-        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'cover', 'side-light', 'side-fall') else '') + '.webp')
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'cord', 'post', 'loose', 'cover', 'side-light', 'side-fall', 'side-sky']:
+        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'cord', 'post', 'loose', 'cover', 'side-light', 'side-fall', 'side-sky') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))
         b = io.BytesIO()

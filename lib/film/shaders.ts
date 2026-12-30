@@ -142,7 +142,8 @@ uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büy
 uniform float uZoom, uUnit, uGlow;
 uniform float uShut;           // müze kapalı: lamba sönük, geriye loş ve soğuk bir aydınlık kalır
 uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarıçap, güç
-uniform vec3 uSide;            // yan tablolar: ortadan uzaklık, yarı en, yarı boy (büyütülmemiş)
+uniform vec4 uHang[3];         // komşu tablolar: ana tablonun ortasından uzaklık ve yarı ölçü (büyütülmemiş)
+uniform int uMany;
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
@@ -154,15 +155,13 @@ void main(){
   vec2 l = (q-vec2(0.,-hf.y-.10))/vec2(hf.x*.95,1.);
   float fan = exp(-dot(l,l)*1.15);
   float hot = exp(-dot(l*vec2(1.5,3.2),l*vec2(1.5,3.2)));
-  vec3 c = wall*mix(vec3(.40,.43,.46)+vec3(1.,.77,.53)*(1.45*fan+1.5*hot), vec3(.62,.68,.76)*(1.-.45*dot(q,q)), uShut);
-  // çerçeve duvardan ayrı durur: ışık yukarıda, gölge aşağıda
-  float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
-  c *= 1.-.80*exp(-max(d,0.)*70.);
-  c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
-  if(uSide.y>0.){
-    vec2 k = vec2(abs(q.x)-uSide.x/uUnit, q.y), hs = uSide.yz/uUnit;
-    c *= 1.-.75*exp(-max(box(k-vec2(0.,.012),hs),0.)*80.);
-    c *= 1.-.45*exp(-pow(max(box(k-vec2(0.,.038),hs-.015),0.)*22.,2.));
+  vec3 c = wall*mix(vec3(.40,.43,.46)+vec3(1.,.77,.53)*(1.45*fan+1.5*hot+.62*exp(-dot(q*vec2(.62,.8),q*vec2(.62,.8)))), vec3(.62,.68,.76)*(1.-.45*dot(q,q)), uShut);
+  // çerçeveler duvardan ayrı durur: ışık yukarıda, gölge aşağıda; dördününki de aynı yönde ve aynı boydadır
+  for(int i=0;i<=uMany;i++){
+    vec2 k = i==0 ? q : q-uHang[i-1].xy/uUnit, hs = i==0 ? hf : uHang[i-1].zw/uUnit;
+    float d = box(k-vec2(0.,.016), hs), d2 = box(k-vec2(0.,.05), hs-.02);
+    c *= 1.-.80*exp(-max(d,0.)*70.);
+    c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
   }
   c *= uGlow;
   if(uPool.w>0.){
@@ -172,7 +171,7 @@ void main(){
   o = vec4(c,1.);
 }`;
 
-/** Yan tablonun resmi: çerçevenin içinde, loş. */
+/** Komşu tablonun resmi, çerçevenin içinde. */
 export const SIDE = HEAD + `
 uniform sampler2D uTex;
 uniform vec4 uBox, uClip;   // resmin ve çerçeve içinin yeri: sol üst köşe ve ölçü, piksel
@@ -188,20 +187,42 @@ void main(){
   o = vec4(c*uGlow,1.);
 }`;
 
-/** Duvarın önündeki kordon. Kamera üstünden geçerken yaklaşır ve netliğini yitirir. */
+/** Duvarın önündeki ayaklar ve kordon. Kamera üstünden geçerken yaklaşır ve netliğini yitirir. */
 export const ROPE = HEAD + `
 uniform sampler2D uTex;
-uniform vec4 uBox;          // sol üst köşe ve ölçü, piksel
+uniform vec4 uBox;          // ayak ve sarkan halat: sol üst köşe ve ölçü, piksel; eni eksiyse aynalanır
+uniform vec4 uArc;          // gergin kordon: ortası, en alçak yeri, yarı açıklığı, sarkması
+uniform vec3 uStrip;        // kordon şeridinin boyu ve kalınlığı; üçüncüsü 1 ise kordon çizilir
 uniform float uBlur, uShade; // uBlur: bulanıklık yarıçapı, piksel. uShade: duvara düşen gölge
 uniform vec3 uGlow;
-uniform vec4 uLamp;         // logoların ışığı: yer, yarıçap, güç
+// kordonun en alçak yerinden x kadar yana gidince alınan yol
+float along(float x, float c){ float k = c*x; return .5*(x*sqrt(1.+k*k)+asinh(k)/c); }
+float seam = 0., other = 0.;   // ortadaki ek yerinde iki yarı birbirine karışır
+vec2 uv(vec2 p){
+  if(uStrip.z<.5){ vec2 u = (p-uBox.xy)/abs(uBox.zw); return vec2(uBox.z<0.?1.-u.x:u.x,u.y); }
+  // düz şerit parabolün boyunca bükülür; iki uç kendi kancasından ölçülür, ortada burgu burguya denk gelir (film.ts)
+  float c = 2.*uArc.w/(uArc.z*uArc.z), x = p.x-uArc.x, s, n;
+  for(int i=0;i<2;i++){
+    s = -c*x;
+    vec2 N = vec2(-s,1.)/sqrt(1.+s*s);
+    n = dot(p-vec2(uArc.x+x,uArc.y-.5*c*x*x),N);
+    x = p.x-uArc.x-n*N.x;
+  }
+  float l = along(x,c), e = along(uArc.z,c);
+  float a = (e+l)/uStrip.x, b = 1.-(e-l)/uStrip.x;
+  seam = .5*(1.-smoothstep(0.,uStrip.y*.3,abs(l)));
+  other = l<0. ? b : a;
+  return vec2(l<0. ? a : b, n/uStrip.y+.5);
+}
 vec4 at(vec2 p, float lod){
-  vec2 u = (p-uBox.xy)/uBox.zw, e = max(-u,u-1.);
-  return textureLod(uTex,clamp(u,0.,1.),lod)*(1.-smoothstep(0.,.004,max(e.x,e.y)));
+  vec2 u = uv(p), e = max(-u,u-1.);
+  vec4 t = textureLod(uTex,clamp(u,0.,1.),lod);
+  if(seam>0.) t = mix(t, textureLod(uTex,vec2(other,clamp(u.y,0.,1.)),lod), seam);
+  return t*(1.-smoothstep(0.,.004,max(e.x,e.y)));
 }
 void main(){
   vec2 p = P();
-  float lod = max(0.,log2(float(textureSize(uTex,0).y)/uBox.w)-.25), l = lod+log2(max(uBlur*.45,1.));
+  float lod = max(0.,log2(float(textureSize(uTex,0).y)/(uStrip.z<.5?uBox.w:uStrip.y))-.25), l = lod+log2(max(uBlur*.45,1.));
   vec4 t = at(p,max(l,0.));
   if(uBlur>1.){
     for(int i=0;i<8;i++){ float a = float(i)*.7854; t += at(p+vec2(cos(a),sin(a))*uBlur*(i%2==0?1.:.55),l); }
@@ -209,9 +230,7 @@ void main(){
   }
   if(uShade>0.){ o = vec4(0.,0.,0.,t.a*uShade); return; }
   if(t.a<=0.) discard;
-  float L = luma(t.rgb);
-  vec2 k = (p-uLamp.xy)/uLamp.z;
-  o = vec4(t.rgb*uGlow*(.86+.5*L)+t.rgb*vec3(1.,.72,.40)*uLamp.w*exp(-dot(k,k)),t.a);
+  o = vec4(t.rgb*uGlow*(.86+.5*luma(t.rgb)),t.a);
 }`;
 
 /** Pirinç isim plakası: girişte tertemiz ve parlak (uAge 0), kapanışta eskimiş (uAge 1); kazınmış yazı, iki vida ve duvara düşen gölge. */
