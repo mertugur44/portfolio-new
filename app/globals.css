@@ -117,6 +117,11 @@ body {
 .contact-behind a {
   --logo: min(72cqh, 24.5cqw);
 }
+/* ışık yanarken yeniden boyanmasınlar: takılma olmaz */
+.contact-behind a::before,
+.contact-behind svg {
+  will-change: opacity;
+}
 .contact a {
   position: relative;
   display: grid;
