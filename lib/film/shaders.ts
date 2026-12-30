@@ -704,7 +704,7 @@ void main(){
 
 /** Gözlem odası; göğün yeri saydamdır. */
 export const OBSERVATORY = HEAD + PLANE + `
-uniform float uUnit, uBeamW, uFruit, uSoft, uHush;   // uHush: odanın loşlaşması
+uniform float uUnit, uBeamW, uFruit, uNear, uHush;   // uNear: burnumuzun dibindeyken 1. uHush: odanın loşlaşması
 uniform vec4 uBeam;               // kubbenin ortası ve elmanın masaya değdiği nokta
 float candle(vec2 u, vec2 at, float s){
   vec2 d = (u-at)*vec2(16./9.,1.);
@@ -716,11 +716,17 @@ void main(){
   vec2 u = deepUv(flatUv(p));
   float off = max(max(-u.x,u.x-1.),max(-u.y,u.y-1.));
   vec2 at = (fold(u)-uRect.xy)/uRect.zw;
-  vec4 t = uSoft>.05 ? textureLod(uTex,at,uSoft) : texture(uTex,at);
+  // küçültülürken net katman seçilir; kendi pikselinden fazla büyüyünce kenarlar keskinleştirilir ki oda hiç flulaşmasın
+  vec4 t = texture(uTex,at,-.6);
+  float big = smoothstep(.95,1.8,uSize.y/uTexPx.y);
+  if(big>0.){
+    vec4 b = textureLod(uTex,at,1.7);
+    t.rgb = clamp(t.rgb+(t.rgb-b.rgb*t.a/max(b.a,.02))*.8*big,0.,t.a);
+  }
   if(t.a<.003) discard;
   vec3 raw = bristle(t.rgb,u)*t.a/max(t.a,.001)*exp(-max(off,0.)*4.);
   // yakındaki kiriş ve teleskop göğe karşı koyu bir siluettir
-  vec3 c = raw*mix(1.02,.55,sat(uSoft/3.));
+  vec3 c = raw*mix(1.02,.55,uNear);
   // kubbeden inen yıldız ışığı: açıklığın çevresi ve üst raflar serin
   float open = exp(-pow(max(u.y-.36,0.)*3.4,2.))*exp(-pow((u.x-.5)*2.1,2.));
   c += raw*vec3(.26,.38,.62)*open*.55;
@@ -780,8 +786,7 @@ void main(){
   vec2 room = uRect.zw*.5;
   if(abs(uv.x)>room.x||abs(uv.y)>room.y) discard;
   vec2 at = uRect.xy+uRect.zw*.5+uv;
-  vec4 t;
-  t = texture(uTex, at);
+  vec4 t = texture(uTex, at, -.6);
   if(uKind>1.5){
     // kadranın eğik düzlemi: XII yönü ve III yönü (1600 ölçekte piksel)
     vec2 d = (at-vec2(.86225,.746))*vec2(1600.,900.);

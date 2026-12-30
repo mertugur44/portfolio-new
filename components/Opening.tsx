@@ -16,6 +16,8 @@ import StillOpening from './StillOpening';
 /** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
 const MAX_PIXELS = 3_300_000;
 const STEPS = [1, 0.82, 0.66, 0.52];
+/** Bölümlerin başladığı anlar. Ağır bir sahnede düşen çözünürlük yalnız o bölümde kalır; ötekiler tam çözünürlükle başlar. */
+const PARTS = [5, 15.1, 19.9, 23.7];
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
 
@@ -109,6 +111,8 @@ export default function Opening() {
       });
     };
 
+    const steps = PARTS.map(() => 0).concat(0);
+    let part = 0;
     let step = 0;
     let dirty = true;
     const fit = () => {
@@ -153,6 +157,9 @@ export default function Opening() {
     const ptr = { x: 0, y: 0 };
     let slow = 0;
     let seen = 0;
+    /** Son basamaktan önceki kare süresi ve bölümde çözünürlüğün artık değiştirilmediği. */
+    let before = 0;
+    const settled = new Set<number>();
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
       const raw = ms - last;
@@ -181,15 +188,31 @@ export default function Opening() {
       film.render(t, ms);
       place();
 
-      // Cihaz yetişemiyorsa çözünürlüğü bir basamak indir
-      if (raw < 400 && ++seen > 20) {
-        slow = slow ? slow * 0.95 + raw * 0.05 : raw;
-        if (seen > 60 && slow > 21 && step < STEPS.length - 1) {
-          step++;
-          seen = 0;
-          slow = 0;
+      const now = PARTS.filter((p) => t >= p).length;
+      if (now !== part) {
+        part = now;
+        seen = slow = before = 0;
+        if (steps[part] !== step) {
+          step = steps[part];
           fit();
         }
+        return;
+      }
+      // Cihaz sürekli yetişemiyorsa çözünürlüğü bir basamak indir. Tek bir takılma sayılmaz; indirmek işe
+      // yaramıyorsa (ekran zaten az kare gösteriyorsa) geri alınır, görüntü boşuna bulanık kalmaz.
+      if (raw < 400 && ++seen > 20 && !settled.has(part)) {
+        const ms = Math.min(raw, 45);
+        slow = slow ? slow * 0.95 + ms * 0.05 : ms;
+        if (seen === 90 && before && slow > before * 0.9) {
+          step--;
+          settled.add(part);
+        } else if (seen > 90 && slow > 21 && step < STEPS.length - 1) {
+          before = slow;
+          step++;
+        } else return;
+        steps[part] = step;
+        seen = slow = 0;
+        fit();
       }
     };
     raf = requestAnimationFrame(loop);

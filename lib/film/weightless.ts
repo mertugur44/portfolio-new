@@ -379,8 +379,8 @@ export class Weightless {
     const cam = this.cam(t);
     f.plane(p, 'observatory', 'observatoryDepth', cam);
     gl.uniform1f(p.u('uUnit'), H);
-    // burnumuzun dibindeyken odak dışındadır
-    gl.uniform1f(p.u('uSoft'), clamp(Math.log2(cam.back) * 1.35 - 0.7, 0, 4.4));
+    // burnumuzun dibindeyken göğe karşı loş kalır, ama netliği bozulmaz
+    gl.uniform1f(p.u('uNear'), clamp((Math.log2(cam.back) * 1.35 - 0.7) / 3));
     const dome = cam.at(DOME.x, DOME.y);
     const foot = cam.at(APPLE.x, APPLE.base);
     gl.uniform4f(p.u('uBeam'), dome.x, dome.y, foot.x, foot.y);
