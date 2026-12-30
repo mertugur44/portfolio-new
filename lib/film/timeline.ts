@@ -142,8 +142,8 @@ export const T = {
 
   // patlama, uzay ve gözlem odası
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
-/** Göğün kendisi: baştan sona yavaşça uzaklaşır. */
-  skyZ: zoomTrack([[BURST, 1.4], [TOUR_END, 1.05], [REVEAL, 1.0], [FALL_IN, 0.99]]),
+  /** Göğün kendisi: baştan sona yavaşça uzaklaşır; altı yazı birlikte okunurken de durmaz. */
+  skyZ: zoomTrack([[BURST, 1.4], [TOUR_END, 1.13], [REVEAL, 1.0], [FALL_IN, 0.99]]),
   /** Oda, son duruşuna göre kaç kat yakında: önce kubbenin dibindeyiz, geri çekiliriz. */
   obsBack: zoomTrack([[REVEAL, 17], [REVEAL + 0.26, 7], [REVEAL + 0.55, 2.5], [REVEAL + 0.82, 1.3], [REVEAL + 1.1, 1.02], [FALL_IN, 1]]),
   obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.03], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),

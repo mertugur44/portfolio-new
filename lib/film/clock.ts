@@ -1,46 +1,63 @@
 /**
  * Kaydırma -> film saati. Soldaki kaydırılan ekran sayısı, sağdaki filmin o anki saati.
  * Işık yolculuğu (5.0 – 10.5) baştan sona aynı hızda akar ki üç durak eşit okunsun.
- * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Yalnız gezegen turu, kısa ekranda daha uzun yola yayılır.
  * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar saat iki kat hızlanır: beklenmez.
+ * Tuvalden önceki karanlık (11.2 – 11.56) kısa geçilir: boş ekranda kaydırılmaz.
  */
 /** Filmin son anı. */
 export const TOTAL = 26.16;
 const START: [number, number][] = [
   [0, 0],
-  [0.6, 0.85],
-  [1.75, 2.6],
-  [1.84, 2.7],
-  [2.176, 3.45],
-  [3.564, 5],
-  [3.9975, 5.6],
-  [7.249, 10.1],
-  [7.538, 10.5],
-  [8.238, 11.2],
-  [11.138, 14.6],
-  [12.172, 15.72],
+  [0.62, 0.85],
+  [1.88, 2.6],
+  [1.97, 2.7],
+  [2.306, 3.45],
+  [3.694, 5],
+  [4.1275, 5.6],
+  [7.379, 10.1],
+  [7.668, 10.5],
+  [8.348, 11.2],
+  [8.528, 11.56],
+  // altı ışık eşit aralıkla vurur
+  [8.66, 11.715],
+  [11.0, 14.457],
+  [11.122, 14.6],
+  [12.156, 15.72],
 ];
-const BURST_AT = 12.172;
+const BURST_AT = 12.156;
 
 /**
- * Okuma süresi kaydırılan piksele bağlıdır: 1230 piksel ve üstü boyda bir birim bir ekrandır, daha kısa ekranda
- * bir birimin yolu uzar. slope: ekran kısaldıkça kaç kat fazla uzadığı. Tur (16 – 19), sonra toplu görünüm (19 – 20.12).
+ * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Dışındakiler buradadır.
+ * slope: okuma süresi kaydırılan piksele bağlıdır; 1230 piksel ve üstü boyda bir birim bir ekrandır, daha kısa ekranda
+ * yolu uzar, slope ekran kısaldıkça kaç kat fazla uzadığıdır. Tur (16 – 19), sonra toplu görünüm (19 – 20.12).
+ * rate: bir birimin kaç ekran sürdüğü. Az şey değişen yer kısalır, çok şey değişen yer uzar.
  */
 const FULL = 1230;
 const MOST = 2.2;
-const PACED = [
+const PACED: { from: number; to: number; slope?: number; rate?: number }[] = [
   { from: 16, to: 19, slope: 0.9 },
   { from: 19, to: 20.12, slope: 0 },
+  // kubbenin dibinden odaya geri çekiliş
+  { from: 20.12, to: 20.85, rate: 1.16 },
+  // oda yerinde, eşyalar henüz kalkmamış
+  { from: 21.08, to: 21.5, rate: 0.72 },
+  // geri sarma: çayırdan duvara
+  { from: 24.68, to: 25.42, rate: 1.28 },
+  // plaka düştükten sonra kaydıracak bir şey kalmaz
+  { from: 25.66, to: TOTAL, rate: 0.6 },
 ];
-const FREE = TOTAL - 15.72 - PACED.reduce((sum, z) => sum + z.to - z.from, 0);
-const stretch = (h: number, slope: number) => Math.max(1, Math.min(MOST, (FULL * (1 + slope)) / h - slope));
+type Zone = (typeof PACED)[number];
+const span = (z: Zone) => z.to - z.from;
+const FREE = TOTAL - 15.72 + PACED.reduce((sum, z) => sum + span(z) * ((z.rate ?? 0) - 1), 0);
+const TIED = PACED.filter((z) => z.slope !== undefined);
+const stretch = (h: number, { rate, slope = 0 }: Zone) => rate ?? Math.max(1, Math.min(MOST, (FULL * (1 + slope)) / h - slope));
 
 /** Ekranın boyuna göre kaydırılan ekran sayısı. */
-export const screens = (h: number) => BURST_AT + FREE + PACED.reduce((sum, z) => sum + (z.to - z.from) * stretch(h, z.slope), 0);
+export const screens = (h: number) => BURST_AT + FREE + TIED.reduce((sum, z) => sum + span(z) * stretch(h, z), 0);
 
 /** Aynı uzunluk CSS olarak: sayfa, screens + 1 ekran boyundadır. */
-export const HEIGHT = `calc(${((BURST_AT + FREE + 1) * 100).toFixed(2)}lvh + ${PACED.map(
-  (z) => `${(z.to - z.from).toFixed(2)} * max(100lvh, min(${MOST * 100}lvh, ${FULL * (1 + z.slope)}px - ${z.slope * 100}lvh))`,
+export const HEIGHT = `calc(${((BURST_AT + FREE + 1) * 100).toFixed(2)}lvh + ${TIED.map(
+  (z) => `${span(z).toFixed(2)} * max(100lvh, min(${MOST * 100}lvh, ${FULL * (1 + z.slope!)}px - ${z.slope! * 100}lvh))`,
 ).join(' + ')})`;
 
 /** Kaydırma -> saat noktaları. Hızın değiştiği yerler kısa tutulur ki durakların süresi eşit kalsın. */
@@ -49,19 +66,22 @@ export function clockPoints(h: number): [number, number][] {
   const out: [number, number][] = [...START];
   let [s, t] = [BURST_AT, 15.72];
   const go = (to: number, rate = 1) => {
+    if (to - t < 1e-6) return;
     s += (to - t) * rate;
     t = to;
     out.push([s, t]);
   };
   for (const z of PACED) {
-    const k = stretch(h, z.slope);
-    if (z.from - SOFT > t) go(z.from - SOFT);
-    if (z.from > t) go(z.from);
+    const k = stretch(h, z);
+    go(z.from - SOFT);
+    go(z.from);
     go(z.from + SOFT, k);
     go(z.to - SOFT, k);
     go(z.to, k);
   }
-  go(t + SOFT);
-  go(TOTAL);
+  if (t < TOTAL) {
+    go(t + SOFT);
+    go(TOTAL);
+  }
   return out;
 }
