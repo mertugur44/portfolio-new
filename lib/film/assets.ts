@@ -4,7 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
-  | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets'
+  | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets' | 'drape'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -47,6 +47,7 @@ const DEFS: Record<TexName, Def> = {
   sky: { file: sized('sky'), rect: cropped(0.22, 0.78), lq: 'sky' },
   observatory: { file: sized('observatory'), rect: cropped(0.22, 0.78), alpha: true, lq: 'observatory' },
   observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
+  drape: { file: sized('drape'), alpha: true, lq: 'drape' },
   planets: { file: sized('planets'), alpha: true, lq: 'planets' },
   objects: { file: sized('objects'), alpha: true, lq: 'objects' },
   objects2: { file: sized('objects2'), alpha: true, lq: 'objects2' },
@@ -54,7 +55,7 @@ const DEFS: Record<TexName, Def> = {
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 24.2], earth: [0.5, 24.2], dabs: [0], strokes: [0],
+  frame: [0, 24.2], earth: [0.5, 24.2], drape: [23.6], dabs: [0], strokes: [0],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
   newton: [3.2, 23], newtonDepth: [3.2, 23], idea: [4, 22.8], apple: [3.5, 19.5, 22.7],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],

@@ -57,6 +57,8 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
 /** Işıktaki toz ve bir kerede çizilebilen en çok zerre. */
 const MOTES = 320;
 const DUST = 640;
+/** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
+const SMALL = 0.84;
 /** Plakanın eni / boyu. */
 const PLAQUE_ASPECT = 3.5;
 
@@ -145,6 +147,7 @@ export class Film {
       frame: program(gl, S.FRAME),
       museum: program(gl, S.MUSEUM),
       plaque: program(gl, S.PLAQUE),
+      drape: program(gl, S.DRAPE),
       newton: program(gl, S.NEWTON),
       cloud: program(gl, S.CLOUD),
       wall: program(gl, S.WALL),
@@ -233,7 +236,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.8, 18, 18.9, 19.6, 20.6, 21.6, 22.4, 22.7, 23.2, 23.6, 24, TOTAL]) this.scene(t);
+    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.8, 18, 18.9, 19.6, 20.6, 21.6, 22.4, 22.7, 23.2, 23.6, 24.1, TOTAL]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
@@ -409,11 +412,18 @@ export class Film {
     return { w, h, cy, ph, py: (cy + h / 2 + open) / 2 - ph * 0.02 };
   }
 
-  /** shut: kapanıştaki duvar; verilmezse açılış. */
-  earth(t: number, shut?: Shut) {
+  /** Çerçevenin o anki büyüklüğü, duvardaki boyunun katı. */
+  zoomOf(t: number) {
+    const z0 = T.earthZ(t);
+    // dikey ekranda küre dardır; aynı yakınlığa varmak için biraz daha hızlı büyür
+    const z = this.tall ? Math.pow(z0, 1.19) : z0;
+    return (1 + (z - 1) * 1.2) * Math.pow(1 / SMALL, T.hang(t)); // çerçeve tablodan önde durur
+  }
+
+  /** shut: kapanıştaki duvar; verilmezse açılış. over: çerçeve ile plaka arasına çizilecek olan. */
+  earth(t: number, shut?: Shut, over?: () => void) {
     const { gl, W, H, tall } = this;
     const turn = W < H;
-    const SMALL = 0.84;
     const g = shut?.g ?? 1;
     const unit = (turn ? W : H) * SMALL * g;
     const wall = shut?.wall ?? this.hanging();
@@ -421,7 +431,7 @@ export class Film {
     const z0 = T.earthZ(t);
     // dikey ekranda küre dardır; aynı yakınlığa varmak için biraz daha hızlı büyür
     const z = tall ? Math.pow(z0, 1.19) : z0;
-    const zf = (1 + (z - 1) * 1.2) * near; // çerçeve tablodan önde durur
+    const zf = this.zoomOf(t);
     const ow = (wall.w - 2 * (turn ? 0.0834 : 0.084) * unit) * zf;
     const oh = (wall.h - 2 * (turn ? 0.084 : 0.0834) * unit) * zf;
     const cx = W / 2;
@@ -438,8 +448,9 @@ export class Film {
       gl.uniform1f(m.u('uZoom'), zf);
       gl.uniform1f(m.u('uUnit'), H);
       gl.uniform1f(m.u('uGlow'), glow * (shut?.lamp ?? 1));
-      gl.uniform2f(m.u('uSide'), shut?.side[0] ?? 1, shut?.side[1] ?? 1);
-      gl.uniform4f(m.u('uPool'), cx, cy + (wall.py + wall.ph - wall.cy) * zf, wall.ph * 4.4 * zf, shut?.pool ?? 0);
+      gl.uniform1f(m.u('uShut'), shut ? 1 : 0);
+      // logoların duvara düşen ışığı
+      gl.uniform4f(m.u('uPool'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 1.9 * zf, shut ? 0.95 * shut.lit : 0);
       this.fill();
     }
 
@@ -453,7 +464,7 @@ export class Film {
     gl.uniform1f(p.u('uFrame'), 1 - ramp(t, 0.6, 1.1));
     gl.uniform1f(p.u('uHaze'), T.haze(t));
     gl.uniform1f(p.u('uAlpha'), glow);
-    gl.uniform1f(p.u('uOff'), shut ? (1 - shut.paint) * (1 - ramp(t, 0.35, 1.7)) : 0);
+    gl.uniform1f(p.u('uOff'), shut ? (1 - shut.paint) * (1 - ramp(t, 1.1, 1.9)) : 0);
     this.fill();
 
     if (!framed) return;
@@ -469,6 +480,7 @@ export class Film {
     gl.uniform1f(f.u('uSpot'), 1 - ramp(t, 0.35, 0.95));
     this.fill();
 
+    over?.();
     const ph = wall.ph * zf;
     const pw = ph * PLAQUE_ASPECT;
     const py = cy + (wall.py - wall.cy) * zf;
@@ -482,7 +494,7 @@ export class Film {
       gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
       gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
       gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
-      if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 1.4, H - py + ph * 1.2, () => this.fill());
+      if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 2.9, H - py + ph * 1.2, () => this.fill());
       else this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());
     }
   }

@@ -11,10 +11,10 @@ const SHAPES: Record<Contact['id'], string> = {
   mail: 'M1.18 0h13.65C15.47 0 16 .51 16 1.15v13.7c0 .64-.53 1.15-1.17 1.15H1.18C.53 16 0 15.49 0 14.85V1.15C0 .51.53 0 1.18 0zM2.6 4.35v.5L8 8.7l5.4-3.85v-.5a.55.55 0 0 0-.55-.55H3.15a.55.55 0 0 0-.55.55zm0 1.95v5.35c0 .3.25.55.55.55h9.7c.3 0 .55-.25.55-.55V6.3L8 10.15z',
 };
 
-/** Kapanıştaki üç bağlantı: isim plakasıyla aynı pirinçten kesilmiş logolar. */
+/** Kapanıştaki üç bağlantı: yıllarca isim plakasının arkasında kaldığı için hiç tozlanmamış, parlak pirinç logolar. */
 export default function ContactLinks({ ref, onFocus, hidden }: { ref?: Ref<HTMLElement>; onFocus?: () => void; hidden?: boolean }) {
   return (
-    <nav ref={ref} aria-label="İletişim" className={hidden ? 'contact pointer-events-none' : 'contact'}>
+    <nav ref={ref} aria-label="İletişim" className={hidden ? 'contact contact-behind pointer-events-none' : 'contact'}>
       {CONTACT.map((c) => (
         <a
           key={c.id}
@@ -27,29 +27,25 @@ export default function ContactLinks({ ref, onFocus, hidden }: { ref?: Ref<HTMLE
           <svg viewBox="-1 -1 18 19" aria-hidden>
             <defs>
               <linearGradient id={`pirinc-${c.id}`} x1="0" y1="0" x2="0.25" y2="1">
-                <stop offset="0" stopColor="#d9b266" />
-                <stop offset="0.42" stopColor="#b98c45" />
-                <stop offset="0.6" stopColor="#c79a50" />
-                <stop offset="1" stopColor="#7d5a29" />
+                <stop offset="0" stopColor="#fff3cf" />
+                <stop offset="0.36" stopColor="#f7cf7c" />
+                <stop offset="0.56" stopColor="#ffe2a0" />
+                <stop offset="1" stopColor="#d3983f" />
               </linearGradient>
-              <filter id={`eski-${c.id}`} x="-10%" y="-10%" width="120%" height="125%" colorInterpolationFilters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.16 0.3" numOctaves="3" seed="7" />
-                <feColorMatrix values="0 0 0 0 .15  0 0 0 0 .1  0 0 0 0 .05  1.9 0 0 0 -0.86" />
-                <feComposite in2="SourceGraphic" operator="in" result="patina" />
+              <filter id={`parlak-${c.id}`} x="-10%" y="-10%" width="120%" height="125%" colorInterpolationFilters="sRGB">
                 <feOffset in="SourceAlpha" dy="0.26" result="alt" />
                 <feComposite in="SourceAlpha" in2="alt" operator="out" result="ust" />
-                <feFlood floodColor="#ffe2a4" floodOpacity="0.75" />
+                <feFlood floodColor="#fffaf0" floodOpacity="0.95" />
                 <feComposite in2="ust" operator="in" result="parilti" />
                 <feDropShadow in="SourceAlpha" dx="0" dy="0.7" stdDeviation="0.5" floodColor="#000" floodOpacity="0.8" result="golge" />
                 <feMerge>
                   <feMergeNode in="golge" />
                   <feMergeNode in="SourceGraphic" />
-                  <feMergeNode in="patina" />
                   <feMergeNode in="parilti" />
                 </feMerge>
               </filter>
             </defs>
-            <path d={SHAPES[c.id]} fill={`url(#pirinc-${c.id})`} fillRule="evenodd" filter={`url(#eski-${c.id})`} />
+            <path d={SHAPES[c.id]} fill={`url(#pirinc-${c.id})`} fillRule="evenodd" filter={`url(#parlak-${c.id})`} />
           </svg>
           <span aria-hidden>{c.hint}</span>
         </a>

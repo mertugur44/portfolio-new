@@ -1,13 +1,14 @@
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, DROP, HANG, HIT, LIGHTS_OUT, LOGOS, SWAP, T } from './timeline';
+import { APPLE_END, DROP, HANG, HIT, SWAP, T, WALL_AT } from './timeline';
 
 /** Elmanın geri takıldığı yer (çayır resminde): kalın dalın altı. */
 const HOOK: Pt = { x: 0.3325, y: 0.4812 };
-/** Plakanın tek vidada asılı kaldığı açı (radyan). */
-const LEAN = 0.349;
+/** Plakanın enine göre yarısı ve sol vidasının kenardan payı (plaka boyu cinsinden; gölgelendiriciyle aynı). */
+const HALF = 1.75;
+const PIN = 0.2;
 
-/** Kapanıştaki duvar: girişteki tablonun biraz geriden görünüşü. */
+/** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
   wall: { w: number; h: number; cy: number; ph: number; py: number };
   /** Tablonun girişteki boyuna oranı. */
@@ -16,16 +17,15 @@ export interface Shut {
   lamp: number;
   paint: number;
   plate: number;
-  /** Duvarın sol ve sağ yanındaki ışıklar. */
-  side: [number, number];
-  /** Plakanın eğikliği (radyan) ve üstünde kalan sıcak ışık. */
+  /** Plakanın açısı (radyan); a = 90 derece, tam aşağı. */
   tilt: number;
-  pool: number;
+  /** Logoların yandığı ışık (0..1) ve ortası, plaka boyu cinsinden. */
+  lit: number;
   /** Düşen vida: yerinden ne kadar uzakta (plaka boyu cinsinden). */
   screw: Pt & { turn: number };
 }
 
-/** Elmadan çıkış, zamanın geri akışı ve kapanan sergi. Çizim araçlarını Film'den alır. */
+/** Elmadan çıkış, zamanın geri akışı ve kapalı müze. Çizim araçlarını Film'den alır. */
 export class Finale {
   constructor(private f: Film) {}
 
@@ -34,36 +34,41 @@ export class Finale {
     return T.back(t) > 3.84;
   }
 
-  /** Son karenin yerleşimi: girişteki tablo, aynı oranlarla biraz küçük; altında savrulan plakaya ve logolara yer kalır. */
+  /**
+   * Son karenin yerleşimi: girişteki tablo, neredeyse aynı boyda. Dik sarkan plakaya yer kalsın diye
+   * kamera uzaklaşmaz, biraz aşağı kayar; çerçevenin üstü kadrajdan taşar.
+   */
   private wall() {
-    const { tall, open } = this.f;
+    const { open } = this.f;
     const base = this.f.hanging();
-    const g = tall ? 0.81 : 0.8;
+    const g = 0.91;
     const h = base.h * g;
-    const cy = open * (tall ? 0.034 : 0.03) + h / 2;
-    return { g, w: base.w * g, h, cy, ph: base.ph, py: cy + h / 2 + base.ph * 0.5 + open * 0.024 };
+    const ph = base.ph * g;
+    const py = open * 0.982 - ph * (2 * HALF - PIN);
+    return { g, w: base.w * g, h, cy: py - ph * 0.5 - open * 0.016 - h / 2, ph, py };
   }
 
-  /** Logoların ortası, CSS pikseli. */
-  get logosAt() {
-    const w = this.wall();
-    // plakanın sarkan köşesiyle ekranın altı arası
-    const low = w.py + w.ph * (3.3 * Math.sin(LEAN) + 0.5 * Math.cos(LEAN));
-    return lerp(low, this.f.open, 0.47) / this.f.scale;
+  /** Logoların durduğu yer: plakanın boşalttığı alan, sarkan plakanın sağı. CSS pikseli. */
+  get shelf() {
+    const { ph, py } = this.wall();
+    const { W, scale } = this.f;
+    return { x: (W / 2 + ph * (PIN + 0.56 - HALF)) / scale, y: py / scale, w: (ph * (2 * HALF - PIN - 0.56)) / scale, h: ph / scale };
   }
 
-  /** Plaka gerçek zamanda savrulur: vida düşünce ağırlığıyla iner, tek vidada sallanıp sürtünmeyle durur. */
-  private swing = { a: 0, v: 0, since: 0 };
+  /** Plaka gerçek zamanda savrulur: vida düşünce ağırlığıyla iner, tek vidada sallanıp dik durulur. */
+  private swing = { a: 0, v: 0, since: 0, lit: 0 };
   step(t: number, dt: number) {
     const s = this.swing;
     const loose = t >= DROP;
     let left = Math.min(0.1, dt / 1000);
     s.since = loose ? s.since + left : 0;
+    // ışıklar plaka inerken yanar, yerine kalkarken söner
+    s.lit = clamp(s.lit + (loose && (s.a > 0.5 || s.lit > 0.3) ? 1.5 : -4) * left);
     while (left > 0) {
       const h = Math.min(0.004, left);
       left -= h;
       // geri kaydırılınca plaka yerine kalkar, vida geri takılır
-      s.v += (loose ? 62 * (LEAN - s.a) - 2.5 * s.v : -120 * s.a - 21 * s.v) * h;
+      s.v += (loose ? 44 * Math.cos(s.a) - 2.3 * s.v : -90 * s.a - 19 * s.v) * h;
       s.a += s.v * h;
     }
     if (!loose && Math.abs(s.a) + Math.abs(s.v) < 1e-4) s.a = s.v = 0;
@@ -72,30 +77,39 @@ export class Finale {
   private shut(t: number): Shut {
     const { reduced } = this.f;
     const { g, ...wall } = this.wall();
-    // ışıklar birer birer söner: ampul bir an titrer, sonra kararır
-    const off = (at: number) => {
-      const k = range(t, at, at + 0.13);
-      return clamp(1 - k * 1.15 + 0.3 * Math.sin(k * 15) * (1 - k) * k * 3);
-    };
-    const [l, r, all] = LIGHTS_OUT.map(off);
-    const fell = reduced ? (t >= DROP ? 9 : 0) : this.swing.since;
+    const down = t >= DROP;
+    const fell = reduced ? (down ? 9 : 0) : this.swing.since;
     return {
       wall,
       g,
-      side: [l, r],
-      lamp: lerp(0.44, 1, all),
-      paint: lerp(0.72, 1, all),
-      plate: lerp(0.86, 1, all),
-      tilt: reduced ? (t >= DROP ? LEAN : 0) : this.swing.a,
-      pool: 0.5 * (1 - all),
+      lamp: 0.6,
+      paint: 0.8,
+      plate: 0.86,
+      tilt: reduced ? (down ? Math.PI / 2 : 0) : this.swing.a,
+      lit: reduced ? (down ? 1 : 0) : this.swing.lit,
       screw: { x: 0.35 * fell, y: 9.5 * fell * fell - 0.4 * fell, turn: fell * 9 },
     };
   }
 
-  /** Logoların görünürlüğü: plaka durulmadan belirmezler. */
+  /** Logoların görünürlüğü ve parlaklığı. Baştan beri plakanın arkasındadırlar; onları plaka örter (mask). */
   marks(t: number, k: number): Mark[] {
-    const still = this.f.reduced ? 9 : this.swing.since;
-    return LOGOS.map((at, i) => ({ x: 0, y: 0, a: k * ramp(t, at, at + 0.12) * ramp(still, 1.15 + 0.16 * i, 1.6 + 0.16 * i) }));
+    const s = this.shut(t);
+    const a = t >= DROP && s.tilt > 0.01 ? k : 0;
+    return [0, 1, 2].map(() => ({ x: 0, y: 0, a, s: s.lit }));
+  }
+
+  /** Plakanın o an örttüğü yer, rafın sol üstüne göre CSS pikseli: logolar yalnız bunun dışında görünür. */
+  get mask() {
+    const { x, y, h: ph } = this.shelf;
+    const a = this.f.reduced ? Math.PI / 2 : this.swing.a;
+    const c = Math.cos(a) * ph;
+    const s = Math.sin(a) * ph;
+    const px = this.f.W / 2 / this.f.scale + ph * (PIN - HALF) - x;
+    const py = y - (y - ph / 2);
+    const at = (u: number, v: number) => `${(px + u * c - v * s).toFixed(1)}px ${(py + u * s + v * c).toFixed(1)}px`;
+    const end = 2 * HALF - PIN;
+    const corners = [at(-PIN, -0.5), at(end, -0.5), at(end, 0.5), at(-PIN, 0.5), at(-PIN, -0.5)];
+    return `polygon(evenodd, -50vw -50vh, 100vw -50vh, 100vw 100vh, -50vw 100vh, -50vw -50vh, ${corners.join(', ')})`;
   }
 
   draw(t: number) {
@@ -103,10 +117,36 @@ export class Finale {
     const u = T.back(t);
     if (u >= SWAP) this.meadow(t, u);
     else {
-      f.earth(u, this.shut(t));
+      const s = this.shut(t);
+      f.earth(u, s, () => this.drape(u, s));
       if (u < 0.3) this.dust(t);
     }
     if (u > 1.25 && u < 3.3) f.clouds(u);
+  }
+
+  /**
+   * Tablonun sol yarısına atılmış toz örtüsü. Üstü ve solu kadrajın dışında kalır, kesik kenarı hiç görünmez.
+   * Tablonun önündedir: kamera çekilirken çerçeveden önce, soldan kadraja girer.
+   */
+  private drape(u: number, s: Shut) {
+    const { f } = this;
+    const { gl, W, tall } = f;
+    const { wall } = s;
+    const near = 1 + 0.9 * ramp(u, 0, 1.1);
+    const zoom = f.zoomOf(u) * near;
+    const cy = lerp(wall.cy, f.H / 2, ramp(u, 0, 1.2));
+    const w = Math.max(wall.h * (tall ? 2.7 : 2.35), W * 1.12) * zoom;
+    const x = W / 2 - (wall.w * (tall ? 0.03 : 0.035) + W * 0.24 * range(u, 0.04, 1) ** 1.3) * zoom;
+    const turn = tall ? 0.66 : 0.35;
+    const p = f.use('drape');
+    f.bind(p, 'uTex', f.tex.drape, 0);
+    f.bind(p, 'uDabs', f.tex.dabs, 1);
+    gl.uniform2f(p.u('uAt'), x, cy + (tall ? 0 : 0.03 * wall.h) * zoom);
+    gl.uniform2f(p.u('uSize'), w, (w * 9) / 16);
+    gl.uniform2f(p.u('uTurn'), Math.cos(turn), Math.sin(turn));
+    gl.uniform4f(p.u('uFrame'), W / 2, cy, (wall.w / 2) * f.zoomOf(u), (wall.h / 2) * f.zoomOf(u));
+    gl.uniform1f(p.u('uUnit'), wall.h * f.zoomOf(u));
+    f.fill();
   }
 
   /** Kabuktan geri çekiliş, havada asılı elma ve dalına dönüşü. */
@@ -155,7 +195,7 @@ export class Finale {
     const { f } = this;
     const { W, H, seeds, time } = f;
     const fr = (x: number) => x - Math.floor(x);
-    const on = ramp(t, DROP - 0.1, DROP + 0.2);
+    const on = ramp(t, WALL_AT - 0.15, WALL_AT + 0.15);
     const { w } = this.wall();
     for (let i = 0; i < 80; i++) {
       const q = i * 5;

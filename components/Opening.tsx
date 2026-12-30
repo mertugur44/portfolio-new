@@ -72,8 +72,18 @@ export default function Opening() {
     // Yazılar resmin üstünde gerçek metindir; film yalnız yerlerini söyler.
     const tags = [...(labels.current?.children ?? [])] as HTMLElement[];
     const links = [...(contact.current?.children ?? [])] as HTMLElement[];
-    const place = () =>
-      film.marks().forEach((m, i) => {
+    let mask = '';
+    const place = () => {
+      // logolar plakanın arkasındadır: plaka nereyi örtüyorsa orası kesilir
+      const nav = contact.current;
+      const marks = film.marks();
+      const last = marks[marks.length - 1];
+      if (nav && last.a > 0) {
+        const next = film.end.mask;
+        if (next !== mask) nav.style.clipPath = mask = next;
+        nav.style.setProperty('--lit', (last.s ?? 1).toFixed(3));
+      }
+      marks.forEach((m, i) => {
         const link = links[i - tags.length];
         const tag = tags[i] ?? link;
         if (!tag) return;
@@ -85,6 +95,7 @@ export default function Opening() {
         const s = (m.s ?? 1).toFixed(4);
         if (tag.style.scale !== s) tag.style.scale = s;
       });
+    };
 
     let step = 0;
     let dirty = true;
@@ -97,7 +108,14 @@ export default function Opening() {
       film.resize(w, h, s, open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
-      contact.current?.style.setProperty('top', `${film.end.logosAt.toFixed(1)}px`);
+      const shelf = film.end.shelf;
+      const nav = contact.current;
+      if (nav) {
+        nav.style.left = `${shelf.x.toFixed(1)}px`;
+        nav.style.top = `${(shelf.y - shelf.h / 2).toFixed(1)}px`;
+        nav.style.width = `${shelf.w.toFixed(1)}px`;
+        nav.style.height = `${shelf.h.toFixed(1)}px`;
+      }
       const first = tags.length - SKILLS.length;
       film.after.boxes = SKILLS.map((_, i) => {
         const note = tags[first + i]?.firstElementChild as HTMLElement | null;
@@ -219,7 +237,7 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar ve kendimizi uzayda buluruz. Önce kırmızı bir gezegenin yanı başındayız; kamera geri çekildikçe farklı uzaklıklardaki öteki beş gezegen birer birer kadraja girer. Sonra bu gökyüzüne, açık kubbeli bir gözlem odasından bakıldığı anlaşılır. Yerçekimi kalkar: önce kâğıtlar ve tüy, sonra kitaplar, şişe, kum saati ve fener, en son tabure, dolap ve halkalı küre havalanır. Oda loşlaşır, yıldız ışığı masada tek başına kalan elmada toplanır; o hiç kıpırdamaz. Kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki tabloya dönülür. İsim plakasının bir vidası düşer, plaka tek vidada eğik asılı kalır; altında üç pirinç logo belirir ve müzenin ışıkları sırayla söner."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar ve kendimizi uzayda buluruz. Önce kırmızı bir gezegenin yanı başındayız; kamera geri çekildikçe farklı uzaklıklardaki öteki beş gezegen birer birer kadraja girer. Sonra bu gökyüzüne, açık kubbeli bir gözlem odasından bakıldığı anlaşılır. Yerçekimi kalkar: önce kâğıtlar ve tüy, sonra kitaplar, şişe, kum saati ve fener, en son tabure, dolap ve halkalı küre havalanır. Oda loşlaşır, yıldız ışığı masada tek başına kalan elmada toplanır; o hiç kıpırdamaz. Kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki duvara dönülür: müze kapanmış, ışıklar sönmüş, tablonun sol yarısına örtü atılmıştır. İsim plakasının bir vidası düşer, plaka tek vidadan dik sarkar; arkasında saklı duran üç parlak pirinç logo ortaya çıkar."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">

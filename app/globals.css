@@ -96,31 +96,49 @@ body {
   white-space: nowrap;
 }
 
-/* Kapanıştaki üç logo: plakanın altında, aynı pirinçten. top, logoların ortasıdır. */
+/* Kapanıştaki üç logo. --lit: üstlerindeki ışık, 0 sönük, 1 yanık. */
 .contact {
   --logo: clamp(2.2rem, 4.9svh, 3.75rem);
-  position: absolute;
-  inset-inline: 0;
+  --lit: 1;
   display: flex;
   justify-content: center;
-  gap: calc(var(--logo) * 0.55);
+  gap: calc(var(--logo) * 0.5);
   font-family: var(--font-caslon), Georgia, serif;
   color: #f3dfb8;
+}
+/* Filmde plakanın boşalttığı yeri doldururlar; yerini ve ölçüsünü film verir. */
+.contact-behind {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  container-type: size;
+}
+.contact-behind a {
+  --logo: min(72cqh, 24.5cqw);
 }
 .contact a {
   position: relative;
   display: grid;
   place-items: center;
-  width: calc(var(--logo) * 1.35);
-  height: calc(var(--logo) * 1.35);
   min-width: 3rem;
   min-height: 3rem;
-  translate: 0 -50%;
   border-radius: 0.5rem;
   outline-offset: -2px;
 }
+/* sıcak ışıltı: logonun arkasında, ışıkla birlikte yanar */
+.contact a::before {
+  content: '';
+  position: absolute;
+  inset: -22%;
+  background: radial-gradient(closest-side, rgb(255 205 120 / 0.42), rgb(255 180 84 / 0.14) 55%, transparent);
+  opacity: var(--lit);
+  pointer-events: none;
+}
 .contact svg {
+  position: relative;
   height: var(--logo);
+  opacity: calc(0.42 + 0.58 * var(--lit));
   overflow: visible;
   transition: filter 0.25s;
 }
@@ -149,6 +167,18 @@ body {
 }
 
 /* WebGL2 olmayan tarayıcıdaki durağan sürüm */
+.still-drape {
+  position: absolute;
+  max-width: none;
+  left: 50%;
+  top: 45%;
+  width: max(112vw, 190lvh);
+  /* eteğinin ortası tablonun ortasına gelir */
+  translate: -58% -65.2%;
+  transform-origin: 56% 65.2%;
+  rotate: -20deg;
+  filter: brightness(0.5) sepia(0.25) drop-shadow(1rem 1.4rem 1.4rem rgb(0 0 0 / 0.8));
+}
 .still-note {
   position: absolute;
   inset: auto 0 0;

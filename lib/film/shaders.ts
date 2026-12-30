@@ -134,8 +134,8 @@ export const MUSEUM = HEAD + `
 uniform sampler2D uDabs, uStrokes;
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
-uniform vec2 uSide;            // sol ve sağ duvar ışıkları
-uniform vec4 uPool;            // kapanışta plakanın üstündeki zayıf ışık: yer, yarıçap, güç
+uniform float uShut;           // müze kapalı: duvarın yanları karanlık
+uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarıçap, güç
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
@@ -153,10 +153,10 @@ void main(){
   c *= 1.-.80*exp(-max(d,0.)*70.);
   c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
   float out_ = smoothstep(.10,.62,abs(q.x)/hf.x);
-  c *= mix(1., .16, out_*(1.-(q.x<0.?uSide.x:uSide.y)));
+  c *= mix(1., .30, out_*uShut);
   c *= uGlow;
   if(uPool.w>0.){
-    vec2 k = (P()-uPool.xy)/uPool.z*vec2(.62,1.05);
+    vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.05);
     c += wall*vec3(1.,.80,.56)*uPool.w*exp(-dot(k,k)*1.6);
   }
   o = vec4(c,1.);
@@ -223,10 +223,8 @@ void main(){
     // plakanın yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
     float d0 = box(p0,hs,.05), rest = 1.-on;
     float mark = 1.-smoothstep(-.03,.02,d0), rimd = exp(-abs(d0)*34.);
-    float peg = 1.-smoothstep(.026,.036,length(p0-vec2(hs.x-.20,0.)));
     o.rgb += vec3(.82,.76,.62)*mark*(.030+.018*n1)*(1.-shade)*rest*uGlow;
-    o.a = max(o.a, rest*max(rimd*.26, peg*.92));
-    o.rgb *= 1.-peg*rest;
+    o.a = max(o.a, rest*rimd*.26);
     // düşen vida: başı görünür, altında kısa dişi
     vec2 v = p0-vec2(hs.x-.20,0.)-uScrew.xy;
     float cv = cos(uScrew.z), sv = sin(uScrew.z);
@@ -237,6 +235,54 @@ void main(){
     float sc = max(cap,shank*.9);
     o = mix(o, vec4(brass*mix(.6,1.,cap)*uGlow,1.), sc);
   }
+}`;
+
+/** Tablonun üstüne atılmış toz örtüsü: kendi kıvrımları, altındaki çerçevenin kabartısı ve düşürdüğü gölge. */
+export const DRAPE = HEAD + `
+uniform sampler2D uTex, uDabs;
+uniform vec2 uAt, uSize, uTurn;   // kumaşın kenarındaki sabit noktanın yeri, ölçüsü ve eğimi
+uniform vec4 uFrame;              // altındaki çerçevenin ortası ve yarı ölçüsü
+uniform float uUnit;
+const vec2 A = vec2(.56,.652);    // kumaşın eteğinin ortası, dokuda
+float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
+vec2 at(vec2 p){
+  vec2 d = p-uAt;
+  // ağır kumaş: yalnız eteği, belli belirsiz soluk alır
+  float hem = smoothstep(-.5,.1,(d.x*.6+d.y)/uUnit);
+  d += vec2(sin(uTime*.55+d.y/uUnit*5.),cos(uTime*.43+d.x/uUnit*4.))*uUnit*.0016*hem;
+  return A+vec2(uTurn.x*d.x-uTurn.y*d.y, uTurn.y*d.x+uTurn.x*d.y)/uSize;
+}
+float cover(vec2 u, float lod){
+  float n = textureLod(uDabs, vec2(u.x*1.7,.3), 2.).r-.45;
+  float low = 1.-smoothstep(-.004,.004,u.y-.985-n*.03);
+  return textureLod(uTex,clamp(u,0.,1.),lod).a*low*step(u.x,1.);
+}
+void main(){
+  vec2 p = P(), u = at(p);
+  vec4 t = texture(uTex,clamp(u,0.,1.));
+  float a = t.a*cover(u,0.)/max(textureLod(uTex,clamp(u,0.,1.),0.).a,.01);
+  vec3 c = t.rgb/max(t.a,.01);
+  // loş oda: kıvrımların arası iyice koyulur, sırtları sıcak ışığı tutar
+  float l = luma(c);
+  c *= mix(.40,1.10,smoothstep(.34,.86,l));
+  vec2 q = (p-uFrame.xy)/uUnit;
+  float lamp = exp(-dot((q-vec2(.10,-.62))*vec2(.80,.92),(q-vec2(.10,-.62))*vec2(.80,.92)));
+  c *= vec3(1.,.885,.715)*(.115+.50*lamp);
+  // altındaki çerçeve kumaşı kaldırır: kenarının sırtı ışık alır, dışında kumaş duvara doğru düşer
+  // kabartı cetvelle çizilmiş gibi durmaz, kıvrımların arasında kaybolur
+  float w = textureLod(uDabs, q*.42+.3, 2.5).r-.45;
+  float d = box(p-uFrame.xy,uFrame.zw)/uUnit+w*.055+(l-.70)*.05;
+  float seen = smoothstep(.45,.80,l)*(.55+w*1.6);
+  c *= 1.+seen*(.24*exp(-pow((d+.030)/.030,2.))-.26*exp(-pow((d+.105)/.040,2.)));
+  c *= 1.-.50*smoothstep(-.025,.060,d);
+  // eteğin kıvrıldığı kenar kararır
+  float inner = cover(at(p+vec2(.012,.016)*uUnit),2.5);
+  c *= mix(.55,1.,inner);
+  // gölgesi çerçeveye ve tabloya düşer: dibinde koyu, uzakta yumuşak
+  float sh = cover(at(p-vec2(.010,.014)*uUnit),3.2)*.62;
+  sh = max(sh, cover(at(p-vec2(.024,.034)*uUnit),5.0)*.55);
+  sh = max(sh, cover(at(p-vec2(.044,.060)*uUnit),6.2)*.42);
+  o = vec4(c*a, a+(1.-a)*sh);
 }`;
 
 export const NEWTON = HEAD + PLANE + `

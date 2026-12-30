@@ -4,7 +4,7 @@
  * Sayfa, SCREENS + 1 ekran boyundadır.
  */
 /** Filmin son anı. Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. */
-export const TOTAL = 25.49;
+export const TOTAL = 24.9;
 export const SCREENS = 13.209 + TOTAL - 15.72;
 export const CLOCK: [number, number][] = [
   [0, 0],

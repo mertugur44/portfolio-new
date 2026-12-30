@@ -26,7 +26,7 @@ import { track, zoomTrack } from './math';
  * 22.5 – 22.9  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
  * 22.9 – 23.4  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
  * 23.4 – 24.2  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 24.2 – 25.5  müze kapanır: plakanın vidası düşer, logolar belirir, ışıklar sırayla söner
+ * 24.2 – 24.9  müze kapalıdır: loş, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
  */
 export { TOTAL };
 /** Gözlem odası bölümünün bittiği an. */
@@ -37,11 +37,7 @@ export const HANG = E + 0.45;
 /** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
 export const WALL_AT = E + 1.75;
 /** Plakanın sağ vidasının düştüğü an. */
-export const DROP = WALL_AT + 0.1;
-/** Üç logonun belirdiği anlar. */
-export const LOGOS = [0, 1, 2].map((i) => DROP + 0.38 + 0.08 * i);
-/** Sergi ışıklarının söndüğü anlar: duvarın solu, sağı, sonra genel ışık. */
-export const LIGHTS_OUT = [DROP + 0.72, DROP + 0.84, DROP + 0.98];
+export const DROP = WALL_AT + 0.14;
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
