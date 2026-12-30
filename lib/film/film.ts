@@ -1,9 +1,9 @@
 import { createTextures, loadTextures, type Textures, type TexName, type Tier } from './assets';
-import { BANDS, region } from './bands';
+import { BANDS } from './bands';
 import { program, type Program, type Tex } from './gl';
-import { clamp, invert, lerp, project, ramp, range, warp, type Pt } from './math';
+import { clamp, lerp, ramp, range, type Pt } from './math';
 import * as S from './shaders';
-import { FLIGHT, HIT, HITS, HOLE, PRISM, ROOM, ROOM_FULL, SPREAD, STILLS, STOPS, SWAP, T, TOTAL } from './timeline';
+import { FLIGHT, HIT, HITS, HOLE, PRISM, ROOM, SPREAD, STILLS, STOPS, STOP_FADE, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -17,12 +17,14 @@ const HILITE = [0.6838 - 0.5, 0.3844 - 0.5];
 const LIGHT_A = [0.0899, 0.319, 0.45] as const;
 const LIGHT_B = [0.6505, 0.697, 0.7] as const;
 const LIGHT_E = [0.68, 0.69, 0.7] as const;
-/** 6. resimdeki tuvalin köşeleri. */
-const CLOTH: Pt[] = [[1866, 319], [2499, 283], [2488, 733], [1845, 695]].map(([x, y]) => ({ x: x / 2576, y: y / 1104 }));
+/** Beyaz huzmenin yarı eni, atölye resminin boyuna oranla: delikte ve prizmada. */
+const WIDE = [0.0072, 0.112] as const;
 /** 7. resimdeki tuval yüzeyi. */
 const CANVAS = [0.258, 0.246, 0.743, 0.671];
-/** Işıklar vurmadan önce odanın aydınlığı. */
-const DARK = 0.17;
+/** Durak yazılarının duvardaki sol kenarı. */
+const STOP_X = [0.272, 0.412, 0.524];
+/** Tuvalin eni / boyu; lekelerin yeri bu ölçüyle verilir. */
+const CLOTH_ASPECT = 2.03;
 
 /** x, y: kameranın ekseninden uzaklık; z: derinlik; s: boy. Ortadakiler az, kamera aralarından geçer. */
 const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 }[] = [
@@ -42,7 +44,7 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
   { t: 4, x: 0.8, y: -0.2, z: 6.1, s: 1.2, f: 1 },
 ];
 
-const DUST = 170;
+const DUST = 320;
 
 export interface Mark {
   x: number;
@@ -167,7 +169,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 7.4, 8, 8.7, 10]) this.scene(t);
+    for (const t of [0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, TOTAL]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
@@ -273,7 +275,7 @@ export class Film {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  private plane(p: Program, tex: TexName, depth: TexName | null, o: { fx: number; fy: number; ax: number; ay: number; h: number; dolly?: number; d0?: number; shift?: number }) {
+  private plane(p: Program, tex: TexName, depth: TexName | null, o: { fx: number; fy: number; ax: number; ay: number; h: number; aspect?: number; dolly?: number; d0?: number; shift?: number }) {
     const { gl } = this;
     const t = this.tex[tex];
     this.bind(p, 'uTex', t, 0);
@@ -283,7 +285,7 @@ export class Film {
     gl.uniform2f(p.u('uTexPx'), t.w / t.rect[2], t.h / t.rect[3]);
     gl.uniform2f(p.u('uFocus'), o.fx, o.fy);
     gl.uniform2f(p.u('uAnchor'), o.ax, o.ay);
-    gl.uniform2f(p.u('uSize'), o.h * ASPECT, o.h);
+    gl.uniform2f(p.u('uSize'), o.h * (o.aspect ?? ASPECT), o.h);
     gl.uniform1f(p.u('uDolly'), o.dolly ?? 0);
     gl.uniform1f(p.u('uD0'), o.d0 ?? 0.5);
     const s = (o.shift ?? 0) * 0.014;
@@ -309,15 +311,17 @@ export class Film {
 
     if (t < SWAP) this.earth(t);
     else if (t < HOLE) this.newton(t);
-    else if (t < ROOM_FULL) this.workshop(t);
+    else if (t < ROOM) this.workshop(t);
+    else this.room(t);
     if (t > 1.25 && t < 3.3) this.clouds(t);
     if (t >= HIT && t < 5.15) this.flyingApple(t);
-    if (t > 4.3 && t < 6.6) this.hole(t);
-    if (t >= ROOM) this.room(t);
+    if (t > 4.3 && t < 9) this.hole(t);
     if (t > PRISM) this.beams(t);
     this.motes(t);
     const p = this.use('vignette');
     gl.uniform1f(p.u('uK'), t < 1 ? 0.12 : 0.3);
+    // prizmadan sonra ekran tamamen kararır, tuval bu karanlığın içinden belirir
+    gl.uniform1f(p.u('uBlack'), t < ROOM ? ramp(t, ROOM - 0.3, ROOM - 0.05) : 1 - ramp(t, ROOM + 0.03, ROOM + 0.4));
     this.fill();
   }
 
@@ -479,6 +483,7 @@ export class Film {
     const at = t < HOLE ? { x: this.W / 2, y: H / 2 } : cam.at(LIGHT_A[0], LIGHT_A[1], LIGHT_A[2]);
     const px = T.appleSize(t) * (this.tall ? this.W * 1.5 : H);
     const j = ramp(t, 4.7, 5.0);
+    if (at.x < -H * 0.4) return;
     const p = this.use('glow');
     gl.uniform2f(p.u('uAt'), at.x, at.y);
     gl.uniform2f(p.u('uCore'), lerp(px * 0.034, cam.h * 0.0074, j), lerp(px * 0.037, cam.h * 0.0185, j));
@@ -490,42 +495,28 @@ export class Film {
 
   // ---------------------------------------------------------------- atölye
 
-  /** Atölye kamerası. Tuvale yaklaşırken resmin perspektifi 7. resimdeki tuvale oturana kadar bükülür. */
+  /** Atölye kamerası: ışığın ucuyla birlikte soldan sağa yürür, tuvale yaklaşmaz. */
   private shopCam(t: number) {
     const { W, H, tall } = this;
     const cover = Math.max(H, W / SHOP_ASPECT / 1.25);
     const h = cover * (tall ? T.shopZTall(t) : T.shopZ(t));
     const s = T.light(t);
     const go = ramp(t, 5.0, 5.75);
-    const off = ramp(t, 7.0, 7.76);
-    // ışığın ucunu biraz geriden izler
-    let x = lerp(LIGHT_A[0], LIGHT_B[0], s) - (tall ? 0.034 : 0.045) * go * s ** 0.3;
+    // ışığın ucunu biraz geriden izler; prizmadan sonra renklerle birlikte sağa kayar
+    let x = lerp(LIGHT_A[0], LIGHT_B[0], s) + (tall ? T.leadTall(t) : -0.045 * go * s ** 0.3) + 0.075 * ramp(t, PRISM - 0.3, ROOM + 0.2);
     let y = lerp(LIGHT_A[1], 0.46, ramp(t, 4.95, 5.6)) + 0.15 * range(s, 0.2, 1);
-    if (tall) x = lerp(x, x + 0.03, go * (1 - range(s, 0, 0.3)));
     const mx = Math.min(0.5, W / (h * SHOP_ASPECT) / 2 - 0.03);
     const my = Math.min(0.5, H / h / 2);
     x = lerp(x, Math.max(x, mx), ramp(t, 5.0, 5.6));
     y = clamp(y, my, 1 - my);
-    const cc = CLOTH.reduce((a, q) => ({ x: a.x + q.x / 4, y: a.y + q.y / 4 }), { x: 0, y: 0 });
-    x = lerp(x, cc.x, off);
-    y = lerp(y, cc.y, off);
-
-    const dolly = 0.08 * ramp(t, 5.0, 5.8) - 0.04 * ramp(t, 7.2, 7.65);
-    const quad = CLOTH.map((q) => ({ x: W / 2 + (q.x - x) * h * SHOP_ASPECT, y: H / 2 + (q.y - y) * h }));
-    const m = ramp(t, 7.36, ROOM);
-    const goal = this.cloth(t);
-    const to = quad.map((q, i) => ({ x: lerp(q.x, goal[i].x, m), y: lerp(q.y, goal[i].y, m) }));
-    // sayılar küçük kalsın diye ekran yüksekliğine bölünmüş birimde çalışır
-    const map = warp(CLOTH, to.map((q) => ({ x: q.x / H, y: q.y / H })));
-    const shift = 1 - m;
-    const sx = this.ptr.x * shift * 0.014;
-    const sy = this.ptr.y * shift * 0.014 * ASPECT * 0.6;
+    const dolly = 0.08 * ramp(t, 5.0, 5.8);
+    const sx = this.ptr.x * 0.014;
+    const sy = this.ptr.y * 0.014 * ASPECT * 0.6;
     const at = (u: number, v: number, d: number): Pt => {
       const k = 1 + dolly * (d - 0.5);
-      const q = project(map, x + (u - x) * k + sx * (d - 0.5), y + (v - y) * k + sy * (d - 0.5));
-      return { x: q.x * H, y: q.y * H };
+      return { x: W / 2 + ((u - x) * k + sx * (d - 0.5)) * h * SHOP_ASPECT, y: H / 2 + ((v - y) * k + sy * (d - 0.5)) * h };
     };
-    return { fx: x, fy: y, h, dolly, shift, map, at, quad: to };
+    return { fx: x, fy: y, ax: W / 2, ay: H / 2, h, aspect: SHOP_ASPECT, dolly, d0: 0.5, shift: 1, at };
   }
 
   private along(cam: ReturnType<Film['shopCam']>, s: number): Pt {
@@ -536,10 +527,8 @@ export class Film {
     const { gl } = this;
     const cam = this.shopCam(t);
     const p = this.use('workshop');
-    this.plane(p, 'workshop', 'workshopDepth', { fx: cam.fx, fy: cam.fy, ax: 0, ay: 0, h: cam.h, dolly: cam.dolly, d0: 0.5, shift: cam.shift });
+    this.plane(p, 'workshop', 'workshopDepth', cam);
     this.bind(p, 'uStrokes', this.tex.strokes, 3);
-    const inv = invert(cam.map);
-    gl.uniformMatrix3fv(p.u('uInv'), true, inv);
     const s = T.light(t);
     const a = this.along(cam, 0);
     const b = this.along(cam, 1);
@@ -549,53 +538,43 @@ export class Film {
     gl.uniform2f(p.u('uB'), b.x, b.y);
     gl.uniform2f(p.u('uTip'), tip.x, tip.y);
     gl.uniform2f(p.u('uPrism'), pr.x, pr.y);
-    STOPS.forEach((q, i) => {
-      const c = this.along(cam, q);
-      gl.uniform2f(p.u(`uStop[${i}]`), c.x, c.y - cam.h * 0.02);
-      gl.uniform1f(p.u(`uStopOn[${i}]`), this.stopOn(t, i));
-    });
-    const fade = 1 - ramp(t, 7.4, 7.82);
+    gl.uniform2f(p.u('uWide'), WIDE[0] * cam.h, WIDE[1] * cam.h);
     gl.uniform1f(p.u('uUnit'), cam.h);
     gl.uniform1f(p.u('uFront'), s);
-    gl.uniform1f(p.u('uAmb'), lerp(0.36 * ramp(t, HOLE - 0.08, 5.3), DARK, 1 - fade));
-    gl.uniform1f(p.u('uLit'), 1.15 * fade);
-    gl.uniform1f(p.u('uBeam'), 1.05 * lerp(0.25, 1, fade));
-    gl.uniform1f(p.u('uPrismOn'), ramp(t, PRISM - 0.05, PRISM + 0.12) * lerp(0.2, 1, fade));
+    // giriş aydınlığı, huzme odayı devralınca kısılır
+    gl.uniform1f(p.u('uAmb'), ramp(t, HOLE - 0.08, 5.3) * lerp(0.36, 0.2, ramp(t, 5.4, 6.4)));
+    gl.uniform1f(p.u('uPrismOn'), ramp(t, PRISM - 0.12, PRISM + 0.08));
+    gl.uniform1f(p.u('uFlash'), ramp(t, PRISM - 0.04, PRISM + 0.12) * (1 - 0.75 * ramp(t, PRISM + 0.14, PRISM + 0.4)));
     this.fill();
-  }
-
-  private stopOn(t: number, i: number) {
-    return ramp(T.light(t), STOPS[i] - 0.015, STOPS[i] + 0.055);
   }
 
   // ---------------------------------------------------------------- tuval
 
   private roomCam(t: number) {
     const { W, H, tall } = this;
-    const wide = tall ? 0.93 * W : Math.min(0.72 * W, 0.58 * H * 2.029);
-    const h = (wide / (CANVAS[2] - CANVAS[0]) / ASPECT) * (tall ? Math.min(1.02, T.roomZ(t)) : T.roomZ(t));
+    const wide = tall ? 0.95 * W : Math.min(0.72 * W, 0.58 * H * CLOTH_ASPECT);
+    const h = (wide / (CANVAS[2] - CANVAS[0]) / ASPECT) * (tall ? Math.min(1.01, T.roomZ(t)) : T.roomZ(t));
     const fx = (CANVAS[0] + CANVAS[2]) / 2;
     const fy = (CANVAS[1] + CANVAS[3]) / 2;
     const ax = W / 2;
     const ay = H * (tall ? 0.47 : 0.485);
     const at = (x: number, y: number): Pt => ({ x: ax + (x - fx) * h * ASPECT, y: ay + (y - fy) * h });
-    return { fx, fy, ax, ay, h, dolly: 0.12 * range(t, ROOM, TOTAL), d0: 0.5, shift: 0.8 * ramp(t, ROOM_FULL, 8.5), at };
+    return { fx, fy, ax, ay, h, dolly: 0.12 * range(t, ROOM, TOTAL), d0: 0.5, shift: 0.8 * ramp(t, ROOM, ROOM + 0.6), at };
   }
 
-  /** Tuvalin 7. resme göre ekrandaki köşeleri. */
-  private cloth(t: number): Pt[] {
-    const { at } = this.roomCam(t);
-    return [at(CANVAS[0], CANVAS[1]), at(CANVAS[2], CANVAS[1]), at(CANVAS[2], CANVAS[3]), at(CANVAS[0], CANVAS[3])];
+  /** Tuval üstündeki bir yerin (birim tuvalin boyu) ekrandaki konumu. */
+  private spotAt(cam: ReturnType<Film['roomCam']>, [x, y]: readonly number[]): Pt {
+    return cam.at(lerp(CANVAS[0], CANVAS[2], x / CLOTH_ASPECT), lerp(CANVAS[1], CANVAS[3], y));
   }
 
   private hit(t: number, i: number) {
-    return ramp(t, HITS[i] - 0.012, HITS[i] + 0.06);
+    return ramp(t, HITS[i] - 0.015, HITS[i] + 0.07);
   }
   private flash(t: number, i: number) {
-    return this.hit(t, i) * (1 - ramp(t, HITS[i] + 0.05, HITS[i] + 0.34));
+    return this.hit(t, i) * (1 - ramp(t, HITS[i] + 0.04, HITS[i] + 0.3));
   }
   private shine(t: number) {
-    return ramp(t, HITS[5] + 0.15, TOTAL - 0.06);
+    return ramp(t, HITS[5] + 0.2, TOTAL - 0.06);
   }
 
   private room(t: number) {
@@ -606,73 +585,72 @@ export class Film {
     this.bind(p, 'uStrokes', this.tex.strokes, 3);
     gl.uniform4fv(p.u('uCanvas'), CANVAS);
     gl.uniform1f(p.u('uTall'), cam.h < H * 1.06 ? 1 : 0);
-    gl.uniform1f(p.u('uAlpha'), ramp(t, ROOM, ROOM_FULL));
     gl.uniform1f(p.u('uShine'), this.shine(t));
-    // her vuruş odayı bir basamak aydınlatır
-    const steps = BANDS.reduce((a, _, i) => a + this.hit(t, i), 0);
-    gl.uniform1f(p.u('uAmb'), DARK + steps * 0.095 + this.shine(t) * 0.2);
+    gl.uniform1f(p.u('uAmb'), 0.05);
     BANDS.forEach((b, i) => {
       gl.uniform3fv(p.u(`uLightC[${i}]`), b.light);
-      gl.uniform3fv(p.u(`uPigA[${i}]`), b.pigment[0]);
-      gl.uniform3fv(p.u(`uPigB[${i}]`), b.pigment[1]);
+      gl.uniform3fv(p.u(`uToneA[${i}]`), b.tone[0]);
+      gl.uniform3fv(p.u(`uToneB[${i}]`), b.tone[1]);
+      gl.uniform4f(p.u(`uSpot[${i}]`), b.spot[0], b.spot[1], b.spot[2], b.spot[3]);
+      gl.uniform2f(p.u(`uTurn[${i}]`), Math.cos(b.spot[4]), Math.sin(b.spot[4]));
+      gl.uniform1f(p.u(`uGain[${i}]`), b.room);
       gl.uniform1f(p.u(`uHit[${i}]`), this.hit(t, i));
       gl.uniform1f(p.u(`uFlash[${i}]`), this.flash(t, i));
-      gl.uniform1f(p.u(`uPaint[${i}]`), range(t, HITS[i], HITS[i] + SPREAD));
+      const open = range(t, HITS[i], HITS[i] + SPREAD);
+      gl.uniform1f(p.u(`uOpen[${i}]`), 1 - (1 - open) ** 3);
     });
     this.fill();
   }
 
-  /** Huzmelerin çıktığı yer: önce prizmanın sağ yüzü, kamera yaklaşınca ekranın solu. */
-  private source(t: number): Pt {
+  /** Tuvale gelen huzmelerin çıktığı yer: prizma artık ekranın solunda, görünmez. */
+  private source(): Pt {
     const { W, H, tall } = this;
-    const cam = this.shopCam(Math.min(t, ROOM_FULL));
-    const e = cam.at(LIGHT_E[0], LIGHT_E[1], LIGHT_E[2]);
-    const k = ramp(t, 7.5, 7.88);
-    return { x: lerp(e.x, -W * (tall ? 0.3 : 0.11), k), y: lerp(e.y, H * (tall ? 0.84 : 0.8), k) };
-  }
-
-  private quad(t: number): Pt[] {
-    return t < ROOM ? this.shopCam(t).quad : this.cloth(t);
+    return { x: -W * (tall ? 0.3 : 0.11), y: H * (tall ? 0.84 : 0.86) };
   }
 
   private beams(t: number) {
-    const { gl, W, H } = this;
-    const o = this.source(t);
-    const q = this.quad(t);
-    const x0 = (q[0].x + q[3].x) / 2;
-    const x1 = (q[1].x + q[2].x) / 2;
-    const y0 = (q[0].y + q[1].y) / 2;
-    const y1 = (q[2].y + q[3].y) / 2;
-    const box = (r: number[]) => [lerp(x0, x1, r[0]), lerp(y0, y1, r[1]), lerp(x0, x1, r[2]), lerp(y0, y1, r[3])] as const;
+    const { gl, H } = this;
     const p = this.use('beam');
     this.bind(p, 'uStrokes', this.tex.strokes, 0);
-    gl.uniform2f(p.u('uO'), o.x, o.y);
-    gl.uniform4f(p.u('uCloth'), x0, y0, x1, y1);
-    const grow = ramp(t, PRISM, 7.42);
-    BANDS.forEach((b, i) => {
-      const g = box(region(i, 0.2));
-      const cell = box(region(i));
-      // sırasını bekleyen huzmenin ucu tuvalin önünde durur
-      const tx = (g[0] + g[2]) / 2 - o.x;
-      const ty = (g[1] + g[3]) / 2 - o.y;
-      const enter = Math.max((x0 - W * 0.012 - o.x) / tx, o.y > y1 ? (y1 + H * 0.01 - o.y) / ty : 0);
-      const wait = clamp(enter, 0.06, 0.9) * grow;
-      const fly = range(t, HITS[i] - FLIGHT, HITS[i]);
-      const front = lerp(wait, 1, fly * fly * (1.6 - 0.6 * fly));
+    this.bind(p, 'uDabs', this.tex.dabs, 1);
+    const draw = (i: number, o: Pt, to: Pt, w0: number, w1: number, front: number, pow: number, rest: number, unit: number) => {
       if (front <= 0.004) return;
-      const pow = lerp(0.85, 1.35, ramp(fly, 0, 0.4)) - 0.75 * ramp(t, HITS[i] + 0.06, HITS[i] + 0.4) + 0.55 * this.shine(t);
-      gl.uniform4f(p.u('uTarget'), g[0], g[1], g[2], g[3]);
-      gl.uniform4f(p.u('uCell'), cell[0], cell[1], cell[2], cell[3]);
+      gl.uniform2f(p.u('uO'), o.x, o.y);
+      gl.uniform2f(p.u('uTo'), to.x, to.y);
+      gl.uniform2f(p.u('uWide'), w0, w1);
       gl.uniform1f(p.u('uFront'), front);
       gl.uniform1f(p.u('uPow'), pow);
+      gl.uniform1f(p.u('uRest'), rest);
       gl.uniform1f(p.u('uSeed'), i * 0.37);
-      gl.uniform1f(p.u('uRest'), ramp(t, HITS[i] + 0.05, HITS[i] + 0.3));
-      gl.uniform3fv(p.u('uColor'), b.light);
-      const l = Math.min(o.x, g[0]);
-      const r = Math.max(o.x, g[2]);
-      const u = Math.min(o.y, g[1]);
-      const d = Math.max(o.y, g[3]);
-      this.box((l + r) / 2, (u + d) / 2, r - l + 4, d - u + 4, () => this.fill());
+      gl.uniform1f(p.u('uUnit'), unit);
+      gl.uniform3fv(p.u('uColor'), BANDS[i].light);
+      const pad = 2 * 1.7 * w1;
+      this.box((o.x + to.x) / 2, (o.y + to.y) / 2, Math.abs(to.x - o.x) + pad, Math.abs(to.y - o.y) + pad, () => this.fill());
+    };
+    if (t < ROOM) {
+      // prizmanın sağ yüzünden çıkan yelpaze: kırmızı üstte, mor altta
+      const cam = this.shopCam(t);
+      const o = cam.at(LIGHT_E[0], LIGHT_E[1], LIGHT_E[2]);
+      const g = range(t, PRISM + 0.06, ROOM - 0.02);
+      gl.uniform4f(p.u('uCloth'), 0, 0, 0, 0);
+      BANDS.forEach((_, i) => {
+        const a = lerp(-0.6, 0.24, i / 5);
+        const len = cam.h * 0.72;
+        draw(i, o, { x: o.x + Math.cos(a) * len, y: o.y + Math.sin(a) * len }, cam.h * 0.008, cam.h * 0.072, 1 - (1 - g) ** 1.7, 0.78, 0, cam.h);
+      });
+      return;
+    }
+    const cam = this.roomCam(t);
+    const o = this.source();
+    const a = this.spotAt(cam, [0, 0]);
+    const b = this.spotAt(cam, [CLOTH_ASPECT, 1]);
+    const size = b.y - a.y;
+    gl.uniform4f(p.u('uCloth'), a.x, a.y, b.x, b.y);
+    BANDS.forEach((band, i) => {
+      const to = this.spotAt(cam, band.spot);
+      const fly = range(t, HITS[i] - FLIGHT, HITS[i]);
+      const rest = ramp(t, HITS[i] + 0.04, HITS[i] + 0.34);
+      draw(i, o, to, H * 0.006, size * Math.min(band.spot[2], band.spot[3]) * 0.8, fly * fly * (1.7 - 0.7 * fly), 0.95 * (1 - 0.6 * rest), rest, H);
     });
   }
 
@@ -689,25 +667,42 @@ export class Film {
       t = STILLS[f < 0.5 ? this.still.from : this.still.to];
       k = this.still.from === this.still.to ? 1 : Math.abs(2 * f - 1);
     }
-    const out: Mark[] = [];
-    const shop = t > 5 && t < 7.5 ? this.shopCam(t) : null;
-    STOPS.forEach((s, i) => {
-      const at = shop ? this.along(shop, s) : { x: 0, y: 0 };
-      out.push({ x: at.x / scale, y: at.y / scale, a: shop ? k * this.stopOn(t, i) * (1 - ramp(t, 7.12, 7.4)) * ramp(at.x / this.W, this.tall ? 0.13 : 0.02, this.tall ? 0.24 : 0.12) : 0 });
+    const out: Mark[] = STOPS.map(([a, b], i) => {
+      const on = k * ramp(t, a, a + STOP_FADE) * (1 - ramp(t, b - STOP_FADE, b));
+      if (on <= 0) return { x: 0, y: 0, a: 0 };
+      const at = this.stopAt(t, i);
+      return { x: at.x / scale, y: at.y / scale, a: on };
     });
     const room = t > HITS[0] ? this.roomCam(t) : null;
-    BANDS.forEach((_, i) => {
-      const r = region(i);
-      const at = room ? room.at(lerp(CANVAS[0], CANVAS[2], (r[0] + r[2]) / 2), lerp(CANVAS[1], CANVAS[3], (r[1] + r[3]) / 2)) : { x: 0, y: 0 };
-      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.13, HITS[i] + 0.27) : 0 });
+    BANDS.forEach((b, i) => {
+      const at = room ? this.spotAt(room, b.spot) : { x: 0, y: 0 };
+      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) : 0 });
     });
     return out;
   }
 
+  /** Durak yazısının sol alt köşesi: huzmenin üstündeki karanlık duvar. */
+  private stopAt(t: number, i: number): Pt {
+    const { W, H, tall } = this;
+    const above = (x: number) => {
+      const s = clamp((x - LIGHT_A[0]) / (LIGHT_B[0] - LIGHT_A[0]));
+      return lerp(LIGHT_A[1], LIGHT_B[1], s) - 1.3 * lerp(WIDE[0], WIDE[1], s) - 0.03;
+    };
+    const cam = this.shopCam(t);
+    if (!tall) {
+      const x = STOP_X[i];
+      return cam.at(x, above(x), 0.5);
+    }
+    // dar ekranda yazı duvarla birlikte akıp gitmez, kenarda hafifçe süzülür
+    const [a, b] = STOPS[i];
+    const left = this.shopCam(a).fx - W / 2 / (cam.h * SHOP_ASPECT);
+    return { x: W * lerp(0.085, 0.055, range(t, a, b)), y: Math.max(H * 0.3, cam.at(0, above(left), 0.5).y) };
+  }
+
   /** Işığın içinde yüzen tozlar. */
   private motes(t: number) {
-    const inShop = ramp(t, 5.1, 5.4) * (1 - ramp(t, 7.35, 7.7));
-    const inRoom = ramp(t, 7.95, 8.2);
+    const inShop = t < ROOM ? ramp(t, 5.1, 5.4) : 0;
+    const inRoom = t < ROOM ? 0 : 1;
     if (Math.max(inShop, inRoom) <= 0.001) return;
     const { gl, W, H, dust, seeds, time } = this;
     const px = H / 900;
@@ -728,29 +723,29 @@ export class Film {
       const dy = (b.y - a.y) / len;
       for (let i = 0; i < DUST; i++) {
         const q = i * 5;
-        const s = fr(seeds[q] + time * (0.003 + 0.006 * seeds[q + 1]));
+        const s = Math.sqrt(fr(seeds[q] + time * (0.003 + 0.006 * seeds[q + 1])));
         if (s > front) continue;
-        const w = cam.h * lerp(0.006, 0.02, s);
-        const y = (seeds[q + 2] * 2 - 1) * 1.9 + Math.sin(time * (0.25 + seeds[q + 3] * 0.5) + seeds[q + 4] * 40) * 0.4;
-        const lit = Math.exp(-y * y * 0.8);
+        const w = cam.h * lerp(WIDE[0], WIDE[1], s);
+        const y = (seeds[q + 2] * 2 - 1) * 1.1 + Math.sin(time * (0.25 + seeds[q + 3] * 0.5) + seeds[q + 4] * 40) * 0.12;
+        const lit = Math.exp(-y * y * 1.6);
         const tw = 0.55 + 0.45 * Math.sin(time * (0.8 + seeds[q + 1] * 2) + i);
         const near = seeds[q + 3] ** 5;
-        put(a.x + dx * len * s - dy * y * w, a.y + dy * len * s + dx * y * w, (2.2 + 3 * seeds[q + 4] + near * 7) * px, inShop * lit * tw * (0.9 - near * 0.5), [0.95, 0.96, 1]);
+        put(a.x + dx * len * s - dy * y * w, a.y + dy * len * s + dx * y * w, (2.2 + 3 * seeds[q + 4] + near * 7) * px, inShop * lit * tw * (0.8 - near * 0.5), [0.95, 0.96, 1]);
       }
     } else {
       const cam = this.roomCam(t);
-      const o = this.source(t);
+      const o = this.source();
       for (let i = 0; i < DUST; i++) {
         const j = i % BANDS.length;
         const fly = range(t, HITS[j] - FLIGHT, HITS[j]);
         const q = i * 5;
         const s = 0.25 + 0.72 * fr(seeds[q] + time * (0.004 + 0.008 * seeds[q + 1]));
         if (s > fly) continue;
-        const r = region(j, 0.22);
-        const c = cam.at(lerp(CANVAS[0], CANVAS[2], lerp(r[0], r[2], seeds[q + 2])), lerp(CANVAS[1], CANVAS[3], lerp(r[1], r[3], seeds[q + 3])));
+        const [x, y, rx, ry] = BANDS[j].spot;
+        const c = this.spotAt(cam, [x + (seeds[q + 2] - 0.5) * rx, y + (seeds[q + 3] - 0.5) * ry]);
         const tw = 0.5 + 0.5 * Math.sin(time * (0.7 + seeds[q + 1] * 2) + i);
         const l = BANDS[j].light;
-        put(lerp(o.x, c.x, s), lerp(o.y, c.y, s), (1.8 + 2.8 * seeds[q + 4]) * px, inRoom * tw * 0.5, [lerp(l[0], 1, 0.4), lerp(l[1], 1, 0.4), lerp(l[2], 1, 0.4)]);
+        put(lerp(o.x, c.x, s), lerp(o.y, c.y, s), (1.8 + 2.8 * seeds[q + 4]) * px, inRoom * tw * 0.5 * (1 - 0.7 * ramp(t, HITS[j], HITS[j] + 0.4)), [lerp(l[0], 1, 0.4), lerp(l[1], 1, 0.4), lerp(l[2], 1, 0.4)]);
       }
     }
     if (!n) return;

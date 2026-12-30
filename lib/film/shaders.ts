@@ -211,59 +211,80 @@ void main(){
 }`;
 
 
-/** Atölye: karanlık oda, delikten çıkan ışığın değdiği yerler aydınlanır. */
-export const WORKSHOP = HEAD + PLANE + `
+/**
+ * Yelpaze gibi açılan tozlu huzme. q: kaynağa göre konum, d: yön, len: boy, w: baştaki ve sondaki yarı en.
+ * x: ışık miktarı, y: yol boyunca konum (0..1), z: eksenden uzaklık (1 = huzmenin kenarı).
+ */
+const CONE = `
+vec3 cone(sampler2D strokes, sampler2D dabs, vec2 q, vec2 d, float len, vec2 w, float front, float seed, float unit){
+  float s = dot(q,d)/len;
+  float y = q.x*d.y-q.y*d.x;
+  float half_ = mix(w.x, w.y, max(s,0.));
+  float k = y/half_;
+  if(s<-.02 || s>front+.02 || abs(k)>1.7) return vec3(0.,s,k);
+  float along = s*len/unit;
+  float a = texture(strokes, vec2(k*.10+seed, along*.22-uTime*.010)).r;
+  float b = texture(strokes, vec2(k*.23+seed*1.7+.4, along*.41-uTime*.017)).r;
+  // havada yavaşça sürüklenen toz bulutu
+  float g = textureLod(dabs, q/unit*.85-vec2(uTime*.011,-uTime*.004)+seed, 2.).r;
+  float h = textureLod(dabs, q.yx/unit*1.9+vec2(uTime*.013,uTime*.006)+seed, 2.).r;
+  float ak = abs(k)+(g-.45)*.22;
+  float soft = 1.-smoothstep(.30,1.35,ak);
+  float v = soft*(.30+.75*a*a+.40*b*b)*(.50+.75*g+.45*h);
+  // uç düz kesilmez, tozun içinde dağılır
+  float edge = front-(k*k*.035+(g-.45)*.05)*min(1.,front*3.);
+  v *= 1.-smoothstep(edge-.09*min(1.,front*2.5)-.004, edge+.004, s);
+  return vec3(v*smoothstep(-.008,.004,s), s, k);
+}`;
+
+/** Atölye: karanlık oda. Huzme nereye değerse orası aydınlanır, dışı karanlık kalır. */
+export const WORKSHOP = HEAD + PLANE + CONE + `
 uniform sampler2D uStrokes;
-uniform mat3 uInv;           // ekran (yüksekliğe bölünmüş) -> resim
 uniform vec2 uA, uB, uTip;   // delik, prizmanın sol yüzü, ışığın o anki ucu (piksel)
-uniform vec2 uPrism, uStop[3];
-uniform float uStopOn[3];
-uniform float uUnit, uFront, uAmb, uLit, uPrismOn, uBeam;
+uniform vec2 uPrism, uWide;  // prizma; huzmenin baştaki ve sondaki yarı eni
+uniform float uUnit, uFront, uAmb, uPrismOn, uFlash;
 void main(){
   vec2 p = P();
-  vec3 h = uInv*vec3(p/uRes.y,1.);
-  vec2 u = deepUv(h.xy/h.z);
+  vec2 u = deepUv(flatUv(p));
   vec3 c = bristle(beyond(u,9.),u);
   float base = luma(c);
-  // ışığın aydınlattığı yerler
   vec2 ab = uB-uA; float len = length(ab); vec2 d = ab/len;
   vec2 q = p-uA;
-  float s = dot(q,d)/len;
+  vec3 f = cone(uStrokes, uDabs, q, d, len, uWide, uFront, .31, uUnit);
+  float s = f.y, on = smoothstep(0.,.05,uFront);
   float sc = clamp(s,0.,uFront);
-  float away = length(q-ab*sc)/uUnit;
-  float lit = uAmb + uLit*(.95*exp(-away*11.)+.55*exp(-away*3.4))*smoothstep(-.02,.06,uFront)*smoothstep(0.,.14,uAmb);
-  float pools = 0.;
-  for(int i=0;i<3;i++){
-    vec2 r = (p-uStop[i])/uUnit;
-    pools += uStopOn[i]*exp(-dot(r,r)*26.);
-  }
+  float wide = mix(uWide.x,uWide.y,sc);
+  // huzmenin içi ve hemen çevresi
+  float out_ = max(length(q-ab*sc)-wide*.72, 0.)/uUnit;
+  float inside = exp(-out_*out_*420.);
+  // aydınlanan toz ve eşyalar ışığı aşağıya, masaya döker
+  float spill = exp(-out_*7.5)*(.30+.70*sc);
+  float below = smoothstep(-.02,.10,(p.y-(uA.y+ab.y*sc))/uUnit);
+  float reach = 1.-smoothstep(uFront-.02,uFront+.16,s);
+  float lit = uAmb + on*(inside*mix(1.5,2.2,sc)*(1.-smoothstep(uFront-.07,uFront+.02,s)) + spill*(.42+.75*below)*reach);
   vec2 g = (p-uPrism)/uUnit;
-  float pr = uPrismOn*exp(-dot(g,g)*55.);
-  lit += pools*1.25*uLit + pr*1.5;
-  c *= lit*mix(vec3(.86,.94,1.10), vec3(1.05,1.,.93), sat(pools+away*.6));
+  float r2 = dot(g,g);
+  float pr = uPrismOn*exp(-r2*60.);
+  lit += pr*1.3 + uFlash*(1.2*exp(-r2*14.)+.35*exp(-r2*2.));
+  c *= lit*mix(vec3(.80,.90,1.12), vec3(1.07,1.01,.92), sat(lit*.8));
+  // karanlık sıva da ışığı tutar: huzmenin içinde duvarın dokusu ortaya çıkar
+  c += vec3(1.,.95,.84)*inside*on*(1.-smoothstep(uFront-.07,uFront+.02,s))*(.012+.17*pow(base,.6))*(.35+.65*sc);
   // camın kendi kenarları ışığı yakalar
-  c += vec3(.85,.93,1.)*pow(base,1.6)*pr*2.2;
-  // huzme: uzadıkça genişler
-  float y = q.x*d.y-q.y*d.x;
-  float w = uUnit*mix(.0030,.0150,pow(sat(s),.85));
-  float k = y/w;
-  if(s>-.01 && s<uFront+.06 && abs(k)<7.){
-    float along = s*len/uUnit;
-    float tip = 1.-smoothstep(uFront-.045,uFront+.004,s);
-    float a = texture(uStrokes, vec2(k*.05+.31, along*.75-uTime*.018)).r;
-    float b = texture(uStrokes, vec2(k*.12+.77, along*1.5-uTime*.03)).r;
-    float body = exp(-k*k*1.2), halo = exp(-abs(k)*.95);
-    vec3 L = vec3(.94,.97,1.)*body*(.42+a*a*.55+b*b*.35) + vec3(.40,.50,.66)*halo*(.14+.12*a);
-    c += L*tip*uBeam*smoothstep(-.006,.004,s)*(1.-min(c,1.)*.5);
-  }
-  // ilerleyen uç
-  if(uFront>0.){
-    vec2 t = p-uTip;
-    float tx = dot(t,d)/uUnit, ty = (t.x*d.y-t.y*d.x)/uUnit;
-    float spark = exp(-(tx*tx*mix(700.,2600.,step(0.,tx))+ty*ty*5200.));
-    float bloom = exp(-length(vec2(tx,ty))*15.)*smoothstep(.02,.3,uFront);
-    c += (vec3(1.,.98,.94)*spark*.75+vec3(.60,.70,.86)*bloom*.30)*uBeam*smoothstep(0.,.03,uFront)*(1.-uPrismOn*.6);
-  }
+  c += vec3(.85,.93,1.)*pow(base,1.6)*pr*(1.6+1.5*uFlash);
+  // havadaki huzme: başta yoğun, açıldıkça saydam
+  float dens = f.x*mix(1.2,.66,pow(sat(s),.6))*on;
+  c += vec3(.90,.94,1.)*dens*(1.-min(c,vec3(1.))*.55);
+  // ilerleyen uç: önce kıvılcım, sonra geniş ve yumuşak bir parıltı
+  float w = mix(uWide.x,uWide.y,uFront)/uUnit;
+  vec2 t = (p-uTip)/uUnit+d*w*.9;
+  vec2 tk = vec2(dot(t,d), t.x*d.y-t.y*d.x);
+  float glow = exp(-dot(tk/vec2(w*.8+.012,w*.9+.004),tk/vec2(w*.8+.012,w*.9+.004)));
+  c += vec3(.86,.92,1.)*glow*mix(.75,.05,smoothstep(0.,.32,uFront))*on*(1.-uPrismOn);
+  // prizma bir an parlar
+  c += vec3(1.,.98,.95)*uFlash*(exp(-r2*170.)*.42+exp(-sqrt(r2)*9.)*.30);
+  // çok aydınlanan yer yanıp düzleşmez
+  vec3 hi = max(c-.6,0.);
+  c = min(c,vec3(.6))+.4*(1.-exp(-hi/.55));
   o = vec4(c,1.);
 }`;
 
@@ -284,14 +305,17 @@ void main(){
 }`;
 
 
-/** Karanlık oda ve altı bölgeli tuval. Bir piksel yalnız kendi bölgesinin ışığını ve boyasını görür. */
+/** Karanlık oda ve tuval. Odadaki tek ışık, tuvale vuran altı renkli lekedir. */
 export const ROOM = HEAD + PLANE + `
 uniform sampler2D uStrokes;
 uniform vec4 uCanvas;             // tuval yüzeyi, resim koordinatı
-uniform float uAmb, uTall, uAlpha, uShine;
-uniform vec3 uLightC[6], uPigA[6], uPigB[6];
-uniform float uHit[6], uPaint[6], uFlash[6];
+uniform float uAmb, uTall, uShine;
+uniform vec3 uLightC[6], uToneA[6], uToneB[6];
+uniform vec4 uSpot[6];            // merkez ve yarı ölçüler; birim tuvalin boyu
+uniform vec2 uTurn[6];
+uniform float uHit[6], uOpen[6], uFlash[6], uGain[6];
 void main(){
+  const float ASP = 2.03;
   vec2 f = flatUv(P());
   float dark = 1.;
   if(uTall>.5){
@@ -303,110 +327,92 @@ void main(){
   }
   vec2 u = deepUv(f);
   float off = max(max(-u.x,u.x-1.),max(-u.y,u.y-1.));
-  vec3 c = img(fold(u)).rgb*exp(-max(off,0.)*3.);
-  float base = luma(c);
-  c = bristle(c,u);
-  vec3 raw = c;
-  c = c*mix(vec3(.62,.72,.95), vec3(1.), uAmb)*uAmb*dark;
+  vec3 raw = img(fold(u)).rgb*exp(-max(off,0.)*3.);
+  float base = luma(raw);
+  raw = bristle(raw,u);
   vec2 k = (u-uCanvas.xy)/(uCanvas.zw-uCanvas.xy);
-  const float ASP = 2.03;
+  vec2 kk = vec2(k.x*ASP,k.y);
   float on = step(0.,k.x)*step(k.x,1.)*step(0.,k.y)*step(k.y,1.)*smoothstep(.44,.60,base);
-  // tuvalin kasnağa dönen kenarı da ketenle birlikte loş kalır
   float rim = smoothstep(.36,.56,base)*(1.-on)*step(-.03,k.x)*step(k.x,1.03)*step(-.03,k.y)*step(k.y,1.03);
-  c *= 1.-.68*rim;
-  if(on>0.){
-    // boyanmamış keten: odadan da loş kalır, sırasını bekler
-    c = mix(c, raw*vec3(.95,.97,1.02)*(.05+.24*uAmb), on);
-    vec2 g = vec2(k.x*3., k.y*2.);
-    int i = clamp(int(g.x),0,2)+3*clamp(int(g.y),0,1);
-    vec2 cell = fract(g);
-    const vec2 HALF = vec2(ASP/3., .5);          // bölgenin ölçüsü, tuval boyu cinsinden
-    vec2 e = min(cell,1.-cell)*HALF;
-    float d = min(e.x,e.y);                      // bölgenin kenarına uzaklık
-    float inside = smoothstep(.002,.007,d);
-    vec2 kk = vec2(k.x*ASP,k.y);
-    float n1 = texture(uDabs, kk*.62+.11).r;
-    float n2 = texture(uDabs, kk.yx*1.7+.43).r;
-    float n3 = texture(uStrokes, vec2(kk.y*.9-kk.x*.16, kk.x*.33)).r;
-    float n4 = texture(uStrokes, vec2(kk.y*2.3-kk.x*.42+.31, kk.x*.8)).r;
-    float rough = n1*.5+n2*.2+n3*.3;
-    float hit = uHit[i], P1 = uPaint[i];
-    float r = length((cell-.5)*HALF);
-    // huzmenin keten üstündeki aydınlığı
-    float spot = hit*inside*smoothstep(-.02,.13,d+(rough-.5)*.10)*mix(exp(-r*r*7.),1.,.35);
-    c += raw*mix(vec3(1.),uLightC[i],.78)*spot*(.95+.7*uFlash[i])*on;
-    // boya
-    float go = smoothstep(0.,.06,P1);
-    float front = P1*.80-.19-r-(rough-.5)*mix(.62,.26,smoothstep(0.,.42,P1))+.06*go;
-    float bord = d+(n1-.5)*.034+(n3-.5)*.026;
-    float cov = smoothstep(0.,.018,front)*smoothstep(.010,.022,bord)*inside*go*on;
-    vec3 pig = mix(uPigA[i],uPigB[i], sat(n3*.62+n4*.42+(n1-.5)*.95-.10));
-    float relief = n2-texture(uDabs,(kk.yx*1.7+.43)+vec2(.006,-.006)).r;
-    pig *= .66+.46*base;
-    pig += (relief*.22+(n4-.5)*.07)*mix(vec3(1.),uLightC[i],.5);
-    pig *= 1.-.16*(1.-smoothstep(.01,.06,front));       // ıslak kenar daha koyu
-    // ışık üstünde durdukça boya yanık kalır
-    float glow = .80+.18*hit+.34*uFlash[i]+.24*uShine;
-    pig = pig*glow+uLightC[i]*(.05+.10*n3*n3)*(hit*.7+uFlash[i]+uShine*.9)*exp(-r*r*5.);
-    float stain = smoothstep(-.09,.01,front)*(1.-cov)*smoothstep(0.,.02,bord)*inside*go*on;
-    c = mix(c, c*mix(vec3(1.),uPigB[i]*1.3,.55), stain);
-    c = mix(c, pig, cov);
-  }
-  // odaya yansıyan renk
+
+  // oda: her leke bir lambadır, yakınını çok, uzağı az aydınlatır
+  vec3 room = vec3(uAmb)*vec3(.55,.68,1.);
   for(int i=0;i<6;i++){
     if(uHit[i]<=0.) continue;
-    vec2 lo = vec2(float(i%3)/3., float(i/3)*.5), hi = lo+vec2(1./3.,.5);
-    vec2 dv = max(max(lo-k,k-hi),0.)*vec2(ASP,1.);
-    c += uLightC[i]*base*exp(-length(dv)*3.0)*(1.-on)*(1.-rim*.75)*dark*(.20*uHit[i]+.42*uFlash[i]+.26*uShine);
+    vec2 v = kk-uSpot[i].xy;
+    float near = exp(-length(v)*1.15);
+    room += mix(vec3(.72),uLightC[i],.62)*uGain[i]*uHit[i]*(.62+1.5*near)*(1.+1.3*uFlash[i]+.12*uShine);
   }
-  o = vec4(c,1.)*uAlpha;
+  vec3 c = raw*room*dark*(1.-.62*rim);
+
+  if(on>0.){
+    // keten: dokusu lekelerin altından görünür
+    vec3 flat_ = textureLod(uTex, (u-uRect.xy)/uRect.zw, 3.).rgb;
+    vec2 rimd = min(kk,vec2(ASP,1.)-kk);
+    float weave = 1.+(clamp(base/max(luma(flat_),.05), .94, 1.06)-1.)*4.*smoothstep(.02,.06,min(rimd.x,rimd.y));
+    // atkı ve çözgü iplikleri; kalın bantlar çıkarılır, yoksa kumaş ekose gibi durur
+    vec2 wa = vec2(kk.x*3.1, kk.y*1.7), we = vec2(kk.y*3.1+.3, kk.x*1.7);
+    float yarn = texture(uStrokes,wa).r-textureLod(uStrokes,wa,5.5).r+texture(uStrokes,we).r-textureLod(uStrokes,we,5.5).r;
+    weave *= 1.+clamp(yarn,-.6,.6)*.30;
+    float warp1 = textureLod(uDabs, kk*.31+.11, 3.).r, warp2 = textureLod(uDabs, kk.yx*.37+.53, 3.).r;
+    float n = textureLod(uDabs, kk*.83+.27, 1.5).r;
+    vec2 bend = vec2(warp1-.45, warp2-.45)*.34;
+    vec3 sum = vec3(0.); float w = 0., hot = 0.;
+    for(int i=0;i<6;i++){
+      if(uHit[i]<=0.) continue;
+      // kıvrım lekenin ortasında sıfırlanır; ad hep ışığın içinde kalır
+      vec2 o_ = uSpot[i].xy;
+      vec2 at0 = vec2(textureLod(uDabs, o_*.31+.11, 3.).r-.45, textureLod(uDabs, o_.yx*.37+.53, 3.).r-.45)*.34;
+      vec2 v = kk-o_+bend-at0;
+      v = vec2(uTurn[i].x*v.x+uTurn[i].y*v.y, -uTurn[i].y*v.x+uTurn[i].x*v.y);
+      float e = length(v/uSpot[i].zw)/mix(.16,1.,uOpen[i]);
+      // ışığın cam içinden taşıdığı ince damarlar
+      float st = textureLod(uStrokes, vec2(v.y*.62+float(i)*.37, v.x*.16+.2), 3.).r;
+      e += ((n-.45)*.42+(st-.55)*.16)*smoothstep(.1,.7,e);
+      float m = (1.-smoothstep(.58,1.5,e))*uHit[i];
+      m *= mix(m,1.,.35);
+      float core = exp(-e*e*1.7);
+      vec3 col = mix(uToneA[i], uToneB[i], sat(core*1.15+(st-.55)*.55+(n-.45)*.35));
+      col *= 1.+.16*(st-.55);
+      col += uLightC[i]*(.02*core+uFlash[i]*(.22+.6*core)+uShine*.035*core);
+      sum += col*m; w += m; hot += core*uHit[i];
+    }
+    // üst üste binen renkler toplanıp patlamaz, birbirine karışır
+    vec3 paint = sum/max(w,1.);
+    vec3 linen = raw*(vec3(uAmb)*vec3(.95,1.05,1.3) + room*vec3(.23,.205,.175));
+    vec3 lit = paint*weave*.76 + linen*mix(1.,weave,.6)*(1.-.6*sat(w));
+    c = mix(c, lit, on);
+  }
+  o = vec4(c,1.);
 }`;
 
-/**
- * Tek renkli huzme: tepesi ışığın çıktığı yerde, tabanı tuvalde duran bir piramit.
- * Her pikselde ışığın içinden geçilen kalınlık hesaplanır; yelpaze kendiliğinden genişler.
- */
-export const BEAM = HEAD + `
-uniform sampler2D uStrokes;
-uniform vec2 uO;
-uniform vec4 uTarget;    // vurduğu dikdörtgen, piksel
-uniform vec4 uCloth;     // tuvalin ekrandaki kutusu
-uniform vec4 uCell;      // huzmenin kendi bölgesi
-uniform float uFront, uPow, uSeed, uRest;
+/** Tek renkli huzme: prizmadan çıkar, karanlıkta açılarak ilerler. */
+export const BEAM = HEAD + CONE + `
+uniform sampler2D uStrokes, uDabs;
+uniform vec2 uO, uTo, uWide;   // kaynak, vardığı yer, yarı enler
+uniform vec4 uCloth;           // tuvalin ekrandaki kutusu
+uniform float uFront, uPow, uSeed, uUnit, uRest;
 uniform vec3 uColor;
 void main(){
   vec2 p = P();
-  vec2 d = p-uO;
-  vec2 a = (uTarget.xy-uO)/d, b = (uTarget.zw-uO)/d;
-  vec2 lo = min(a,b), hi = max(a,b);
-  float n = max(lo.x,lo.y), f = min(hi.x,hi.y);
-  if(f<n || f<1.) discard;
-  float s0 = 1./f, s1 = min(min(1.,1./n), uFront);
-  float th = s1-s0;
-  if(th<=0.) discard;
-  float ang = atan(d.y,d.x), dist = length(d)/uRes.y;
-  float k1 = texture(uStrokes, vec2(ang*1.9+uSeed, dist*.22-uTime*.016)).r;
-  float k2 = texture(uStrokes, vec2(ang*5.3+uSeed*2., dist*.34-uTime*.027)).r;
-  float body = 1.-exp(-th/max(uFront,.04)*4.6);
-  float tip = uFront>=1. ? 1. : smoothstep(0.,.42*uFront,uFront-s0);
-  float fall = mix(1.35,.66,sat(s1));
-  float v = body*(.34+.58*k1*k1+.34*k2*k2)*fall*tip*uPow;
-  // başka bölgelerin önünden geçerken incelir, onları boyamış gibi durmaz
-  vec2 c0 = min(p-uCloth.xy,uCloth.zw-p), c1 = max(uCell.xy-p,p-uCell.zw);
-  float over = min(min(c0.x,c0.y), length(max(c1,0.)))/(uCloth.w-uCloth.y);
-  v *= mix(1., .24*(1.-uRest), smoothstep(0.,mix(.22,.07,uRest),over));
-  // vurduktan sonra tuvalin önünde şeffaflaşır; boya ve yazı net kalır
-  v *= 1.-.72*uRest*smoothstep(-.02,.16,min(c0.x,c0.y)/(uCloth.w-uCloth.y));
-  vec3 c = uColor*v + mix(uColor,vec3(1.),.6)*pow(v,2.6)*.30;
-  o = vec4(c, v*.25);
+  vec2 ab = uTo-uO; float len = length(ab);
+  vec3 f = cone(uStrokes, uDabs, p-uO, ab/len, len, uWide, uFront, uSeed, uUnit);
+  if(f.x<=0.) discard;
+  float v = f.x*mix(1.5,.62,sat(f.y))*uPow;
+  // tuvale varınca huzmenin ucu lekenin içinde erir; duran huzme yazının önünü örtmez
+  v *= 1.-smoothstep(.80,1.,f.y)*step(.999,uFront)*.8;
+  vec2 c0 = min(p-uCloth.xy,uCloth.zw-p);
+  v *= 1.-uRest*.93*smoothstep(-.10,.10,min(c0.x,c0.y)/max(1.,uCloth.w-uCloth.y));
+  vec3 c = uColor*v + mix(uColor,vec3(1.),.6)*pow(v,2.4)*.22;
+  o = vec4(c, sat(v*.25));
 }`;
 
 export const VIGNETTE = HEAD + `
-uniform float uK;
+uniform float uK, uBlack;
 void main(){
   vec2 q = gl_FragCoord.xy/uRes-.5;
   float v = smoothstep(.30,.86,length(q*vec2(1.,.92)));
-  o = vec4(0.,0.,0.,v*uK);
+  o = vec4(0.,0.,0.,1.-(1.-v*uK)*(1.-uBlack));
 }`;
 
 export const COPY = HEAD + `

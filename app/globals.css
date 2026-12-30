@@ -6,48 +6,68 @@ body {
   overflow-x: clip;
 }
 
-/* Işığın durakları: yazı huzmenin üstünde durur, ince bir çizgi onu ışığa bağlar. */
+/* Işığın durakları: yazı huzmenin üstündeki karanlık duvarda durur. */
 .station {
   position: absolute;
   bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5em;
-  transform: translateX(-50%);
-  white-space: nowrap;
+  left: 0;
+  width: max-content;
+  max-width: min(27em, 88vw);
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(1.5rem, 1rem + 1.5vw, 2.75rem);
-  line-height: 1.1;
-  color: #fbf3e4;
-  text-shadow: 0 0 1.2em rgb(0 0 0 / 0.7);
+  font-size: clamp(1.0625rem, 0.72rem + 0.62vw, 1.75rem);
+  line-height: 1.4;
+  color: #f6ecdb;
+  text-shadow: 0 0 1em rgb(0 0 0 / 0.75);
 }
-.station::after {
-  content: '';
-  width: 1px;
-  height: var(--lead, 9lvh);
-  background: linear-gradient(rgb(251 243 228 / 0), rgb(251 243 228 / 0.85));
+.station h2 {
+  font-size: 1.9em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.station p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1em;
+  margin: 0.35em 0 0.6em;
+  color: #d9b98a;
+}
+.station ul {
+  list-style: disc;
+  padding-left: 1.1em;
+  text-wrap: pretty;
+}
+.station li::marker {
+  color: #b08d5c;
 }
 
+/* Tuvaldeki adlar */
 .project {
   position: absolute;
   transform: translate(-50%, -50%);
-  white-space: nowrap;
+  width: max-content;
+  max-width: 8.6em;
+  text-align: center;
+  text-wrap: balance;
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(1.0625rem, 0.6rem + 1.55vw, 2.75rem);
-  line-height: 1.1;
+  font-size: clamp(0.875rem, 0.5rem + 1.45vw, 2.5rem);
+  line-height: 1.15;
 }
 
-.still-words {
+/* WebGL2 olmayan tarayıcıdaki durağan sürüm */
+.still-note {
   position: absolute;
   inset: auto 0 0;
+  padding: 5rem max(1.5rem, 6vw) 2.5rem;
+  background: linear-gradient(rgb(5 4 4 / 0), rgb(5 4 4 / 0.9) 45%);
+}
+.still-note .station {
+  position: static;
+}
+.still-projects {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25em 1.5em;
-  padding: 3em 1em 2em;
+  gap: 0.3em 1.6em;
   font-family: var(--font-caslon), Georgia, serif;
-  font-size: clamp(1.125rem, 0.8rem + 1.2vw, 2rem);
-  color: #fbf3e4;
-  background: linear-gradient(rgb(5 4 4 / 0), rgb(5 4 4 / 0.85) 60%);
+  font-size: clamp(1.125rem, 0.8rem + 1vw, 2rem);
+  color: #f6ecdb;
 }

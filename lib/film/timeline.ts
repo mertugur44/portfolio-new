@@ -8,29 +8,30 @@ import { track, zoomTrack } from './math';
  *  2.1 –  3.2  manzaranın tamamı
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
  *  4.0 –  4.9  elma kameraya gelir, parlak noktası kepenkteki deliğe dönüşür (HOLE)
- *  5.0 –  7.1  beyaz ışık odada ilerler, üç durak
- *  7.1 –  7.9  prizma, renkler, tuvale yaklaşma (ROOM'da 7. resme geçilir)
- *  7.9 – 10.3  altı ışık sırayla vurur
+ *  5.0 – 10.5  beyaz ışık odada yelpaze gibi açılarak ilerler, üç durak
+ * 10.5 – 11.2  prizma parlar, renkler çıkar, ekran kararır (ROOM'da zifiri karanlık)
+ * 11.2 – 11.6  karanlıkta tuvalin silueti
+ * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  */
-export const TOTAL = 10.3;
+export const TOTAL = 14.6;
 
 export const SWAP = 2.15;
 export const HIT = 3.95;
 export const HOLE = 4.92;
-export const PRISM = 7.12;
-export const ROOM = 7.74;
-export const ROOM_FULL = 7.92;
+export const PRISM = 10.5;
+export const ROOM = 11.2;
 
 /** Altı ışığın tuvale değdiği anlar ve her birinin yolda geçirdiği süre. */
-export const HITS = [8.1, 8.41, 8.72, 9.03, 9.34, 9.65];
-export const FLIGHT = 0.22;
-export const SPREAD = 0.42;
+export const HITS = [11.88, 12.3, 12.72, 13.14, 13.56, 13.98];
+export const FLIGHT = 0.32;
+export const SPREAD = 0.4;
 
-/** Işığın delikten prizmaya yolundaki duraklar (yolun oranı olarak). */
-export const STOPS = [0.348, 0.58, 0.812];
+/** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Hiçbiri öbürüyle çakışmaz. */
+export const STOPS: [number, number][] = [[5.9, 7.42], [7.45, 8.97], [9, 10.52]];
+export const STOP_FADE = 0.11;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0.05, 1.3, 2.95, 4.03, 5.92, 6.42, 6.94, 7.45, 7.88, ...HITS.slice(0, 5).map((h) => h + 0.28), TOTAL];
+export const STILLS = [0.05, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -62,11 +63,13 @@ export const T = {
   appleRot: track([[HIT, 0.1], [4.15, -0.5], [4.5, -0.16], [4.8, 0.0]]),
 
   // atölye (1 = resmin boyu ekranı kaplar)
-  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [5.65, 1.52], [7.0, 1.36], [7.35, 1.42], [7.85, 1.7]]),
-  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [5.65, 1.12], [6.9, 1.02], [7.35, 0.98], [7.85, 0.74]]),
-  /** Işığın ucu: 0 delik, 1 prizma. */
-  light: track([[4.98, 0], [5.35, 0.11], [5.78, STOPS[0]], [6.28, STOPS[1]], [6.78, STOPS[2]], [PRISM, 1]]),
+  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [5.75, 1.5], [7.3, 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
+  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [5.75, 1.14], [7.3, 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
+  /** Dar ekranda kameranın ışığın ucuna göre yeri: ilk durakta önden bekler, ışık ekranı geçer. */
+  leadTall: track([[5.0, 0], [5.92, 0.043], [6.7, 0.002], [7.43, -0.026], [ROOM, -0.028]]),
+  /** Işığın ucu: 0 delik, 1 prizma. Hızı duraklarda düşer ama hiç sıfırlanmaz. */
+  light: track([[4.98, 0], [5.35, 0.11], [5.92, 0.31], [7.43, 0.545], [8.98, 0.785], [PRISM, 1]]),
 
   // tuval
-  roomZ: zoomTrack([[7.4, 0.96], [TOTAL, 1.06]]),
+  roomZ: zoomTrack([[ROOM, 0.96], [TOTAL, 1.05]]),
 };

@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
 import { TOTAL } from '@/lib/film/timeline';
 import type { Tier } from '@/lib/film/assets';
-import { BANDS, STATIONS } from '@/lib/film/bands';
+import { BANDS } from '@/lib/film/bands';
+import { STATIONS } from '@/lib/content';
+import StationNote from './StationNote';
 import StillOpening from './StillOpening';
 
 /** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
@@ -152,15 +154,13 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık prizmada altı renge ayrılır ve tuvali bölge bölge boyar."
+          aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
-          {STATIONS.map((s, i) => (
-            <li key={s} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <span className="station" style={{ '--lead': ['10lvh', '13lvh', '20lvh'][i] } as CSSProperties}>
-                {s}
-              </span>
+          {STATIONS.map((s) => (
+            <li key={s.place} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <StationNote station={s} />
             </li>
           ))}
           {BANDS.map((b) => (

@@ -1,43 +1,35 @@
-/**
- * Prizmadan çıkan altı renk. Sıra hem vuruş sırası hem tuvaldeki yerdir:
- * sol üst, orta üst, sağ üst, sol alt, orta alt, sağ alt.
- */
+import { PROJECTS } from '../content';
+
+/** Prizmadan çıkan altı renk, vuruş sırasıyla. Her biri tuvalde düzensiz bir ışık lekesi açar. */
 type RGB = [number, number, number];
 
 export interface Band {
   id: string;
-  /** Geçici yazı; asıl metin buraya gelecek. */
   label: string;
-  /** Yazının boya üstünde okunan rengi. */
+  /** Yazının leke üstünde okunan rengi. */
   ink: string;
+  /** Havadaki huzmenin ve odaya yansıyan ışığın rengi. */
   light: RGB;
-  /** Tuvaldeki boyanın koyu ve açık tonu. */
-  pigment: [RGB, RGB];
+  /** Lekenin kenardaki koyu ve ortadaki açık tonu. */
+  tone: [RGB, RGB];
+  /** Lekenin tuvaldeki yeri; birim tuvalin boyu (en = 2.03): x, y, yarı en, yarı boy, eğim. */
+  spot: [number, number, number, number, number];
+  /** Odaya kattığı aydınlık. İlk ışıklar az, sonrakiler çok ekler. */
+  room: number;
 }
 
 const rgb = (h: string): RGB => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 
 const CREAM = '#fff4e2';
-const UMBER = '#2a1502';
+const UMBER = '#1f0f02';
 
-export const BANDS: Band[] = [
-  { id: 'kirmizi', label: 'Proje 1', ink: CREAM, light: rgb('#ff2a1c'), pigment: [rgb('#740a12'), rgb('#cb241a')] },
-  { id: 'turuncu', label: 'Proje 2', ink: UMBER, light: rgb('#ff7a14'), pigment: [rgb('#b04a0a'), rgb('#f08a24')] },
-  { id: 'sari', label: 'Proje 3', ink: UMBER, light: rgb('#ffc81e'), pigment: [rgb('#b98408'), rgb('#f6cb3a')] },
-  { id: 'yesil', label: 'Proje 4', ink: CREAM, light: rgb('#2fd84e'), pigment: [rgb('#0d4422'), rgb('#2f8a40')] },
-  { id: 'mavi', label: 'Proje 5', ink: CREAM, light: rgb('#1f8bff'), pigment: [rgb('#0d3060'), rgb('#2768b4')] },
-  { id: 'mor', label: 'Proje 6', ink: CREAM, light: rgb('#9a2bff'), pigment: [rgb('#33104f'), rgb('#74339c')] },
+const LOOKS: Omit<Band, 'label'>[] = [
+  { id: 'kirmizi', ink: CREAM, light: rgb('#ff2f1e'), tone: [rgb('#5c0a10'), rgb('#a81f18')], spot: [0.36, 0.38, 0.37, 0.31, -0.45], room: 0.14 },
+  { id: 'turuncu', ink: CREAM, light: rgb('#ff8420'), tone: [rgb('#702806'), rgb('#a4490e')], spot: [0.94, 0.225, 0.38, 0.22, 0.12], room: 0.17 },
+  { id: 'sari', ink: UMBER, light: rgb('#ffcf4a'), tone: [rgb('#8f640c'), rgb('#d9a52c')], spot: [1.21, 0.63, 0.36, 0.27, -0.3], room: 0.22 },
+  { id: 'yesil', ink: CREAM, light: rgb('#4fd06a'), tone: [rgb('#0b3320'), rgb('#256b3c')], spot: [1.66, 0.285, 0.37, 0.27, 0.38], room: 0.28 },
+  { id: 'mavi', ink: CREAM, light: rgb('#4a94ff'), tone: [rgb('#0c2348'), rgb('#22589a')], spot: [0.68, 0.775, 0.37, 0.22, 0.16], room: 0.34 },
+  { id: 'mor', ink: CREAM, light: rgb('#a85cf0'), tone: [rgb('#2a0f3e'), rgb('#62307f')], spot: [1.66, 0.77, 0.35, 0.25, -0.22], room: 0.42 },
 ];
 
-export const COLS = 3;
-export const ROWS = 2;
-
-/** i. rengin tuvaldeki bölgesi: u0, v0, u1, v1 (0..1). `inset` bölge boyunun oranıdır. */
-export function region(i: number, inset = 0): [number, number, number, number] {
-  const c = i % COLS;
-  const r = Math.floor(i / COLS);
-  return [(c + inset) / COLS, (r + inset) / ROWS, (c + 1 - inset) / COLS, (r + 1 - inset) / ROWS];
-}
-
-/** Işık yolundaki duraklar. */
-export const STATIONS = ['Staj 1', 'Staj 2', 'Mezuniyet'];
+export const BANDS: Band[] = LOOKS.map((b, i) => ({ ...b, label: PROJECTS[i] }));
