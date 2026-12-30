@@ -626,7 +626,7 @@ export class Film {
     if (t < DIVE + 0.5) this.motes(t);
     if (t > DIVE && t < APPLE_END) this.after.draw(t);
     const p = this.use('vignette');
-    gl.uniform1f(p.u('uK'), t < 1 ? 0.12 : 0.3);
+    gl.uniform1f(p.u('uK'), lerp(0.12, 0.3, ramp(t, 0.5, 1.2)));
     // prizmadan sonra ekran tamamen kararır, tuval bu karanlığın içinden belirir
     gl.uniform1f(p.u('uBlack'), t < ROOM ? ramp(t, ROOM - 0.3, ROOM - 0.05) : 1 - ramp(t, ROOM + 0.03, ROOM + 0.4));
     this.fill();
@@ -672,7 +672,6 @@ export class Film {
     if (framed) {
       const m = this.use('museum');
       this.bind(m, 'uDabs', this.tex.dabs, 0);
-      this.bind(m, 'uStrokes', this.tex.strokes, 1);
       gl.uniform2f(m.u('uCenter'), cx, cy);
       gl.uniform2f(m.u('uHalf'), wall.w / 2, wall.h / 2);
       gl.uniform1f(m.u('uZoom'), zf);

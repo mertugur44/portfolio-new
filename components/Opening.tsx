@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
-import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
+import { clock, ROOM_END, sectionAt, shareAt, STILLS, T, TARGETS, TOTAL } from '@/lib/film/timeline';
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
@@ -344,6 +344,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     };
 
     let here: Section | null = null;
+    let day = '';
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
       leaping(ms);
@@ -368,6 +369,8 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (!film.ready(t)) return void (last = ms);
       const now = sectionAt(t);
       if (now !== here) onSection((here = now));
+      const lit = T.day(t).toFixed(2);
+      if (lit !== day) bar.current?.style.setProperty('--day', (day = lit));
 
       const e = 1 - Math.exp(-dt / 260);
       const px = ptr.x;

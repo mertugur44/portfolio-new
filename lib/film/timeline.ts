@@ -122,6 +122,9 @@ export const T = {
   sweep: track([[0, -0.5], [0.95, 0.8]]),
   haze: track([[1.5, 0], [2.15, 0.75]]),
 
+  /** Üstteki düğmelerin arkası açık renkli mi: 1 girişteki duvar, 0 karanlık sahneler. */
+  day: track([[0.1, 1], [0.22, 0]]),
+
   // bulutlar
   cloudZ: track([[1.25, 0], [1.72, 1.15], [2.0, 2.5], [2.32, 4.0], [2.75, 5.5], [3.25, 6.5]]),
   wallIn: track([[1.8, 0], [2.09, 1]]),

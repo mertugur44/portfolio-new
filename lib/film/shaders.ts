@@ -135,9 +135,9 @@ void main(){
   o = vec4(gold,t.a);
 }`;
 
-/** Müze duvarı: koyu sıva, yukarıdan sergi ışığı, çerçevenin gölgesi. */
+/** Müze duvarı: kirli beyaz eski sıva, yukarıdan sergi ışığı, çerçevenin gölgesi. Kapanışta aynı duvar, ışıksız. */
 export const MUSEUM = HEAD + `
-uniform sampler2D uDabs, uStrokes;
+uniform sampler2D uDabs;
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
 uniform float uShut;           // müze kapalı: lamba sönük, geriye loş ve soğuk bir aydınlık kalır
@@ -145,23 +145,28 @@ uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarı
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
-  float a = texture(uDabs, q*.55+.2).r-.45, b = texture(uDabs, q.yx*2.3+.6).r-.45;
-  float g = textureLod(uStrokes, q*vec2(.9,.5), 1.).r-textureLod(uStrokes, q*vec2(.9,.5), 6.).r;
-  // koyu şişe yeşili duvar; sıvanın mala izleri ışıkta seçilir
-  vec3 wall = vec3(.170,.172,.150)*(1.+a*.50+b*.30+g*.16);
-  // lambanın duvarda açtığı yelpaze
-  vec2 l = (q-vec2(0.,-hf.y-.10))/vec2(hf.x*.95,1.);
-  float fan = exp(-dot(l,l)*1.15);
-  float hot = exp(-dot(l*vec2(1.5,3.2),l*vec2(1.5,3.2)));
-  vec3 c = wall*mix(vec3(.40,.43,.46)+vec3(1.,.77,.53)*(1.45*fan+1.5*hot), vec3(.62,.68,.76)*(1.-.45*dot(q,q)), uShut);
-  // çerçeve duvardan ayrı durur: ışık yukarıda, gölge aşağıda
-  float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
-  c *= 1.-.80*exp(-max(d,0.)*70.);
-  c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
+  // sıva: geniş ve belirsiz lekeler, üstünde mala izi, en üstte ince pürüz
+  float big = textureLod(uDabs, q*.21+.37, 5.).r-.45, mid = textureLod(uDabs, q.yx*.47+.13, 3.5).r-.45;
+  float a = texture(uDabs, q*.62+.2).r-.45, b = texture(uDabs, q.yx*2.6+.6).r-.45;
+  float fine = texture(uDabs, q*6.7+.4).r-.45;
+  vec3 wall = vec3(.880,.853,.795)*(1.+big*.17+mid*.10+a*.06+b*.055+fine*.05);
+  // yılların isi: koyu lekeler biraz daha sarı ve gri
+  wall *= mix(vec3(1.), vec3(.960,.935,.880), sat(.5-big*2.6-mid*1.6));
+  // sergi lambası: tablonun çevresinde yumuşak bir hale, kenarlara doğru koyulur
+  vec2 l = (q-vec2(0.,-hf.y*.55))/(hf+vec2(.34,.42));
+  float halo = exp(-dot(l,l)*.62);
+  vec2 k2 = (q-vec2(0.,-hf.y-.02))/vec2(hf.x*.80,.20);
+  float hot = exp(-dot(k2,k2));
+  vec3 lamp = mix(vec3(.80,.80,.80), vec3(1.10,1.085,1.04), halo)+vec3(.10,.085,.05)*hot;
+  vec3 c = wall*mix(lamp, vec3(.560,.555,.540)*(1.-.34*sat(dot(q,q))), uShut);
+  // ışık yukarıdan gelir: çerçevenin dibi koyu ve dar, altındaki gölge geniş ve yumuşak
+  float d = box(q-vec2(0.,.006), hf-.004), d1 = box(q-vec2(0.,.030), hf-.016), d2 = box(q-vec2(0.,.075), hf-.045);
+  float sh = 1.-(1.-.62*exp(-max(d,0.)*95.))*(1.-.50*exp(-pow(max(d1,0.)*24.,2.)))*(1.-.34*exp(-pow(max(d2,0.)*10.,2.)));
+  c *= mix(vec3(1.), mix(vec3(.10,.085,.075),vec3(.06),uShut), sh);
   c *= uGlow;
   if(uPool.w>0.){
     vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.05);
-    c += wall*vec3(1.,.74,.44)*uPool.w*(exp(-dot(k,k)*2.4)+.30*exp(-dot(k,k)*.45));
+    c += wall*vec3(1.,.72,.42)*uPool.w*.22*(exp(-dot(k,k)*2.4)+.30*exp(-dot(k,k)*.45));
   }
   o = vec4(c,1.);
 }`;
