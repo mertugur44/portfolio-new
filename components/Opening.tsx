@@ -3,11 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
-import { clock, ROOM_END, shareAt, TOTAL } from '@/lib/film/timeline';
+import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { PLAQUE, say, SKILLS, STATIONS, UI, type Lang } from '@/lib/content';
+import { PLAQUE, say, SKILLS, STATIONS, UI, type Lang, type Section } from '@/lib/content';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
@@ -33,6 +33,18 @@ const PRIMING = 24;
 /** İlk kareden sonra üstteki düğmelerin belirdiği an (ms): önce resim açılır. */
 const ARRIVE = 1300;
 
+/** Menüden geçiş (ms): kararma, açılma; görsel inmemişse karanlıkta en çok beklenen süre. */
+const DIM = 240;
+const RISE = 300;
+const PATIENCE = 6000;
+
+/** Üstteki menünün filme söyledikleri. */
+export interface Stage {
+  /** Menü açıldı: dört hedefin görselleri öne alınır. */
+  prepare: () => void;
+  go: (to: Section) => void;
+}
+
 /** Klavyeyle iletişime gelen kişi, bağlantının göründüğü yere, sayfanın sonuna götürülür. */
 const toEnd = () => {
   const end = document.documentElement.scrollHeight - innerHeight;
@@ -46,13 +58,22 @@ const toCanvas = (e: { currentTarget: HTMLElement }) => {
   scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
-/** bar: üstteki düğmeler; film, resim açılınca onları belirginleştirir. */
-export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTMLElement | null> }) {
+interface Props {
+  lang: Lang;
+  /** Üstteki düğmeler; film, resim açılınca onları belirginleştirir. */
+  bar: RefObject<HTMLElement | null>;
+  stage: RefObject<Stage | null>;
+  /** Bulunulan bölüm değişti. */
+  onSection: (s: Section | null) => void;
+}
+
+export default function Opening({ lang, bar, stage, onSection }: Props) {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLUListElement>(null);
   const contact = useRef<HTMLElement>(null);
   const open = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   /** Yazılar değişince yerlerini yeniden ölçtürür. */
   const relabel = useRef<(lang: Lang) => void>(undefined);
   const spoken = useRef(lang);
@@ -200,6 +221,57 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
     let gone = false;
     void document.fonts.ready.then(() => gone || fit());
 
+    /** Menüden geçiş: ekran kararır, karanlıkta hedefe atlanır, hedef eksiksiz çizilince açılır. */
+    let leap: { to: Section; t: number; at: number; stage: 'dim' | 'wait' | 'rise'; drawn: number } | null = null;
+    const shade = (a: number, ms: number) => {
+      const s = veil.current?.style;
+      if (!s) return;
+      s.visibility = 'visible';
+      s.transition = `opacity ${ms}ms ease-in-out`;
+      s.opacity = `${a}`;
+    };
+    const leaping = (ms: number) => {
+      if (!leap) return;
+      const past = ms - leap.at;
+      if (leap.stage === 'dim' && past >= DIM) {
+        const share = shareAt(leap.t, el.clientHeight);
+        scrollTo(0, sec.offsetTop + (sec.offsetHeight - el.clientHeight) * share);
+        // sayfa oraya kaysa da kamera kaymaz, orada belirir
+        goal = -1;
+        t = -1;
+        film.cut(leap.t);
+        film.end.held = true;
+        leap = { ...leap, stage: 'wait', at: ms, drawn: 0 };
+      } else if (leap.stage === 'wait') {
+        dirty = true;
+        if ((leap.drawn++ > 2 && film.sharp(leap.t)) || past > PATIENCE) {
+          shade(0, RISE);
+          film.ahead = [];
+          leap = { ...leap, stage: 'rise', at: ms };
+          // klavye ve ekran okuyucu da oradan sürer
+          const place = { deneyim: tags[0], projeler: tags[STATIONS.length], yetenekler: tags[tags.length - SKILLS.length], iletisim: contact.current }[leap.to];
+          place?.focus({ preventScroll: true });
+        }
+      } else if (leap.stage === 'rise') {
+        // plaka, ekran yarı açılınca düşer
+        if (past > RISE / 2) film.end.held = false;
+        if (past > RISE) {
+          if (veil.current) veil.current.style.visibility = 'hidden';
+          leap = null;
+        }
+      }
+    };
+    stage.current = {
+      prepare: () => (film.ahead = Object.values(TARGETS)),
+      go: (to) => {
+        // hareketi azalt açıkken film duruşlar arasında solar; hedefi gösteren ilk duruşa gidilir
+        const t = reduced ? (STILLS.find((s) => s >= TARGETS[to] - 0.001) ?? TOTAL) : TARGETS[to];
+        film.ahead = [t];
+        leap = { to, t, at: performance.now(), stage: 'dim', drawn: 0 };
+        shade(1, DIM - 20);
+      },
+    };
+
     // Kaydırma tarayıcınındır; biz yalnızca okur ve kamerayı ona yumuşakça yetiştiririz.
     let raf = 0;
     /** İlk karenin çizildiği an. */
@@ -271,8 +343,10 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
       } else if (step < STEPS.length - 1) turn(step + 1);
     };
 
+    let here: Section | null = null;
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
+      leaping(ms);
       const raw = ms - last;
       const dt = Math.min(100, raw || 16);
       const box = sec.getBoundingClientRect();
@@ -292,6 +366,8 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
       t = clockOf(Math.min(1, Math.max(0, cam.at)));
 
       if (!film.ready(t)) return void (last = ms);
+      const now = sectionAt(t);
+      if (now !== here) onSection((here = now));
 
       const e = 1 - Math.exp(-dt / 260);
       const px = ptr.x;
@@ -346,6 +422,7 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
     return () => {
       gone = true;
       relabel.current = undefined;
+      stage.current = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('pointermove', move);
@@ -359,9 +436,9 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
       el.removeEventListener('webglcontextrestored', back);
       film.destroy();
     };
-  }, [reduced, life, mode, bar]);
+  }, [reduced, life, mode, bar, stage, onSection]);
 
-  if (mode === 'stills') return <StillOpening lang={lang} />;
+  if (mode === 'stills') return <StillOpening lang={lang} stage={stage} onSection={onSection} />;
 
   return (
     <section ref={section} className="relative" style={{ height: HEIGHT }}>
@@ -379,22 +456,23 @@ export default function Opening({ lang, bar }: { lang: Lang; bar: RefObject<HTML
         />
         <ul ref={labels} className="words pointer-events-none absolute inset-0 select-none">
           {STATIONS.map((s) => (
-            <li key={say(s.place, 'tr')} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+            <li key={say(s.place, 'tr')} tabIndex={-1} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">
               <StationNote station={s} lang={lang} />
             </li>
           ))}
           {BANDS.map((b) => (
-            <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+            <li key={b.id} tabIndex={-1} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">
               <ProjectNote project={b.project} lang={lang} ink={b.ink} onFocus={toCanvas} />
             </li>
           ))}
           {SKILLS.map((s) => (
-            <li key={say(s.field, 'tr')} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+            <li key={say(s.field, 'tr')} tabIndex={-1} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">
               <SkillNote skill={s} lang={lang} />
             </li>
           ))}
         </ul>
         <ContactLinks ref={contact} lang={lang} onFocus={toEnd} hidden />
+        <div ref={veil} aria-hidden className="pointer-events-none invisible absolute inset-0 bg-[#050404] opacity-0" />
       </div>
     </section>
   );

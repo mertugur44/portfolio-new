@@ -62,7 +62,10 @@ export class Finale {
 
   /** Plaka gerçek zamanda savrulur: vida düşünce ağırlığıyla iner, tek vidada sallanıp dik durulur. */
   private swing = { a: 0, v: 0, since: 0, lit: 0 };
+  /** Perde kapalıyken vida bekler; düşüşü görülsün. */
+  held = false;
   step(t: number, dt: number) {
+    if (this.held) return;
     const s = this.swing;
     const loose = t >= DROP;
     let left = Math.min(0.1, dt / 1000);

@@ -99,6 +99,106 @@ body {
   outline: 2px solid var(--brass);
 }
 
+/* Menü: düğmenin altına yumuşakça açılan koyu liste. */
+.menu {
+  position: relative;
+}
+.menu > .plate::before {
+  left: 0.42em;
+}
+.menu > .plate {
+  color: inherit;
+  padding-inline: 1.3em;
+  transition: background-color 0.25s;
+}
+.menu > .plate span {
+  position: relative;
+}
+/* parmak için pay */
+.menu > .plate span::after {
+  content: '';
+  position: absolute;
+  inset: -1rem -1.3em;
+}
+.menu > .plate:hover,
+.menu > .plate[aria-expanded='true'] {
+  background: rgb(14 10 6 / calc(0.75 - 0.67 * var(--day)));
+}
+.menu ul {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  min-width: 10.5em;
+  padding: 0.45em 0;
+  font-size: 1.12em;
+  color: #e9d3a6;
+  background: #100c08;
+  border: 1px solid rgb(214 170 96 / 0.38);
+  border-radius: 4px;
+  box-shadow: 0 0.8rem 2.2rem rgb(0 0 0 / 0.45);
+  transform-origin: top right;
+  visibility: hidden;
+  opacity: 0;
+  clip-path: inset(0 0 100% 0 round 4px);
+  translate: 0 -0.4rem;
+  transition: opacity 0.2s, clip-path 0.28s, translate 0.28s, visibility 0s 0.28s;
+}
+.menu ul[data-open] {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  clip-path: inset(-3rem -3rem -3rem -3rem round 4px);
+  translate: 0 0;
+  transition: opacity 0.2s, clip-path 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.34s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.menu li button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1.3em 0 1.9em;
+  text-align: left;
+  cursor: pointer;
+  outline-offset: -4px;
+  transition: color 0.2s, background-color 0.2s;
+}
+/* bulunulan bölüm: pirinç bir vida başı */
+.menu li button::before {
+  content: '';
+  position: absolute;
+  left: 0.85em;
+  top: calc(50% - 0.18em);
+  width: 0.36em;
+  height: 0.36em;
+  border-radius: 50%;
+  background: #f0c777;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.menu li button[aria-current]::before {
+  opacity: 1;
+}
+.menu li button[aria-current] {
+  color: #ffe3a8;
+}
+.menu li button:hover,
+.menu li button:focus-visible {
+  color: #fff1d0;
+  background: rgb(214 170 96 / 0.13);
+}
+.menu li button:focus-visible {
+  outline-color: #f0d6a0;
+}
+.menu .words {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu ul {
+    clip-path: none;
+    translate: none;
+  }
+}
+
 /* Dil değişirken yazılar söner, öbür dilde yeniden belirir (Site.tsx FADE). */
 .words {
   transition: opacity 0.26s;

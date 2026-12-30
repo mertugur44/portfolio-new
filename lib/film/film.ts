@@ -1,4 +1,4 @@
-import { createTextures, loadTextures, type Textures, type TexName, type Tier } from './assets';
+import { createTextures, loaded, loadTextures, type Textures, type TexName, type Tier } from './assets';
 import { BANDS } from './bands';
 import { blankTexture, program, upload, type Program, type Tex } from './gl';
 import { drawPlaque } from './plaque';
@@ -126,6 +126,8 @@ export class Film {
   private idea = 0;
   private ptr: Pt = { x: 0, y: 0 };
   private born = -1;
+  /** Menü açıkken gidilebilecek anlar: görselleri öne alınır. */
+  ahead: number[] = [];
   private dots_ = 0;
   readonly reduced: boolean;
   /** Tuvalden sonraki bölüm. */
@@ -161,7 +163,7 @@ export class Film {
     this.tex = createTextures(gl);
     // indirme, gölgelendiriciler derlenirken arkada sürer
     let ready = false;
-    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => Math.max(0, this.lastT), new Promise((go) => (this.go = go)), (done, total) => {
+    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => [Math.max(0, this.lastT), ...this.ahead], new Promise((go) => (this.go = go)), (done, total) => {
       this.version++;
       if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
         ready = true;
@@ -362,6 +364,15 @@ export class Film {
     this.go();
     this.etch();
     return true;
+  }
+  /** t anı bütün ayrıntısıyla çizilebilir mi? Perde ancak o zaman açılır. */
+  sharp(t: number) {
+    return loaded(this.tex, t) && !this.asleep.length && Object.values(this.p).every((p) => p.ready());
+  }
+  /** Kaydırmadan başka bir ana geçildi: hareketi azalt açıkken aradaki solma oynatılmaz. */
+  cut(t: number) {
+    const to = STILLS.reduce((a, s, i) => (Math.abs(s - t) < Math.abs(STILLS[a] - t) ? i : a), 0);
+    this.still = { from: to, to, at: -1e9 };
   }
   /** Görselleri ekran kartına göndermeye başlatır. */
   private go = () => {};

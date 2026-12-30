@@ -1,20 +1,23 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { META, say, type Lang } from '@/lib/content';
+import { META, say, type Lang, type Section } from '@/lib/content';
 import { pathOf, remember } from '@/lib/lang';
 import LangSwitch from './LangSwitch';
-import Opening from './Opening';
+import Menu from './Menu';
+import Opening, { type Stage } from './Opening';
 
 /** Yazıların sönme süresi (ms); globals.css'teki .words ile aynıdır. */
 const FADE = 200;
 
-/** Sayfanın tamamı: üstte dil, altta film. Dil değişince sayfa yenilenmez, sahne yerinde kalır. */
+/** Sayfanın tamamı: üstte dil ve menü, altta film. Dil değişince sayfa yenilenmez, sahne yerinde kalır. */
 export default function Site({ first }: { first: Lang }) {
   /** picked: seçilen dil; lang: yazıların o anki dili. Arada yazılar söner. */
   const [picked, setPicked] = useState(first);
   const [lang, setLang] = useState(first);
   const bar = useRef<HTMLElement>(null);
+  const stage = useRef<Stage>(null);
+  const [here, setHere] = useState<Section | null>(null);
 
   useEffect(() => {
     if (picked === lang) return;
@@ -40,9 +43,10 @@ export default function Site({ first }: { first: Lang }) {
     <div className={picked === lang ? undefined : 'turning'}>
       <header ref={bar} className="bar">
         <LangSwitch lang={picked} onPick={pick} />
+        <Menu lang={lang} here={here} onOpen={() => stage.current?.prepare()} onGo={(to) => stage.current?.go(to)} />
       </header>
       <main>
-        <Opening lang={lang} bar={bar} />
+        <Opening lang={lang} bar={bar} stage={stage} onSection={setHere} />
       </main>
     </div>
   );

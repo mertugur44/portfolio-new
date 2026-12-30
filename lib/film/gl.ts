@@ -66,6 +66,8 @@ export interface Tex {
   /** Dokunun, resmin tamamı içindeki yeri: x, y, genişlik, yükseklik. */
   rect: [number, number, number, number];
   repeat: boolean;
+  /** Asıl resim yüklendi; öncesinde minik kopyası durur. */
+  full?: boolean;
 }
 
 export function blankTexture(gl: WebGL2RenderingContext, rgba: number[], repeat = false): Tex {

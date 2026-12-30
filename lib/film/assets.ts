@@ -79,6 +79,10 @@ const early = () => ((window as unknown as { __film?: Early }).__film ??= {});
 /** Bir görselin t anına uzaklığı. Öndekiler arkadakilerden önce gelir: ziyaretçi genelde ileri kaydırır. */
 const far = (name: TexName, t: number) => Math.min(...(NEEDED[name] ?? [0]).map((at) => (at >= t - 1 ? at - t : (t - at) * 2)).map(Math.abs));
 
+/** t anının bütün görselleri asıl haliyle yüklendi mi? */
+export const loaded = (tex: Textures, t: number) =>
+  (Object.keys(DEFS) as TexName[]).every((n) => tex[n].full || !(NEEDED[n] ?? [0]).some((at) => at === 0 || Math.abs(at - t) < 1.5));
+
 /** Bakılan sahnenin görsellerini, çizici kurulmadan (kurulum sayfayı bir an meşgul eder) istemeye başlar. */
 export function prefetch(tier: Tier, t: number) {
   for (const [name, d] of Object.entries(DEFS) as [TexName, Def][]) {
@@ -124,7 +128,8 @@ export async function loadTextures(
   tex: Textures,
   tier: Tier,
   signal: AbortSignal,
-  now: () => number,
+  /** Bakılan an ve menünün götürebileceği yerler; en yakın olan görsel önce iner. */
+  now: () => number[],
   /** Ekran kartı hazır olunca çözülür; ondan önce gönderilen veri sayfayı bekletir. */
   open: Promise<void>,
   onChange: (done: number, total: number) => void,
@@ -162,6 +167,7 @@ export async function loadTextures(
       } else work(() => upload(gl, tex[name], src, !!d.alpha && !('close' in src)));
       if (final) {
         full.add(name);
+        tex[name].full = true;
         tex[name].rect = d.rect?.(tier) ?? [0, 0, 1, 1];
         if ('close' in src) src.close();
         onChange(++done, entries.length);
@@ -181,13 +187,14 @@ export async function loadTextures(
   const queue = [...entries];
   const worker = async () => {
     while (queue.length && !signal.aborted) {
-      const t = now();
-      const next = queue.reduce((a, b) => (far(b[0], t) < far(a[0], t) ? b : a));
+      const at = now();
+      const gap = (name: TexName) => Math.min(...at.map((t) => far(name, t)));
+      const next = queue.reduce((a, b) => (gap(b[0]) < gap(a[0]) ? b : a));
       queue.splice(queue.indexOf(next), 1);
       const [name, d] = next;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal, far(name, t) < 1.6), true);
+          await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal, gap(name) < 1.6), true);
           break;
         } catch {
           if (signal.aborted) return;

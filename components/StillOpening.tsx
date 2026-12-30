@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PLAQUE, PROJECTS, say, SKILLS, STATIONS, type Lang } from '@/lib/content';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { PLAQUE, PROJECTS, say, SKILLS, STATIONS, type Lang, type Section } from '@/lib/content';
+import type { Stage } from './Opening';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
 
-const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; /** Müze kapalı: loş ve örtülü. */ shut?: true; note?: ReactNode }[] => [
+const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; /** Müze kapalı: loş ve örtülü. */ shut?: true; /** Menüdeki bölümü. */ part?: Section; note?: ReactNode }[] => [
   {
     id: 'dunya',
     file: 'earth',
@@ -19,10 +20,11 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
     ),
   },
   { id: 'newton', file: 'newton' },
-  ...STATIONS.map((s) => ({ id: say(s.place, 'tr'), file: 'workshop', note: <StationNote station={s} lang={lang} /> })),
+  ...STATIONS.map((s) => ({ id: say(s.place, 'tr'), file: 'workshop', part: 'deneyim' as const, note: <StationNote station={s} lang={lang} /> })),
   {
     id: 'tuval',
     file: 'room',
+    part: 'projeler',
     note: (
       <ul className="still-projects">
         {PROJECTS.map((w) => (
@@ -36,6 +38,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
   {
     id: 'uzay',
     file: 'sky',
+    part: 'yetenekler',
     note: (
       <ul className="still-projects">
         {SKILLS.map((s) => (
@@ -51,6 +54,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
     id: 'kapanis',
     file: 'earth',
     shut: true,
+    part: 'iletisim',
     note: (
       <div className="still-name">
         <p className="still-again">{PLAQUE.name}</p>
@@ -62,7 +66,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
 ];
 
 /** WebGL2 olmayan tarayıcılar için: aynı resimler, kaydırdıkça birbirine solar. */
-export default function StillOpening({ lang }: { lang: Lang }) {
+export default function StillOpening({ lang, stage, onSection }: { lang: Lang; stage: RefObject<Stage | null>; onSection: (s: Section | null) => void }) {
   const STILLS = stills(lang);
   const count = STILLS.length;
   const section = useRef<HTMLElement>(null);
@@ -80,6 +84,20 @@ export default function StillOpening({ lang }: { lang: Lang }) {
     addEventListener('scroll', read, { passive: true });
     return () => removeEventListener('scroll', read);
   }, [count]);
+
+  const parts = STILLS.map((s) => s.part ?? null);
+  const part = parts[at];
+  useEffect(() => onSection(part), [part, onSection]);
+  useEffect(() => {
+    stage.current = {
+      prepare: () => undefined,
+      go: (to) => {
+        const el = section.current;
+        if (el) scrollTo(0, ((parts.indexOf(to) + 0.5) / count) * (el.offsetHeight - innerHeight));
+      },
+    };
+    return () => void (stage.current = null);
+  });
 
   return (
     <section ref={section} className="relative" style={{ height: `${count * 100}lvh` }}>

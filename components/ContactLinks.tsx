@@ -14,7 +14,7 @@ const SHAPES: Record<Contact['id'], string> = {
 /** Kapanıştaki üç bağlantı: yıllarca isim plakasının arkasında kaldığı için hiç tozlanmamış, parlak pirinç logolar. */
 export default function ContactLinks({ ref, lang, onFocus, hidden }: { ref?: Ref<HTMLElement>; lang: Lang; onFocus?: () => void; hidden?: boolean }) {
   return (
-    <nav ref={ref} aria-label={say(SECTIONS[3].name, lang)} className={hidden ? 'contact contact-behind pointer-events-none' : 'contact'}>
+    <nav ref={ref} tabIndex={hidden ? -1 : undefined} aria-label={say(SECTIONS[3].name, lang)} className={hidden ? 'contact contact-behind pointer-events-none outline-none' : 'contact'}>
       {CONTACT.map((c) => (
         <a
           key={c.id}
