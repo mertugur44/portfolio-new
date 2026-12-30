@@ -1,0 +1,143 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Film } from '@/lib/film/film';
+import { TOTAL } from '@/lib/film/timeline';
+import type { Tier } from '@/lib/film/assets';
+import StillOpening from './StillOpening';
+
+/** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
+const MAX_PIXELS = 3_300_000;
+const STEPS = [1, 0.82, 0.66, 0.52];
+
+export default function Opening() {
+  const section = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [mode, setMode] = useState<'film' | 'stills'>('film');
+  const [life, setLife] = useState(0);
+  const [reduced, setReduced] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const q = matchMedia('(prefers-reduced-motion: reduce)');
+    const read = () => setReduced(q.matches);
+    read();
+    q.addEventListener('change', read);
+    return () => q.removeEventListener('change', read);
+  }, []);
+
+  useEffect(() => {
+    const el = canvas.current;
+    const sec = section.current;
+    if (!el || !sec || reduced === null || mode !== 'film') return;
+
+    const tierFor = (): Tier => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w / h < 0.8) return 's';
+      return Math.max(w, (h * 16) / 9) * Math.min(devicePixelRatio, 2) > 1950 ? 'l' : 'm';
+    };
+
+    let film: Film;
+    try {
+      film = new Film(el, { tier: tierFor(), reduced });
+    } catch (e) {
+      console.warn('WebGL2 filmi açılamadı, durağan resimlere geçiliyor:', e);
+      setMode('stills');
+      return;
+    }
+
+    let step = 0;
+    let dirty = true;
+    const fit = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const s = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))) * STEPS[step];
+      film.resize(w, h, s);
+      dirty = true;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+
+    // Kaydırma tarayıcınındır; biz yalnızca okur ve kamerayı ona yumuşakça yetiştiririz.
+    let raf = 0;
+    let t = -1;
+    let drawn = -1;
+    let version = -1;
+    let last = 0;
+    const aim = { x: 0, y: 0 };
+    const ptr = { x: 0, y: 0 };
+    let slow = 0;
+    let seen = 0;
+    const loop = (ms: number) => {
+      raf = requestAnimationFrame(loop);
+      const raw = ms - last;
+      const dt = Math.min(100, raw || 16);
+      last = ms;
+      const box = sec.getBoundingClientRect();
+      if (box.bottom < 0) return;
+      const want = Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * TOTAL;
+      if (t < 0 || reduced) t = want;
+      else t += (want - t) * (1 - Math.exp(-dt / 95));
+      if (Math.abs(want - t) < 0.0004) t = want;
+
+      const e = 1 - Math.exp(-dt / 260);
+      const px = ptr.x;
+      const py = ptr.y;
+      ptr.x += (aim.x - ptr.x) * e;
+      ptr.y += (aim.y - ptr.y) * e;
+      const swayed = Math.abs(ptr.x - px) + Math.abs(ptr.y - py) > 0.0004;
+
+      if (!dirty && !swayed && t === drawn && version === film.version && !film.alive(t)) return;
+      dirty = false;
+      drawn = t;
+      version = film.version;
+      film.pointer(ptr.x, ptr.y);
+      film.render(t, ms);
+
+      // Cihaz yetişemiyorsa çözünürlüğü bir basamak indir
+      if (raw < 400 && ++seen > 20) {
+        slow = slow ? slow * 0.95 + raw * 0.05 : raw;
+        if (seen > 60 && slow > 21 && step < STEPS.length - 1) {
+          step++;
+          seen = 0;
+          slow = 0;
+          fit();
+        }
+      }
+    };
+    raf = requestAnimationFrame(loop);
+
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || reduced) return;
+      aim.x = (e.clientX / innerWidth) * 2 - 1;
+      aim.y = (e.clientY / innerHeight) * 2 - 1;
+    };
+    const lost = (e: Event) => e.preventDefault();
+    const back = () => setLife((n) => n + 1);
+    addEventListener('pointermove', move, { passive: true });
+    el.addEventListener('webglcontextlost', lost);
+    el.addEventListener('webglcontextrestored', back);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      removeEventListener('pointermove', move);
+      el.removeEventListener('webglcontextlost', lost);
+      el.removeEventListener('webglcontextrestored', back);
+      film.destroy();
+    };
+  }, [reduced, life, mode]);
+
+  if (mode === 'stills') return <StillOpening />;
+
+  return (
+    <section ref={section} className="relative" style={{ height: `${(TOTAL + 1) * 100}lvh` }}>
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer, elmanın parıltısından atölyesine, oradan prizmanın içine geçilir. Kırmızı ışık boş bir tuvali boyar."
+        className="sticky top-0 block h-lvh w-full"
+      />
+    </section>
+  );
+}
