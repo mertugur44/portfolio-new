@@ -14,8 +14,9 @@ export interface Band {
   tone: [RGB, RGB];
   /** Lekenin tuvaldeki yeri; birim tuvalin boyu (en = 2.03): x, y, yarı en, yarı boy, eğim. */
   spot: [number, number, number, number, number];
-  /** Yazının yatay yeri, lekenin ortasından farklıysa (geniş ekranda). */
+  /** Yazının yeri, lekenin ortasından farklıysa (geniş ekranda): tuvalin kenarı lekeyi kesince görünen alanın ortası kayar. */
   noteX?: number;
+  noteY?: number;
   /** Dikey ekranda bez uzar (en = 0.66), lekeler iki sütuna dizilir. */
   spotTall: [number, number, number, number, number];
   /** Odaya kattığı aydınlık. İlk ışıklar az, sonrakiler çok ekler. */
@@ -28,7 +29,7 @@ const CREAM = '#fff4e2';
 const UMBER = '#140800';
 
 const LOOKS: Omit<Band, 'project'>[] = [
-  { id: 'kirmizi', ink: CREAM, light: rgb('#ff2f1e'), tone: [rgb('#7a0d12'), rgb('#981a12')], spot: [0.36, 0.3, 0.46, 0.38, -0.25], noteX: 0.316, spotTall: [0.17, 0.165, 0.23, 0.2, -0.2], room: 0.14 },
+  { id: 'kirmizi', ink: CREAM, light: rgb('#ff2f1e'), tone: [rgb('#7a0d12'), rgb('#981a12')], spot: [0.36, 0.3, 0.46, 0.38, -0.25], noteX: 0.33, noteY: 0.25, spotTall: [0.17, 0.165, 0.23, 0.2, -0.2], room: 0.14 },
   { id: 'turuncu', ink: UMBER, light: rgb('#ff8420'), tone: [rgb('#ab4a0a'), rgb('#ee9636')], spot: [1.0, 0.235, 0.44, 0.33, 0.1], spotTall: [0.49, 0.17, 0.25, 0.19, 0.05], room: 0.17 },
   { id: 'sari', ink: UMBER, light: rgb('#ffcf4a'), tone: [rgb('#b87a14'), rgb('#f2c04a')], spot: [1.08, 0.735, 0.43, 0.35, -0.2], spotTall: [0.168, 0.5, 0.23, 0.2, 0.2], room: 0.22 },
   { id: 'yesil', ink: CREAM, light: rgb('#4fd06a'), tone: [rgb('#0b4226'), rgb('#1a5f39')], spot: [1.67, 0.29, 0.45, 0.36, 0.25], spotTall: [0.49, 0.525, 0.25, 0.22, -0.1], room: 0.28 },

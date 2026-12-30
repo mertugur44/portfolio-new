@@ -942,7 +942,9 @@ export class Film {
     });
     const room = t > HITS[0] && t < DIVE + 0.3 ? this.roomCam(t) : null;
     BANDS.forEach((_, i) => {
-      const at = room ? this.spotAt(room, [(!this.tall && BANDS[i].noteX) || this.spot(i)[0], this.spot(i)[1]]) : { x: 0, y: 0 };
+      const [x, y] = this.spot(i);
+      const { noteX = x, noteY = y } = this.tall ? {} : BANDS[i];
+      const at = room ? this.spotAt(room, [noteX, noteY]) : { x: 0, y: 0 };
       out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) * (1 - ramp(t, DIVE, DIVE + 0.24)) : 0, s: T.dive(t) });
     });
     return out.concat(this.after.marks(t, k), this.end.marks(t, k));
