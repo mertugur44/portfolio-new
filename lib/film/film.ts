@@ -77,6 +77,8 @@ const PARTS = [
   { tex: 'sideL', box: [1560, -794, 1390, 2611], edge: 2925, w: 1115, cy: 590, h: 2520 },
   { tex: 'sideR', box: [640, 40, 920, 1460], edge: 690, w: 737, cy: 770, h: 1440 },
 ] as const;
+/** Tam örtü, 19 numaralı görselde: dosyanın yeri, kumaşın üst köşeleri, üstü ve eteği. */
+const COVER = { box: [312, 200, 2088, 1180], left: 438, right: 2269, top: 234, hem: 1284 };
 /** Kordon, 17 ve 18 numaralı görsellerde: dosyanın yeri, ayakların ortası ve arası, kordonun en alçak yeri. */
 const ROPE = { box: [140, 180, 2308, 1260], mid: 1344.5, span: 1796, low: 802 };
 /** Plakanın eni / boyu. */
@@ -605,6 +607,19 @@ export class Film {
       gl.uniform4f(f.u('uLamp'), 0, 0, 1, 0);
       this.box(x, cy, w, h, () => this.fill());
 
+      if (shut) {
+        // baştan aşağı örtülü: kumaşın köşesi çerçevenin köşesine oturur, eteği altından sarkar
+        const c = (h * 1.03) / (COVER.hem - COVER.top);
+        const s = this.use('sheet');
+        this.bind(s, 'uTex', this.tex.cover, 0);
+        const bx = inner - dir * 2 * zf - ((i ? COVER.left : COVER.right) - COVER.box[0]) * c;
+        const by = cy - h / 2 - h * 0.012 - (COVER.top - COVER.box[1]) * c;
+        gl.uniform4f(s.u('uBox'), bx, by, COVER.box[2] * c, COVER.box[3] * c);
+        gl.uniform1f(s.u('uUnit'), h);
+        gl.uniform1f(s.u('uGlow'), 0.135);
+        gl.uniform4f(s.u('uLamp'), 0, 0, 1, 0);
+        this.box(bx + (COVER.box[2] * c) / 2, by + (COVER.box[3] * c) / 2 + h * 0.03, COVER.box[2] * c + h * 0.2, COVER.box[3] * c + h * 0.2, () => this.fill());
+      }
       const s = wall.small;
       if (s) this.plaque(this.plates[i + 1], cx + ((i ? W - s.x : s.x) - W / 2) * zf, cy + (s.y - wall.cy) * zf, s.ph * zf, glow * (shut ? 0.3 : 0.74), shut ? 0.7 : 0);
     });
@@ -630,10 +645,20 @@ export class Film {
     const h = ROPE.box[3] * k;
     if (y > H) return;
     const p = this.use('rope');
-    this.bind(p, 'uTex', this.tex.rope, 0);
+    this.bind(p, 'uTex', this.tex[shut ? 'loose' : 'rope'], 0);
     gl.uniform4f(p.u('uBox'), x, y, w, h);
     gl.uniform1f(p.u('uBlur'), H * (shade ? 0.012 : 0.03 * ramp(go, 0.04, 0.62)));
     gl.uniform1f(p.u('uShade'), shade ? 0.4 * (1 - go * 2) : 0);
+    if (shut && !shade) {
+      // loşlukta yaldızın önünde kaybolmasın: arkasına düşen kendi gölgesi onu ayırır
+      gl.uniform4f(p.u('uBox'), x + H * 0.002, y + H * 0.006, w, h);
+      gl.uniform1f(p.u('uBlur'), H * 0.011);
+      gl.uniform1f(p.u('uShade'), 0.85);
+      this.box(x + w / 2, y + h / 2, w + H * 0.04, h + H * 0.04, () => this.fill());
+      gl.uniform4f(p.u('uBox'), x, y, w, h);
+      gl.uniform1f(p.u('uBlur'), H * 0.03 * ramp(go, 0.04, 0.62));
+      gl.uniform1f(p.u('uShade'), 0);
+    }
     const g = glow * (shut ? 0.5 : 0.8);
     gl.uniform3f(p.u('uGlow'), g, g * (shut ? 1 : 0.97), g * (shut ? 1.06 : 0.92));
     const zf = this.zoomOf(t);
