@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from 'next';
+import { Libre_Caslon_Text } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
+
+const caslon = Libre_Caslon_Text({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-caslon' });
 
 export const metadata: Metadata = {
   title: 'Mert Ugur',
@@ -14,7 +17,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="tr">
+    <html lang="tr" className={caslon.variable}>
       <body>{children}</body>
     </html>
   );

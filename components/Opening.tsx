@@ -1,18 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Film } from '@/lib/film/film';
 import { TOTAL } from '@/lib/film/timeline';
 import type { Tier } from '@/lib/film/assets';
+import { BANDS, STATIONS } from '@/lib/film/bands';
 import StillOpening from './StillOpening';
 
 /** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
 const MAX_PIXELS = 3_300_000;
 const STEPS = [1, 0.82, 0.66, 0.52];
+/** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
+const REST = 0.001;
 
 export default function Opening() {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef<HTMLUListElement>(null);
   const [mode, setMode] = useState<'film' | 'stills'>('film');
   const [life, setLife] = useState(0);
   const [reduced, setReduced] = useState<boolean | null>(null);
@@ -45,6 +49,17 @@ export default function Opening() {
       setMode('stills');
       return;
     }
+
+    // Yazılar resmin üstünde gerçek metindir; film yalnız yerlerini söyler.
+    const tags = [...(labels.current?.children ?? [])] as HTMLElement[];
+    const place = () =>
+      film.marks().forEach((m, i) => {
+        const tag = tags[i];
+        if (!tag) return;
+        const a = Math.max(m.a, REST).toFixed(3);
+        if (tag.style.opacity !== a) tag.style.opacity = a;
+        if (m.a > 0) tag.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
+      });
 
     let step = 0;
     let dirty = true;
@@ -94,6 +109,7 @@ export default function Opening() {
       version = film.version;
       film.pointer(ptr.x, ptr.y);
       film.render(t, ms);
+      place();
 
       // Cihaz yetişemiyorsa çözünürlüğü bir basamak indir
       if (raw < 400 && ++seen > 20) {
@@ -132,12 +148,30 @@ export default function Opening() {
 
   return (
     <section ref={section} className="relative" style={{ height: `${(TOTAL + 1) * 100}lvh` }}>
-      <canvas
-        ref={canvas}
-        role="img"
-        aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer, elmanın parıltısından atölyesine, oradan prizmanın içine geçilir. Kırmızı ışık boş bir tuvali boyar."
-        className="sticky top-0 block h-lvh w-full"
-      />
+      <div className="sticky top-0 h-lvh w-full overflow-hidden">
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label="Altın çerçeveli bir Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık prizmada altı renge ayrılır ve tuvali bölge bölge boyar."
+          className="block h-full w-full"
+        />
+        <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
+          {STATIONS.map((s, i) => (
+            <li key={s} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <span className="station" style={{ '--lead': ['10lvh', '13lvh', '20lvh'][i] } as CSSProperties}>
+                {s}
+              </span>
+            </li>
+          ))}
+          {BANDS.map((b) => (
+            <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <span className="project" style={{ color: b.ink }}>
+                {b.label}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

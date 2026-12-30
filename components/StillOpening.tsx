@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { BANDS, STATIONS } from '@/lib/film/bands';
 
-const STILLS = ['earth', 'newton', 'workshop', 'room'];
+const STILLS: { file: string; words?: string[] }[] = [
+  { file: 'earth' },
+  { file: 'newton' },
+  { file: 'workshop', words: STATIONS },
+  { file: 'room', words: BANDS.map((b) => b.label) },
+];
 
 /** WebGL2 olmayan tarayıcılar için: aynı resimler, kaydırdıkça birbirine solar. */
 export default function StillOpening() {
@@ -25,14 +31,17 @@ export default function StillOpening() {
   return (
     <section ref={section} className="relative h-[400lvh]">
       <div className="sticky top-0 h-lvh overflow-hidden">
-        {STILLS.map((s, i) => (
-          <img
-            key={s}
-            src={`/film/${s}-m.webp`}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700"
-            style={{ opacity: i <= at ? 1 : 0 }}
-          />
+        {STILLS.map(({ file, words }, i) => (
+          <div key={file} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: i <= at ? 1 : 0 }}>
+            <img src={`/film/${file}-m.webp`} alt="" className="h-full w-full object-cover" />
+            {words && (
+              <ul className="still-words">
+                {words.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         ))}
       </div>
     </section>

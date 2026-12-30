@@ -2,89 +2,71 @@ import { track, zoomTrack } from './math';
 
 /**
  * Filmin saati. 1 birim = bir ekran boyu kaydırma.
- * Sahneler üst üste biner: her geçişte iki sahnenin kamerası aynı anda içeri girer.
  *
- *  0.0 –  1.9  çerçeve yaklaşır, kenarları ekrandan çıkar
- *  1.9 –  3.5  İngiltere'ye dalış
- *  2.3 –  4.9  bulutlar (3.52'de altta resim değişir, ekran o an tamamen buluttur)
- *  3.5 –  5.65 Newton okur, elma kopar
- *  5.65        temas
- *  5.65 – 8.0  elma kameraya gelir, parlak noktasında atölye açılır
- *  7.9 – 10.2  atölye
- *  9.9 – 12.9  prizmanın içi, renkler ayrılır
- * 11.8 – 14.8  oda, kırmızı huzme, tuval
+ *  0.0 –  0.9  ekranı saran çerçeve kenarlardan çıkar
+ *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
+ *  2.1 –  3.2  manzaranın tamamı
+ *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
+ *  4.0 –  4.9  elma kameraya gelir, parlak noktası kepenkteki deliğe dönüşür (HOLE)
+ *  5.0 –  7.1  beyaz ışık odada ilerler, üç durak
+ *  7.1 –  7.9  prizma, renkler, tuvale yaklaşma (ROOM'da 7. resme geçilir)
+ *  7.9 – 10.3  altı ışık sırayla vurur
  */
-export const TOTAL = 14.8;
+export const TOTAL = 10.3;
 
-/** Yazılar yanlara geldiğinde sakin aralıklar buradan okunabilir. */
-export const SCENES = {
-  frame: [0, 1.9],
-  england: [1.9, 3.5],
-  newton: [4.4, 5.65],
-  idea: [5.65, 6.4],
-  workshop: [8.1, 9.8],
-  light: [10.5, 12.0],
-  canvas: [13.0, TOTAL],
-} as const;
+export const SWAP = 2.15;
+export const HIT = 3.95;
+export const HOLE = 4.92;
+export const PRISM = 7.12;
+export const ROOM = 7.74;
+export const ROOM_FULL = 7.92;
+
+/** Altı ışığın tuvale değdiği anlar ve her birinin yolda geçirdiği süre. */
+export const HITS = [8.1, 8.41, 8.72, 9.03, 9.34, 9.65];
+export const FLIGHT = 0.22;
+export const SPREAD = 0.42;
+
+/** Işığın delikten prizmaya yolundaki duraklar (yolun oranı olarak). */
+export const STOPS = [0.348, 0.58, 0.812];
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0.35, 2.3, 4.95, 5.72, 7.12, 9.1, 11.55, 13.08, TOTAL];
-
-export const SWAP = 3.52;
-export const HIT = 5.65;
-export const APPLE_END = 8.0;
-export const LIGHT_IN = 9.86;
-export const LIGHT_OUT = 13.05;
-export const ROOM_IN = 11.78;
+export const STILLS = [0.05, 1.3, 2.95, 4.03, 5.92, 6.42, 6.94, 7.45, 7.88, ...HITS.slice(0, 5).map((h) => h + 0.28), TOTAL];
 
 export const T = {
-  // çerçeve + Dünya (birimler film.ts içinde ekrana göre çarpılır)
-  frameNear: track([[0, 0], [0.9, 0.36], [1.9, 1], [2.7, 1.72], [3.55, 2.6]]),
-  earthY: track([[0, 0.5], [0.9, 0.497], [2.3, 0.47], [3.6, 0.469]]),
-  earthX: track([[0, 0.5], [0.9, 0.5005], [2.3, 0.5035], [3.6, 0.5045]]),
-  sweep: track([[0, -0.62], [1.9, 0.95]]),
-  haze: track([[2.5, 0], [3.5, 0.75]]),
+  // çerçeve + Dünya
+  earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),
+  earthY: track([[0, 0.5], [0.5, 0.497], [1.4, 0.47], [2.3, 0.469]]),
+  earthX: track([[0, 0.5], [0.5, 0.5005], [1.4, 0.5035], [2.3, 0.5045]]),
+  sweep: track([[0, -0.5], [0.95, 0.8]]),
+  haze: track([[1.5, 0], [2.15, 0.75]]),
 
   // bulutlar
-  cloudZ: track([[2.1, 0], [2.8, 1.15], [3.3, 2.5], [3.8, 4.0], [4.5, 5.6], [5.2, 6.5]]),
-  wallIn: track([[2.95, 0], [3.42, 1]]),
-  wallOut: track([[3.6, 1], [4.4, 0]]),
-  wallZoom: zoomTrack([[2.9, 1], [4.5, 2.0]]),
-  night: track([[3.1, 0], [4.1, 1]]),
+  cloudZ: track([[1.25, 0], [1.72, 1.15], [2.0, 2.5], [2.32, 4.0], [2.75, 5.5], [3.25, 6.5]]),
+  wallIn: track([[1.8, 0], [2.09, 1]]),
+  wallOut: track([[2.2, 1], [2.68, 0]]),
+  wallZoom: zoomTrack([[1.75, 1], [2.75, 2.0]]),
+  night: track([[1.9, 0], [2.5, 1]]),
 
-  // Newton
-  newtonZ: zoomTrack([[3.45, 1.02], [4.2, 1.24], [5.0, 1.46], [5.65, 1.6], [6.6, 1.78], [8.0, 2.1]]),
-  newtonZTall: zoomTrack([[3.45, 1.02], [4.2, 1.12], [5.0, 1.24], [5.65, 1.34], [6.6, 1.46], [8.0, 1.7]]),
-  newtonX: track([[3.45, 0.52], [4.4, 0.49], [5.3, 0.465], [8.0, 0.45]]),
-  newtonXTall: track([[3.45, 0.5], [4.2, 0.45], [5.0, 0.425], [8.0, 0.42]]),
-  newtonY: track([[3.45, 0.5], [4.4, 0.42], [5.3, 0.335], [8.0, 0.32]]),
-  newtonYTall: track([[3.45, 0.5], [4.4, 0.45], [5.3, 0.385], [8.0, 0.36]]),
-  newtonDolly: track([[3.45, -0.1], [5.65, 0.2], [8.0, 0.32]]),
+  // Newton: önce resmin tamamı, sonra yavaşça yaklaşma
+  newtonZ: zoomTrack([[2.1, 1.0], [2.8, 1.025], [3.2, 1.12], [HIT, 1.6], [4.5, 1.76], [5.0, 1.9]]),
+  newtonX: track([[2.1, 0.5], [2.8, 0.49], [HIT, 0.4], [5.0, 0.39]]),
+  newtonY: track([[2.1, 0.49], [2.8, 0.49], [3.3, 0.52], [HIT, 0.635], [5.0, 0.65]]),
+  newtonZTall: zoomTrack([[2.1, 0.55], [2.8, 0.6], [3.3, 0.72], [HIT, 1.02], [5.0, 1.18]]),
+  newtonXTall: track([[2.1, 0.58], [2.6, 0.51], [3.2, 0.42], [HIT, 0.365], [5.0, 0.355]]),
+  newtonYTall: track([[2.1, 0.3], [2.8, 0.35], [3.3, 0.45], [HIT, 0.605], [5.0, 0.65]]),
+  newtonDolly: track([[2.1, -0.06], [HIT, 0.14], [5.0, 0.2]]),
 
-  // elma
-  fall: track([[5.12, 0], [HIT, 1]]),
-  appleSize: zoomTrack([[HIT, 0.1], [6.0, 0.19], [6.5, 0.52], [7.0, 1.12], [7.5, 2.3], [APPLE_END, 4.6]]),
-  appleRot: track([[HIT, 0.1], [6.05, -0.5], [6.7, -0.16], [7.2, 0.0]]),
+  // elma (ekran boyuna göre)
+  fall: track([[3.5, 0], [HIT, 1]]),
+  appleSize: zoomTrack([[HIT, 0.042], [4.12, 0.1], [4.4, 0.36], [4.7, 0.98], [HOLE, 1.55], [5.15, 1.95]]),
+  appleRot: track([[HIT, 0.1], [4.15, -0.5], [4.5, -0.16], [4.8, 0.0]]),
 
-  // atölye (birim: ekranı kaplayan yükseklik)
-  shopZ: zoomTrack([[6.6, 0.03], [7.1, 0.085], [7.45, 0.27], [7.7, 0.72], [7.84, 0.99], [7.95, 1.04], [8.4, 1.11], [9.5, 1.36], [10.1, 1.95], [10.8, 4.4]]),
-  shopZTall: zoomTrack([[6.6, 0.03], [7.1, 0.085], [7.45, 0.27], [7.7, 0.72], [7.84, 0.98], [7.95, 1.03], [8.4, 1.09], [9.5, 1.34], [10.1, 1.8], [10.8, 3.6]]),
-  shopX: track([[7.9, 0.5], [8.4, 0.512], [9.4, 0.55], [10.1, 0.505], [10.6, 0.492]]),
-  shopXTall: track([[7.9, 0.5], [8.4, 0.488], [9.0, 0.474], [9.4, 0.468], [10.1, 0.486], [10.6, 0.492]]),
-  shopY: track([[7.9, 0.5], [9.4, 0.43], [10.1, 0.452], [10.6, 0.46]]),
-  shopDolly: track([[7.9, 0], [9.5, 0.24], [10.8, 0.45]]),
-  beamPower: track([[7.9, 0.75], [9.0, 0.95], [10.3, 1.9]]),
+  // atölye (1 = resmin boyu ekranı kaplar)
+  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [5.65, 1.52], [7.0, 1.36], [7.35, 1.42], [7.85, 1.7]]),
+  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [5.65, 1.12], [6.9, 1.02], [7.35, 0.98], [7.85, 0.74]]),
+  /** Işığın ucu: 0 delik, 1 prizma. */
+  light: track([[4.98, 0], [5.35, 0.11], [5.78, STOPS[0]], [6.28, STOPS[1]], [6.78, STOPS[2]], [PRISM, 1]]),
 
-  // prizmanın içi
-  enter: track([[LIGHT_IN, -0.09], [10.12, 0.0], [10.45, 0.34], [10.85, 1.7]]),
-  travel: track([[LIGHT_IN, 0], [10.6, 0.75], [11.6, 1.75], [13.1, 3.5]]),
-  split: track([[10.55, 0], [11.1, 0.05], [11.7, 0.22], [12.3, 0.46], [13.0, 0.9]]),
-  turn: track([[LIGHT_IN, 0.52], [13.1, 1.25]]),
-  exit: track([[11.85, 0], [12.15, 0.09], [12.55, 0.4], [13.0, 1.5]]),
-
-  // oda
-  roomZ: zoomTrack([[ROOM_IN, 0.2], [12.15, 0.36], [12.6, 0.74], [13.0, 1.03], [TOTAL, 1.24]]),
-  roomDolly: track([[12.6, -0.1], [TOTAL, 0.14]]),
-  beam: track([[12.55, 0], [13.36, 1]]),
-  paint: track([[13.42, 0], [13.7, 0.27], [14.2, 0.5], [TOTAL - 0.03, 1]]),
+  // tuval
+  roomZ: zoomTrack([[7.4, 0.96], [TOTAL, 1.06]]),
 };

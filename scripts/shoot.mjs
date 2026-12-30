@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 
 const [url, out, size, list] = process.argv.slice(2);
 const reduced = process.argv.includes('--reduced');
-const TOTAL = 14.8;
+const TOTAL = 10.3;
 const [w, h] = size.split('x').map(Number);
 const phone = w < 600;
 const ts = list.includes(':')

@@ -49,3 +49,41 @@ export function zoomTrack(points: [number, number][]): Track {
   const t = track(points.map(([x, y]) => [x, Math.log(y)]));
   return (x) => Math.exp(t(x));
 }
+
+export type Pt = { x: number; y: number };
+/** Satır satır 3x3. */
+export type Mat3 = number[];
+
+const mul = (a: Mat3, b: Mat3): Mat3 =>
+  Array.from({ length: 9 }, (_, i) => [0, 1, 2].reduce((s, k) => s + a[Math.floor(i / 3) * 3 + k] * b[k * 3 + (i % 3)], 0));
+
+export function invert(m: Mat3): Mat3 {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h;
+  const B = f * g - d * i;
+  const C = d * h - e * g;
+  const D = a * A + b * B + c * C;
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((v) => v / D);
+}
+
+/** Birim kareyi dört köşeye (sol üst, sağ üst, sağ alt, sol alt) taşıyan izdüşüm. */
+function fromSquare([p0, p1, p2, p3]: Pt[]): Mat3 {
+  const sx = p0.x - p1.x + p2.x - p3.x;
+  const sy = p0.y - p1.y + p2.y - p3.y;
+  const dx1 = p1.x - p2.x;
+  const dx2 = p3.x - p2.x;
+  const dy1 = p1.y - p2.y;
+  const dy2 = p3.y - p2.y;
+  const det = dx1 * dy2 - dx2 * dy1;
+  const g = (sx * dy2 - dx2 * sy) / det;
+  const h = (dx1 * sy - sx * dy1) / det;
+  return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1];
+}
+
+/** Bir dörtgeni öbürüne taşıyan izdüşüm. */
+export const warp = (from: Pt[], to: Pt[]): Mat3 => mul(fromSquare(to), invert(fromSquare(from)));
+
+export function project(m: Mat3, x: number, y: number): Pt {
+  const w = m[6] * x + m[7] * y + m[8];
+  return { x: (m[0] * x + m[1] * y + m[2]) / w, y: (m[3] * x + m[4] * y + m[5]) / w };
+}

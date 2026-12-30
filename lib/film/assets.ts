@@ -2,7 +2,7 @@ import { blankTexture, upload, type Tex } from './gl';
 import { PLACEHOLDERS } from './placeholders';
 
 export type TexName =
-  | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'head' | 'leaf' | 'apple'
+  | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
@@ -35,12 +35,11 @@ const DEFS: Record<TexName, Def> = {
   cloud2: { file: small('cloud2'), alpha: true, lq: 'cloud0' },
   cloud3: { file: small('cloud3'), alpha: true, lq: 'cloud0' },
   cloud4: { file: small('cloud4'), alpha: true, lq: 'cloud0' },
-  newton: { file: sized('newton'), rect: cropped(0.06, 0.8), lq: 'newton' },
+  newton: { file: sized('newton'), rect: cropped(0, 0.86), lq: 'newton' },
   newtonDepth: { file: () => 'newton-depth', fill: [153, 153, 153, 255] },
-  head: { file: () => 'head', alpha: true, fill: [0, 0, 0, 0] },
-  leaf: { file: () => 'leaf', alpha: true, fill: [0, 0, 0, 0] },
+  idea: { file: () => 'idea', alpha: true, fill: [0, 0, 0, 0] },
   apple: { file: sized('apple'), alpha: true, lq: 'apple' },
-  workshop: { file: sized('workshop'), rect: cropped(0.16, 1), lq: 'workshop' },
+  workshop: { file: sized('workshop'), lq: 'workshop' },
   workshopDepth: { file: () => 'workshop-depth', fill: [190, 190, 190, 255] },
   room: { file: sized('room'), lq: 'room' },
   roomDepth: { file: () => 'room-depth', fill: [128, 128, 128, 255] },

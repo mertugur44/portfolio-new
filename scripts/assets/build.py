@@ -17,38 +17,12 @@ K = W / 2576  # olcumler 2576 genislikli onizlemede alindi
 load = lambda n: cv2.imread(os.path.join(SRC, n))
 
 
-def guided(I, p, r, eps):
-    I = I.astype(np.float32) / 255
-    b = lambda x: cv2.blur(x, (r, r))
-    mI, mp = b(I), b(p)
-    a = (b(I * p) - mI * mp) / (b(I * I) - mI * mI + eps)
-    return np.clip(b(a) * I + b(mp - a * mI), 0, 1)
 
-
-def poly(pts, w=W, h=H):
+def poly(pts, w=W, h=H, k=K):
     m = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(m, [np.int32(np.array(pts) * K)], 255)
+    cv2.fillPoly(m, [np.int32(np.array(pts) * k)], 255)
     return m
 
-
-def cut(img, pts, grow=26):
-    """Elle cizilen kabaca sinir + GrabCut."""
-    s = 4
-    small = cv2.resize(img, (W // s, H // s), interpolation=cv2.INTER_AREA)
-    m = cv2.resize(poly(pts), (W // s, H // s))
-    k = lambda n: np.ones((n // s * 2 + 1,) * 2, np.uint8)
-    g = np.full(m.shape, cv2.GC_BGD, np.uint8)
-    g[cv2.dilate(m, k(grow)) > 0] = cv2.GC_PR_BGD
-    g[m > 127] = cv2.GC_PR_FGD
-    g[cv2.erode(m, k(grow * 2)) > 0] = cv2.GC_FGD
-    cv2.grabCut(small, g, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
-    r = np.where((g == 1) | (g == 3), 255, 0).astype(np.uint8)
-    r = cv2.morphologyEx(r, cv2.MORPH_OPEN, np.ones((5, 5)))
-    r = cv2.morphologyEx(r, cv2.MORPH_CLOSE, np.ones((9, 9)))
-    r = cv2.max(r, cv2.erode(m, k(8)))  # GrabCut'in yuttugu sac ve kagit uclari geri gelsin
-    # derinlik siniri nesnenin biraz disinda dursun: esneme zemine dussun, kenara degil
-    r = cv2.dilate(r, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
-    return cv2.resize(r, (W, H), interpolation=cv2.INTER_CUBIC).astype(np.float32) / 255
 
 
 def save(arr, name, size=None, q=82, exact=False, aq=92):
@@ -68,11 +42,11 @@ def save_depth(d, name):
     save((d * 255).astype(np.uint8), name, q=92)
 
 
-def tiers(img, name, crop=None, q=82, sh=1512, lw=2688):
+def tiers(img, name, crop=None, q=82, sh=1512, lw=2688, mw=1920):
     """l: genis ekran, m: dizustu, s: telefon kesiti."""
     h, w = img.shape[:2]
     save(img, f'{name}-l', (lw, round(lw * h / w)), q + 6)
-    save(img, f'{name}-m', (1920, round(1920 * h / w)), q + 4)
+    save(img, f'{name}-m', (mw, round(mw * h / w)), q + 4)
     x0, x1 = crop or (0, 1)
     c = img[:, int(x0 * w):int(x1 * w)]
     save(c, f'{name}-s', (round(c.shape[1] * sh / h), sh), q - 4)
@@ -88,85 +62,66 @@ def job_earth():
 
 
 def job_frame():
-    f = load('2-cerceve.jpeg').astype(np.float32)
-    # zemin: nötr ve parlak gri. altin her zaman doygun ya da koyu.
-    sat = f.max(2) - f.min(2)
-    lum = f.mean(2)
-    bg = ((sat < 16) & (lum > 172)).astype(np.uint8)
-    n, lab = cv2.connectedComponents(bg, connectivity=4)
-    keep = np.zeros(n, bool)
-    for y, x in [(1, 1), (1, W - 2), (H - 2, 1), (H - 2, W - 2), (H // 2, 1), (H // 2, W - 2), (1, W // 2), (H - 2, W // 2), (H // 2, W // 2)]:
-        keep[lab[y, x]] = True
-    keep[0] = False
-    m = keep[lab].astype(np.uint8)
-    # disaridaki yumusak golge de zemine ait
-    m[:14] = m[-14:] = 1
-    m[:, :14] = m[:, -14:] = 1
-    solid = 1 - cv2.dilate(m, np.ones((5, 5), np.uint8))
-    solid = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    a = cv2.GaussianBlur(solid.astype(np.float32), (0, 0), 1.1)
-    a = np.clip((a - 0.25) / 0.6, 0, 1)
-    # kenar pikselinin rengini iceriden al: gri sacak kalmasin
-    core = cv2.erode(solid, np.ones((7, 7), np.uint8)).astype(np.float32)
-    num = cv2.GaussianBlur(f * core[..., None], (0, 0), 4)
-    den = cv2.GaussianBlur(core, (0, 0), 4)
-    inner = num / np.maximum(den, 1e-3)[..., None]
-    fc = np.where((core < 0.5)[..., None] & (den > 0.02)[..., None], np.minimum(f, inner * 1.05), f)
-    fc[a <= 0] = 0
-    out = np.dstack([np.clip(fc, 0, 255), a * 255]).astype(np.uint8)
-    ys, xs = np.where(m[H // 4:3 * H // 4, W // 4:3 * W // 4] == 1)
-    row, colm = np.where(m[H // 2] == 0)[0], np.where(m[:, W // 2] == 0)[0]
-    gapx = np.where(np.diff(row) > 500)[0][0]
-    gapy = np.where(np.diff(colm) > 400)[0][0]
-    print('opening', row[gapx] / W, row[gapx + 1] / W, colm[gapy] / H, colm[gapy + 1] / H)
-    save(out, 'frame-l', (2560, 1440), 82)
-    save(out, 'frame-m', (1920, 1080), 82)
-    save(out, 'frame-s', (1600, 900), 80)
+    """Ince cerceve resmin kenarina kadar gelir; yalniz ici bosaltilir. Kose ve kenarlar ekranda ayri ayri oturtulur."""
+    f = load('2-cerceve-ince.jpeg').astype(np.float32)
+    m = (f.max(2) - f.min(2) < 18) & (f.mean(2) > 185)
+    row, colm = np.where(m[H // 2])[0], np.where(m[:, W // 2])[0]
+    x0, x1, y0, y1 = row.min(), row.max() + 1, colm.min(), colm.max() + 1
+    print('opening', x0 / W, x1 / W, y0 / H, y1 / H)
+    a = np.ones((H, W), np.float32)
+    # gri zeminle karisan 4 piksel de atilir
+    a[y0 - 4:y1 + 4, x0 - 4:x1 + 4] = 0
+    a = cv2.GaussianBlur(a, (0, 0), 0.8)
+    hole = cv2.erode((a < 0.02).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    f[hole] = 0
+    # yari saydam pikselin rengi altindan gelsin
+    solid = (a > 0.99).astype(np.float32)
+    num, den = cv2.GaussianBlur(f * solid[..., None], (0, 0), 3), cv2.GaussianBlur(solid, (0, 0), 3)
+    f = np.where((solid < 0.5)[..., None] & (den > 0.01)[..., None], num / np.maximum(den, 1e-3)[..., None], f)
+    out = np.dstack([np.clip(f, 0, 255), a * 255]).astype(np.uint8)
+    save(out, 'frame-l', q=84)
+    save(out, 'frame-m', (1920, 1080), 84)
+    save(out, 'frame-s', (1600, 900), 82)
 
 
 def job_newton():
-    a, b = load('3-newton-okuyor.jpeg'), load('4-newton-fikir.jpeg')
-    tiers(a, 'newton', (0.06, 0.80), 80)
-    # Fikir ani: 4. resmin basi. Kalan yer iki resimde ayni; doku titremesin diye yalniz bas degisir.
-    d = cv2.GaussianBlur(np.abs(a.astype(np.float32) - b).mean(2), (0, 0), 9)
-    reg = poly([(800, 640), (790, 520), (850, 400), (900, 320), (1000, 300), (1130, 330), (1160, 480), (1120, 640), (1060, 670), (960, 665)])
-    m = ((d > 9) & (reg > 0)).astype(np.uint8)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((61, 61), np.uint8))
-    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
-    m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 8)
+    a, b = load('3-newton-uzak.jpeg'), load('4-newton-dank.jpeg')
+    # Dusecek elma boyali agactan alinir; yerini cevresindeki yapraklar doldurur.
+    ax, ay, r = 895, 569, 21
+    hole = np.zeros((H, W), np.uint8)
+    cv2.circle(hole, (ax, ay), r, 255, -1)
+    c = cv2.inpaint(a, hole, 7, cv2.INPAINT_TELEA)
+    src = a[ay - 110 - r - 8:ay - 110 + r + 8, ax - 70 - r - 8:ax - 70 + r + 8]
+    mk = np.zeros(src.shape[:2], np.uint8)
+    cv2.circle(mk, (r + 8, r + 8), r, 255, -1)
+    c = cv2.seamlessClone(src, c, mk, (ax, ay), cv2.MIXED_CLONE)
+    print('elma', ax / W, ay / H)
+    tiers(c, 'newton', (0.0, 0.86), 80, mw=2304)
+    # Carpma ani: 4. resimdeki Newton'un tamami. Zemin 3. resimden kalir ki doku titremesin.
+    o = np.array([(110, 330), (150, 300), (290, 310), (340, 360), (385, 420), (380, 480), (320, 520), (330, 540), (400, 510), (465, 520), (470, 565), (435, 590),
+                  (470, 660), (540, 710), (630, 755), (625, 800), (580, 805), (565, 838), (470, 830), (390, 770), (330, 715), (200, 750), (140, 822), (20, 750),
+                  (85, 660), (85, 500), (105, 450), (105, 400)], np.float32) + (660, 560)
+    m = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(m, [np.int32(o)], 255)
+    m = cv2.GaussianBlur(cv2.dilate(m, np.ones((9, 9), np.uint8)).astype(np.float32) / 255, (0, 0), 7)
     ys, xs = np.where(m > 0.004)
     x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-    p = np.dstack([b, (np.clip(m * 1.1, 0, 1) * 255)]).astype(np.uint8)[y0:y1, x0:x1]
-    save(p, 'head', q=86, exact=True)
-    print('head', x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H, p.shape)
-    # elmanin arkasindan ciktigi yaprak obegi
-    X0, Y0, X1, Y1 = 900, 40, 1180, 320
-    c = a[Y0:Y1, X0:X1].astype(np.float32)
-    leaf = np.clip((c[..., 2] + c[..., 1] * 0.5 - c[..., 0] * 1.38 + 3) / 9, 0, 1)
-    leaf = cv2.GaussianBlur(cv2.morphologyEx(leaf, cv2.MORPH_CLOSE, np.ones((5, 5))), (0, 0), 0.9)
-    # yalniz elmanin onundeki yapraklar; kesitin kenari hic gorunmesin
-    ly, lx = np.mgrid[Y0:Y1, X0:X1].astype(np.float32)
-    leaf *= np.clip((86 - np.abs(lx - 1038)) / 22, 0, 1) * np.clip((ly - 118) / 22, 0, 1)
-    save(np.dstack([c, leaf * 255]).astype(np.uint8), 'leaf', q=88, exact=True)
-    print('leaf', X0 / W, Y0 / H, (X1 - X0) / W, (Y1 - Y0) / H)
-    man = cut(a, [(905, 345), (985, 335), (1070, 360), (1112, 430), (1105, 560), (1060, 640), (1130, 690), (1210, 790), (1300, 765), (1400, 730), (1440, 700), (1510, 722),
-                  (1440, 830), (1510, 870), (1560, 980), (1720, 1160), (1890, 1235), (1880, 1270), (1760, 1290), (1770, 1360), (1680, 1370), (1560, 1310),
-                  (1290, 1130), (1240, 1190), (1000, 1200), (900, 1230), (830, 1330), (610, 1210), (690, 1000), (720, 700), (760, 640), (830, 600), (840, 450)])
-    tree = cut(a, [(0, 100), (330, 270), (560, 0), (1200, 0), (1130, 90), (900, 160), (740, 300), (710, 480), (770, 640), (720, 1000), (600, 1290), (380, 1400),
-                   (170, 1290), (330, 1050), (430, 900), (420, 700), (340, 430), (0, 260)])
-    bough = poly([(1130, 60), (1360, 110), (1600, 200), (1900, 100), (2280, 180), (2260, 240), (2080, 300), (2170, 420), (2030, 560), (1880, 580), (1560, 420), (1350, 200)]).astype(np.float32) / 255
-    # yapraklar ve dallardaki elmalar bagli olduklari agacla birlikte hareket etsin
-    crown = poly([(0, 0), (900, 0), (900, 110), (720, 230), (560, 260), (300, 270), (330, 480), (290, 600), (0, 640)]).astype(np.float32) / 255
-    tree = np.maximum(tree, cv2.GaussianBlur(crown, (0, 0), 18))
-    ground = np.clip((yy - 0.66) / 0.34, 0, 1)
-    d = 0.02 + 0.12 * np.clip((yy - 0.6) / 0.1, 0, 1)
-    d = np.maximum(d, ground * 0.95 * np.clip((yy - 0.70 - 0.12 * np.clip((xx - 0.55) / 0.4, 0, 1)) / 0.06, 0, 1))
-    d = np.maximum(d, cv2.GaussianBlur(cv2.dilate(bough, np.ones((131, 131), np.uint8)), (0, 0), 40) * 0.42)
-    d = d * (1 - tree) + np.maximum(0.42, ground * 0.9) * tree
-    d = d * (1 - man) + np.maximum(0.60, ground * 0.95) * man
-    # yaprak obegi, elmanin dusus yolu ve bas ayni derinlikte: ustteki yaprak kesiti kaymasin
-    bump = np.exp(-(((xx - 0.387) / 0.052) ** 6 + ((yy - 0.14) / 0.135) ** 6))
-    d = d * (1 - bump) + 0.60 * bump
+    p = np.dstack([b, np.clip(m * 1.04, 0, 1) * 255]).astype(np.uint8)[y0:y1, x0:x1]
+    save(p, 'idea', q=86, exact=True)
+    print('idea', x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H, p.shape)
+    crown = poly([(40, 560), (50, 400), (230, 190), (470, 90), (820, 60), (1010, 150), (1190, 210), (1250, 330), (1200, 440), (1390, 510), (1390, 750), (1340, 840), (1270, 920),
+                  (1160, 870), (1050, 840), (860, 770), (790, 850), (720, 830), (560, 910), (430, 940), (270, 860), (80, 810), (40, 740)])
+    trunk = poly([(520, 740), (740, 740), (760, 950), (740, 1180), (780, 1380), (260, 1390), (540, 1170), (570, 1000)])
+    man = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(man, [np.int32(o)], 255)
+    # agac, elma ve Newton tek derinlikte: dusen elma ve degisen resim hic kaymaz
+    f = cv2.max(cv2.max(crown, trunk), man)
+    f = cv2.GaussianBlur(cv2.dilate(f, np.ones((31, 31), np.uint8)).astype(np.float32) / 255, (0, 0), 16)
+    hill = np.clip((yy - 0.62) / 0.06, 0, 1) * 0.16
+    near = 0.16 + 0.44 * np.clip((yy - 0.74 - 0.10 * np.clip((xx - 0.5) / 0.4, 0, 1)) / 0.10, 0, 1)
+    d = np.maximum(0.03 + hill, np.where(yy > 0.74, near, 0))
+    d = d * (1 - f) + 0.6 * f
+    d = np.maximum(d, 0.6 + 0.32 * np.clip((yy - 0.90) / 0.10, 0, 1) - (1 - np.clip((yy - 0.86) / 0.04, 0, 1)))
     save_depth(d, 'newton-depth')
 
 
@@ -210,25 +165,31 @@ def job_apple():
 
 
 def job_workshop():
-    a = load('6-atolye.jpeg')
-    tiers(a, 'workshop', (0.16, 1.0), 80)
-    man = cut(a, [(870, 250), (930, 180), (1010, 155), (1100, 175), (1165, 260), (1182, 420), (1175, 520), (1190, 580), (1220, 640), (1420, 620), (1460, 690), (1430, 790), (1420, 930),
-                  (1340, 990), (1240, 960), (1290, 1449), (640, 1449), (700, 1050), (660, 940), (680, 680), (720, 570), (810, 500), (840, 380)])
-    hands = poly([(1000, 780), (1100, 680), (1130, 630), (1400, 615), (1460, 670), (1440, 800), (1400, 930), (1300, 860), (1180, 760), (1060, 930), (960, 940)]).astype(np.float32) / 255
-    table = poly([(0, 1010), (330, 1000), (720, 1020), (1240, 1025), (1420, 1060), (1600, 1130), (1590, 1200), (1520, 1449), (0, 1449)]).astype(np.float32) / 255
-    d = 0.10 + 0.10 * np.clip((0.2 - xx) / 0.2, 0, 1) + 0.16 * np.clip((xx - 0.72) / 0.28, 0, 1)
-    d = np.maximum(d, np.clip((yy - 0.8) / 0.2, 0, 1) * 0.6)
-    scope = poly([(200, 880), (520, 670), (590, 720), (470, 850), (500, 1100), (300, 1130), (350, 900)]).astype(np.float32) / 255
-    d = np.maximum(d, cv2.GaussianBlur(scope, (0, 0), 8) * 0.5)
-    d = np.maximum(d, cv2.GaussianBlur(table, (0, 0), 10) * (0.35 + 0.6 * np.clip((yy - 0.7) / 0.3, 0, 1)))
-    d = d * (1 - man) + man * 0.6
-    d = np.maximum(d, cv2.GaussianBlur(hands, (0, 0), 30) * 0.8)
+    a = load('6-atolye-genis.jpeg')
+    h, w = a.shape[:2]
+    save(a, 'workshop-l', q=88)
+    save(a, 'workshop-m', (2560, round(2560 * h / w)), 84)
+    save(a, 'workshop-s', (2560, round(2560 * h / w)), 76)
+    k = w / 2576
+    pl = lambda pts, grow, soft: cv2.GaussianBlur(cv2.dilate(poly(pts, w, h, k), np.ones((grow, grow), np.uint8)).astype(np.float32) / 255, (0, 0), soft)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    x, y = x / w, y / h
+    d = 0.14 + 0.31 * np.clip((0.21 - x) / 0.06, 0, 1) + 0.12 * np.clip((x - 0.88) / 0.12, 0, 1)
+    d = np.maximum(d, np.clip((y - 0.80) / 0.20, 0, 1) * 0.6)
+    d = np.maximum(d, np.clip((0.14 - y) / 0.14, 0, 1) * 0.36)
+    for v, pts in [
+        (0.50, [(1845, 300), (2020, 300), (2030, 240), (2140, 290), (2160, 95), (2200, 95), (2210, 280), (2330, 225), (2340, 290), (2515, 275), (2500, 745), (2310, 745), (2380, 1080), (1940, 1040), (2010, 770), (1990, 705), (1835, 705)]),
+        (0.45, [(200, 310), (300, 320), (320, 420), (400, 390), (420, 260), (490, 235), (560, 260), (570, 370), (625, 410), (650, 640), (615, 730), (645, 830), (575, 860), (560, 1080), (480, 1080), (430, 1020), (330, 1070), (390, 980), (355, 810), (400, 600), (380, 510), (270, 470)]),
+        (0.70, [(625, 890), (700, 790), (880, 700), (870, 640), (950, 620), (1035, 690), (1035, 790), (1140, 790), (1140, 650), (1330, 650), (1330, 555), (1565, 680), (1510, 800), (1620, 830), (1710, 675), (1825, 840), (1915, 900), (1870, 1104), (690, 1104)]),
+    ]:
+        m = pl(pts, 45, 16)
+        d = d * (1 - m) + v * m
     save_depth(d, 'workshop-depth')
 
 
 def job_room():
     a = load('7-tuval.jpeg')
-    tiers(a, 'room', (0.0, 1.0), 80, sh=1080)
+    tiers(a, 'room', (0.0, 1.0), 80, sh=1080, mw=2240)
     easel = poly([(664, 357), (1062, 357), (1062, 232), (1092, 232), (1092, 298), (1250, 298), (1262, 80), (1310, 80), (1325, 298), (1480, 298), (1482, 232), (1512, 232), (1512, 357),
                   (1914, 357), (1914, 973), (1537, 973), (1537, 1075), (1545, 1395), (1035, 1395), (1037, 973), (664, 973)]).astype(np.float32) / 255
     table = poly([(0, 1160), (560, 1140), (740, 1150), (1000, 1320), (985, 1449), (0, 1449)]).astype(np.float32) / 255

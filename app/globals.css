@@ -5,3 +5,49 @@ body {
   background: #050404;
   overflow-x: clip;
 }
+
+/* Işığın durakları: yazı huzmenin üstünde durur, ince bir çizgi onu ışığa bağlar. */
+.station {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5em;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font-caslon), Georgia, serif;
+  font-size: clamp(1.5rem, 1rem + 1.5vw, 2.75rem);
+  line-height: 1.1;
+  color: #fbf3e4;
+  text-shadow: 0 0 1.2em rgb(0 0 0 / 0.7);
+}
+.station::after {
+  content: '';
+  width: 1px;
+  height: var(--lead, 9lvh);
+  background: linear-gradient(rgb(251 243 228 / 0), rgb(251 243 228 / 0.85));
+}
+
+.project {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: var(--font-caslon), Georgia, serif;
+  font-size: clamp(1.0625rem, 0.6rem + 1.55vw, 2.75rem);
+  line-height: 1.1;
+}
+
+.still-words {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25em 1.5em;
+  padding: 3em 1em 2em;
+  font-family: var(--font-caslon), Georgia, serif;
+  font-size: clamp(1.125rem, 0.8rem + 1.2vw, 2rem);
+  color: #fbf3e4;
+  background: linear-gradient(rgb(5 4 4 / 0), rgb(5 4 4 / 0.85) 60%);
+}

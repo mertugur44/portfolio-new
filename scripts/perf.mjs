@@ -27,7 +27,7 @@ const r = await page.evaluate(() => {
   const q = (p) => +f[Math.floor(f.length * p)].toFixed(1);
   const c = document.querySelector('canvas');
   return { kare: f.length, ortFps: +(1000 / (f.reduce((a, b) => a + b, 0) / f.length)).toFixed(1), p50: q(0.5), p95: q(0.95), p99: q(0.99), enUzun: q(0.9999), over33ms: f.filter((x) => x > 33).length,
-    nerede: all.filter((x) => x[0] > 33).map((x) => +((x[1] / (document.documentElement.scrollHeight - innerHeight)) * 14.8).toFixed(1)), uzunGorev: window.__long, sonCozunurluk: `${c.width}x${c.height}`, sonKonum: scrollY };
+    nerede: all.filter((x) => x[0] > 33).map((x) => +((x[1] / (document.documentElement.scrollHeight - innerHeight)) * 10.3).toFixed(1)), uzunGorev: window.__long, sonCozunurluk: `${c.width}x${c.height}`, sonKonum: scrollY };
 });
 console.log(size, JSON.stringify({ ...start, ...r }, null, 0));
 await browser.close();
