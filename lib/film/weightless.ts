@@ -3,7 +3,7 @@ import { BANDS } from './bands';
 import { PLANETS, THINGS } from './bodies';
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_AT, SKILL_END, T } from './timeline';
+import { ALL_AT, ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_END, STEP, T, TOUR, TOUR_END } from './timeline';
 
 const ASPECT = 16 / 9;
 /** Masadaki elma: oda resminde ortası, masaya değdiği y ve boyu; dokusunda gövdenin altı ve girilen kabuk noktası. */
@@ -18,8 +18,20 @@ const SPARKS = 320;
 /** Her gezegene toplanan renkli yıldız tozu. */
 const TINTED = 60;
 const STARS = 260;
-/** Gezegenler uzaktan yakına: çizim sırası. */
-const FAR_FIRST = PLANETS.map((_, i) => i).sort((a, b) => PLANETS[b].z - PLANETS[a].z);
+/** Turda kameranın yolu, durak cinsinden: her durakta ağırlaşır ama hiç durmaz, sonunda sönümlenir. */
+const EASE = 0.7;
+const REST = 0.6;
+const travel = (t: number) => {
+  const x = (t - TOUR) / STEP;
+  if (x < 0) return x * (1 + EASE);
+  if (x < 6) return x + (EASE * Math.sin(2 * Math.PI * x)) / (2 * Math.PI);
+  return 6 + REST * (1 - Math.exp((-(x - 6) * (1 + EASE)) / REST));
+};
+/** Gelen gezegenin kameraya uzaklığı, durağına u kala: durakta 1, yanımızdan geçerken 0. */
+const coming = (u: number) => 1 + 0.8 * u - 0.4 * u * u;
+/** Durağından ayrılanın uzaklaşma payı: sıradaki gelene kadar yolun çoğunu alır, sonra ağırca sürer. */
+const leaving = (u: number) => 0.13 * u + 0.8 * ramp(u, -0.25, 1.05) - 0.8 * ramp(0, -0.25, 1.05);
+const CLOSEST = 0.16;
 
 const softMin = (a: number, b: number, p: number) => (a ** -p + b ** -p) ** (-1 / p);
 const fract = (x: number) => x - Math.floor(x);
@@ -29,6 +41,8 @@ interface Body {
   y: number;
   size: number;
   alpha: number;
+  /** Gezegenin göğün mavisine karışma payı. */
+  far?: number;
 }
 
 /**
@@ -63,7 +77,7 @@ export class Weightless {
       const planet = i < PLANETS.length;
       let ax = -1.5 * push[q] - 1.7 * push[q + 2];
       let ay = -1.5 * push[q + 1] - 1.7 * push[q + 3];
-      if (hand.on && (planet ? t > SKILL_AT : t > LIFT + 0.4) && t < FALL_IN + 0.2) {
+      if (hand.on && (planet ? t > TOUR : t > LIFT + 0.4) && t < FALL_IN + 0.2) {
         const b = planet ? this.planet(t, i) : this.thing(t, i - PLANETS.length);
         if (b) {
           const dx = b.x - hand.x;
@@ -108,13 +122,13 @@ export class Weightless {
     const { W, H, tall } = this.f;
     const cover = Math.max(H, W / ASPECT);
     const drift = T.skyZ(t);
-    if (t < REVEAL) return { x: W * (0.5 + 0.13 * T.turn(t)), y: H / 2, h: cover * 1.12 * drift, m: drift ** 0.45, g: 1 };
+    if (t < REVEAL) return { x: W / 2, y: H / 2, h: cover * 1.12 * drift, m: drift ** 1.4, g: 1 };
     const cam = this.cam(t);
     const c = cam.at(DOME.x, DOME.y);
     // elmaya girerken gök uzakta kalır, oda kadar büyümez
     const into = cam.z ** 0.75;
     const g = softMin((tall ? 0.43 : 0.46) * cam.back, 1, 6) * into;
-    return { ...c, h: cover * softMin(0.76 * cam.back, 1.12, 8) * drift * into, m: g * drift ** 0.45, g };
+    return { ...c, h: cover * softMin(0.76 * cam.back, 1.12, 8) * drift * into, m: g * drift ** 1.4, g };
   }
 
   /** Elmaya girilen noktanın oda resmindeki yeri. */
@@ -138,43 +152,53 @@ export class Weightless {
 
   // ---------------------------------------------------------------- gezegenler ve eşyalar
 
-  /** Altısı birlikte okunurken gezegenin yeri ve yarıçapı. */
-  private home(i: number): Pt & { r: number } {
+  /** Gezegenin turdaki durağı: ekran pikseli. */
+  private stop(i: number): Pt & { r: number } {
     const { W, H, open, tall } = this.f;
-    const [x, y, r] = tall ? PLANETS[i].tall : PLANETS[i].wide;
+    const [x, y, r] = PLANETS[i].stop[tall ? 1 : 0];
     return { x: x * W, y: y * (tall ? open : H), r: r * (tall ? Math.min(W, open * 0.5) : Math.min(H, W * 0.62)) };
   }
   private gap() {
     return this.f.H * (this.f.tall ? 0.013 : 0.022);
   }
 
-  /** Gerçek perspektif: her gezegen kendi uzaklığında durur, geri çekilen kameradır. */
+  /**
+   * Gerçek perspektif: gezegen yanımızdan geçer, durağına yerleşir, sonra uzaklaştıkça küçülerek gökteki yerine gider.
+   * Yeri de boyu da uzaklığın tersiyle değişir; kamera hiç ileri gitmez.
+   */
   private planet(t: number, i: number): Body {
-    const { W, H, tall, time } = this.f;
-    const D = T.retreat(t);
-    const { z } = PLANETS[i];
-    const h = this.home(i);
-    const q = i * 4;
-    // başta kamera ilk gezegenin önündedir; çekilirken yana da kayar ve onu köşesine bırakır
-    const red = this.home(0);
-    const k = ramp(D, 0.24, 0.95);
-    const rx = lerp((tall ? -0.12 : -0.21) * W, red.x - W / 2, k);
-    const ry = lerp((tall ? -0.12 : 0.02) * H, red.y - H / 2, k);
-    const far = z + D;
-    const w = Math.max(far, 0.07);
-    // uzaktakiler, bakış yönü dönerken yana daha çok kayar
-    const x = ((h.x - W / 2) * (z + 1) - (red.x - W / 2) + rx * D) / w + (T.turn(t) * W * z) / w;
-    const y = ((h.y - H / 2) * (z + 1) - (red.y - H / 2) + ry * D) / w;
+    const { W, H, open, tall, time } = this.f;
+    const at = this.stop(i);
+    const u = travel(t) - 0.5 - i;
+    const [hx, hy, hr] = PLANETS[i].home[tall ? 1 : 0];
+    const end = hr / PLANETS[i].stop[tall ? 1 : 0][2];
+    const gone = u < 0 ? 0 : leaving(u) / leaving(5.5 + REST - i);
+    const d = u >= 0 ? 1 + (1 / end - 1) * gone : i ? coming(u) : Math.max(0.36, 1 + 0.5 * u);
+    const q = 1 / Math.max(d, CLOSEST);
+    let x = at.x - W / 2;
+    let y = at.y - H / 2;
+    if (u < 0) {
+      // gelirken kadrajın dışından, kendi yanından girer
+      x = x * q + (i ? Math.sign(x) * W * (tall ? 0.75 : 0.5) * ramp(-u, 0.16, 0.75) : 0);
+      y *= q;
+    } else {
+      const k = (q - end) / (1 - end);
+      x = lerp(hx * W - W / 2, x, k);
+      y = lerp(hy * (tall ? open : H) - H / 2, y, k);
+    }
     const c = t < REVEAL ? { x: W / 2, y: H / 2, g: 1 } : this.sky(t);
     const bob = H * 0.005 * c.g;
     // odada gökteki takım kubbenin açıklığına biraz daha iner ki en üstteki kesilmesin
     const low = (tall ? 0 : 0.045) * H * (1 - Math.min(1, c.g));
-    const look = (H * 0.011 * c.g) / Math.max(w, 0.5);
+    const look = H * 0.011 * c.g * Math.min(q, 1.4);
+    const p = i * 4;
     return {
-      x: c.x + x * c.g + Math.sin(time * 0.31 + i * 2.1) * bob - this.f.ptrX * look + this.push[q],
-      y: c.y + low + y * c.g + Math.cos(time * 0.24 + i * 1.3) * bob - this.f.ptrY * look + this.push[q + 1],
-      size: ((h.r * (z + 1)) / w) * c.g,
-      alpha: far > 0.07 ? 1 : 0,
+      x: c.x + x * c.g + Math.sin(time * 0.31 + i * 2.1) * bob - this.f.ptrX * look + this.push[p],
+      y: c.y + low + y * c.g + Math.cos(time * 0.24 + i * 1.3) * bob - this.f.ptrY * look + this.push[p + 1],
+      size: at.r * q * c.g,
+      alpha: d > CLOSEST ? 1 : 0,
+      // turda arkada kalanlar iyice solar ki tek bir gezegen öne çıksın; toplu görünümde açılırlar
+      far: range(1 - end, 0.45, 0.85) * gone + 1.0 * ramp(u, 0.3, 0.95) * (1 - ramp(t, TOUR_END - 0.12, TOUR_END + 0.3)),
     };
   }
 
@@ -235,44 +259,37 @@ export class Weightless {
   /** Yetenek yazısının sol kenarı ve düşey ortası, ekran pikseli. */
   private label(t: number, i: number): Pt {
     const { W, tall, scale } = this.f;
-    const b = this.planet(t, i);
-    const off = b.size * PLANETS[i].reach + this.gap();
-    if (tall && !i) {
-      // dikey ekranda ilk gezegenin yanı dardır: yazı altından başlar, gezegen küçüldükçe yanına döner
-      const [w, h] = this.boxes[0] ?? [0, 0];
-      const a = (Math.PI / 2) * ramp(b.size / this.home(0).r, 1.12, 1.6);
-      const x = b.x + Math.cos(a) ** 0.6 * (off + (w * scale) / 2) - (w * scale) / 2;
-      return { x: clamp(x, W * 0.05, Math.max(W * 0.05, W * 0.95 - w * scale)), y: b.y + Math.sin(a) ** 0.6 * (off + (h * scale) / 2) };
+    const [w, h] = (this.boxes[i] ?? [0, 0]).map((v) => v * scale * this.big(t));
+    const { reach, left } = PLANETS[i];
+    if (t < TOUR_END) {
+      // durakta yazı gezegenle birlikte kaymaz, boş yanda durup okunur; yalnız belli belirsiz süzülür
+      const at = this.stop(i);
+      const right = at.x < W / 2;
+      const slide = (right ? -1 : 1) * W * 0.014 * (travel(t) - 0.5 - i);
+      if (tall) return { x: (right ? Math.min(W * 0.3, W * 0.93 - w) : W * 0.09) + slide, y: at.y + at.r + this.gap() * 2 + h / 2 };
+      const off = at.r * Math.min(reach, 1.5) + this.gap() * 1.6;
+      return { x: (right ? at.x + off : at.x - off - w) + slide, y: at.y };
     }
-    return { x: PLANETS[i].left[tall ? 1 : 0] ? b.x - off - (this.boxes[i]?.[0] ?? 0) * scale : b.x + off, y: b.y };
+    const b = this.planet(t, i);
+    const off = b.size * reach + this.gap();
+    return { x: left[tall ? 1 : 0] ? b.x - off - w : b.x + off, y: b.y };
   }
 
-  /** Yazı, gezegeni kadraja yerleşip yazının tamamı ekrana sığınca belirir. */
+  /** Durakta yazı büyük gezegenin yanında biraz iridir. */
+  private big(t: number) {
+    return t < TOUR_END ? (this.f.tall ? 1.15 : 1.3) : 1;
+  }
+
+  /** Yazının görünürlüğü: turda yalnız kendi durağında, sonra altısı birlikte. */
   private shown(t: number, i: number) {
-    const on = ramp(t, SKILL_AT, SKILL_AT + 0.13) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
-    if (on <= 0) return 0;
-    const { W, H, scale } = this.f;
-    const b = this.planet(t, i);
-    if (!b.alpha) return 0;
-    const at = this.label(t, i);
-    const [w, h] = this.boxes[i] ?? [0, 0];
-    const half = (h * scale) / 2;
-    let room = Math.min(at.x, W - at.x - w * scale, at.y - half, H - at.y - half);
-    // başka bir gezegenin önüne düşüyorsa da bekler
-    for (let j = 0; j < PLANETS.length; j++) {
-      if (j === i) continue;
-      const o = this.planet(t, j);
-      const dx = Math.max(at.x - o.x, 0, o.x - at.x - w * scale);
-      const dy = Math.max(at.y - half - o.y, 0, o.y - at.y - half);
-      if (o.alpha) room = Math.min(room, Math.hypot(dx, dy) - o.size);
-      if (j > i) continue;
-      // iki yazı karşılaşırsa sonraki, ötekinin çekilmesini bekler
-      const p = this.label(t, j);
-      const [pw, ph] = this.boxes[j] ?? [0, 0];
-      room = Math.min(room, Math.max(p.x - at.x - w * scale, at.x - p.x - pw * scale, Math.abs(p.y - at.y) - half - (ph * scale) / 2));
+    if (t < TOUR_END) {
+      const s = (t - TOUR) / STEP - i;
+      // dikey ekranda son ikisi aşağı, yazılarının üstünden uzaklaşır: yazı önce çekilir
+      const off = this.f.tall && i > 3 ? 0.76 : 0.87;
+      return ramp(s, 0.06, 0.2) * (1 - ramp(s, off, off + 0.12));
     }
-    const settled = i ? (1 - ramp(b.size / this.home(i).r, 1.3, 1.75)) * ramp((W - b.x) / b.size, 0, 0.35) * ramp((H - b.y) / b.size, 0, 0.35) : 1;
-    return on * settled * ramp(room, 0, Math.min(H * 0.02, W * 0.025));
+    const at = ALL_AT + 0.018 * i;
+    return ramp(t, at, at + 0.12) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
   }
 
   /** Altı yetenek yazısı. */
@@ -281,7 +298,7 @@ export class Weightless {
     return PLANETS.map((_, i) => {
       const a = k * this.shown(t, i);
       const p = a > 0 ? this.label(t, i) : { x: 0, y: 0 };
-      return { x: p.x / scale, y: p.y / scale, a };
+      return { x: p.x / scale, y: p.y / scale, a, s: this.big(t) };
     });
   }
 
@@ -297,7 +314,8 @@ export class Weightless {
     if (t >= BURST) {
       // gök, yıldızlar ve gezegenler odanın arkasındadır; kubbe ile teleskop onları kendiliğinden örter
       this.heaven(t);
-      FAR_FIRST.forEach((i) => this.drawPlanet(t, i));
+      // önce gezilen daha uzaktadır, sıra kendiliğinden arkadan önedir
+      PLANETS.forEach((_, i) => this.drawPlanet(t, i));
       if (t > REVEAL) {
         this.room(t);
         const all = THINGS.map((_, i) => i).sort((a, b) => THINGS[b].depth - THINGS[a].depth);
@@ -439,7 +457,7 @@ export class Weightless {
     gl.uniform1f(p.u('uRoll'), pl.roll * Math.sin(f.time * 0.35 + i) * 2 + (this.push[i * 4] / f.H) * 1.2);
     // ilki kendi renginde bir boya bulutundan doğar, yüzeyi giderek netleşir
     gl.uniform1f(p.u('uForm'), i ? 1 : lerp(0.5, 1, ramp(t, BURST + 0.04, GATHER[0][1])));
-    gl.uniform1f(p.u('uFar'), range(pl.z, 0.2, 1.7));
+    gl.uniform1f(p.u('uFar'), b.far ?? 0);
     gl.uniform3fv(p.u('uGlow'), BANDS[i].light);
     const s = b.size * 2.4 * pl.reach;
     f.box(b.x, b.y, s, s, () => f.fill());

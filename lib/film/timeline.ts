@@ -15,29 +15,19 @@ import { track, zoomTrack } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 16.4  uzay: renkler dağılır, ilk gezegenin yanı başındayız
- * 16.4 – 17.1  kamera geri çekilir, öteki beşi uzaklıklarına göre birer birer kadraja girer
- * 17.1 – 18.6  altı yetenek birlikte okunur, çekiliş ağırca sürer
- * 18.6 – 19.5  çekiliş sürer: gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
- * 19.5 – 19.7  oda sakin
- * 19.7 – 21.5  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır
- * 21.1 – 22.0  (ALONE) masada yalnız elma kalır, oda loşlaşır, yıldız ışığı onda toplanır
- * 22.0 – 22.5  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
- * 22.5 – 22.9  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
- * 22.9 – 23.4  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
- * 23.4 – 24.2  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 24.2 – 24.9  müze kapalıdır: loş, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
+ * 15.7 – 16.0  uzay: renkler dağılır, ilk gezegenin yanı başındayız
+ * 16.0 – 19.0  gezegen turu: kamera hep geri gider; altı durak, her birinde tek gezegen ve tek yazı
+ * 19.0 – 20.1  altısı birlikte, yazılarıyla
+ * 20.0 – 21.1  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
+ * 21.2 – 22.9  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır
+ * 22.5 – 23.1  (ALONE) masada yalnız elma kalır, oda loşlaşır, yıldız ışığı onda toplanır
+ * 23.1 – 23.7  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 23.7 – 24.1  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
+ * 24.1 – 24.6  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
+ * 24.6 – 25.4  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
+ * 25.4 – 26.1  müze kapalıdır: karanlık, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
  */
 export { TOTAL };
-/** Gözlem odası bölümünün bittiği an. */
-export const APPLE_END = 22.49;
-/** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
-const E = APPLE_END;
-export const HANG = E + 0.45;
-/** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
-export const WALL_AT = E + 1.75;
-/** Plakanın sağ vidasının düştüğü an. */
-export const DROP = WALL_AT + 0.14;
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
@@ -57,20 +47,32 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-/** Renk tozunun her gezegene toplandığı aralık. İlki patlamanın içinden belirir, ötekiler kadraja girerken. */
-export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => (i ? [BURST + 0.3 + 0.07 * i, BURST + 0.95 + 0.07 * i] : [BURST + 0.02, BURST + 0.5]));
-/** İlk yetenek yazısının belirdiği an ve hepsinin birlikte söndüğü an. */
-export const SKILL_AT = BURST + 0.42;
-export const SKILL_END = BURST + 2.84;
+/** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Altı durak eşittir. */
+export const TOUR = BURST + 0.28;
+export const STEP = 0.5;
+export const TOUR_END = TOUR + 6 * STEP;
+/** Renk tozunun her gezegene toplandığı aralık: ilki patlamanın içinden, ötekiler durağına gelirken. */
+export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => (i ? [TOUR + STEP * (i - 0.35), TOUR + STEP * (i + 0.45)] : [BURST + 0.02, BURST + 0.5]));
+/** Turdan sonra altı yazının birlikte yeniden belirdiği ve söndüğü an. */
+export const ALL_AT = TOUR_END + 0.04;
+export const SKILL_END = BURST + 4.4;
 /** Odanın kenarlardan kadraja girmeye başladığı an. */
-export const REVEAL = BURST + 2.7;
+export const REVEAL = SKILL_END - 0.14;
 /** Sessizliğin bitip eşyaların titremeye başladığı an. Önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar kalkar. */
-export const LIFT = BURST + 4.0;
+export const LIFT = REVEAL + 1.3;
 /** Masada yalnız elmanın kaldığı, odanın loşlaşıp ışığın onda toplandığı aralık. */
-export const ALONE: [number, number] = [LIFT + 1.4, LIFT + 1.8];
+export const ALONE: [number, number] = [LIFT + 1.3, LIFT + 1.62];
 /** Elmaya girişin başladığı an. */
-export const FALL_IN = LIFT + 2.25;
-
+export const FALL_IN = LIFT + 1.95;
+/** Gözlem odası bölümünün bittiği an. */
+export const APPLE_END = FALL_IN + 0.52;
+/** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
+const E = APPLE_END;
+export const HANG = E + 0.45;
+/** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
+export const WALL_AT = E + 1.75;
+/** Plakanın sağ vidasının düştüğü an. */
+export const DROP = WALL_AT + 0.14;
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
 export const STOP_FADE = 0.12;
@@ -79,7 +81,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, BURST + 2.2, LIFT + 0.95, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -123,11 +125,7 @@ export const T = {
   // patlama, uzay ve gözlem odası
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
 /** Göğün kendisi: baştan sona yavaşça uzaklaşır. */
-  skyZ: zoomTrack([[BURST, 1.34], [BURST + 0.6, 1.17], [BURST + 1.5, 1.06], [SKILL_END, 1.0], [FALL_IN, 0.99]]),
-  /** Kameranın ilk gezegene uzaklığı: yanı başından başlar, altısı da görünene dek çekilir, sonra ağırca sürer. */
-  retreat: zoomTrack([[BURST, 0.17], [BURST + 0.45, 0.235], [BURST + 0.66, 0.29], [BURST + 1.0, 0.58], [BURST + 1.3, 0.92], [BURST + 1.6, 0.985], [SKILL_END, 1.02], [REVEAL + 1.1, 1.03], [FALL_IN, 1.035]]),
-  /** Aynı çekilişte kameranın yana dönüşü (ekran eni): başta yalnız ilk gezegene bakar, dönerken ötekiler sırayla kadraja girer. */
-  turn: track([[BURST, 1], [BURST + 0.52, 0.95], [BURST + 0.95, 0.42], [BURST + 1.36, 0]]),
+  skyZ: zoomTrack([[BURST, 1.4], [TOUR_END, 1.05], [REVEAL, 1.0], [FALL_IN, 0.99]]),
   /** Oda, son duruşuna göre kaç kat yakında: önce kubbenin dibindeyiz, geri çekiliriz. */
   obsBack: zoomTrack([[REVEAL, 17], [REVEAL + 0.26, 7], [REVEAL + 0.55, 2.5], [REVEAL + 0.82, 1.3], [REVEAL + 1.1, 1.02], [FALL_IN, 1]]),
   obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.03], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),

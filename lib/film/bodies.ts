@@ -88,24 +88,22 @@ export interface Planet {
   r: number;
   /** Halkasıyla birlikte kapladığı yer, yarıçapın katı. */
   reach: number;
-  /** Altısı birlikte okunurken yeri (ekranın enine ve boyuna oran) ve yarıçapı. Hiçbiri ötekiyle aynı hizada değildir. */
-  wide: readonly [number, number, number];
-  /** Dikey ekranda yeri ve yarıçapı (ekranın enine oran). */
-  tall: readonly [number, number, number];
-  /** Uzaklığı: ilk gezegen 0, kameranın okuma anındaki yeri -1. Küçükse daha yakındır, kamerayla daha hızlı kayar. */
-  z: number;
-  /** Yazısı hangi yanında: geniş ve dikey ekranda. */
+  /** Turdaki durağı: ekrandaki yeri ve yarıçapı (geniş: ekranın boyuna, dikey: enine oran). Yazı boş kalan yanda durur. */
+  stop: readonly [readonly [number, number, number], readonly [number, number, number]];
+  /** Altısı birlikteyken yeri ve yarıçapı; odada da aynı yerleşim görünür. */
+  home: readonly [readonly [number, number, number], readonly [number, number, number]];
+  /** Altısı birlikteyken yazısı solunda mı: geniş ve dikey ekranda. */
   left: readonly [boolean, boolean];
   spin: number;
   roll: number;
 }
 
-/** Sıra BANDS ve SKILLS ile aynıdır: kırmızı, turuncu, sarı, yeşil, mavi, mor. */
+/** Sıra BANDS ve SKILLS ile aynıdır: kırmızı, turuncu, sarı, yeşil, mavi, mor. Tur da bu sıradadır. */
 export const PLANETS: Planet[] = [
-  { at: [0.18955, 0.27315], r: 0.19296, reach: 1, wide: [0.14, 0.33, 0.135], tall: [0.2, 0.125, 0.15], z: 0, left: [false, false], spin: 0.05, roll: 0 },
-  { at: [0.49981, 0.27315], r: 0.19329, reach: 1, wide: [0.87, 0.415, 0.09], tall: [0.26, 0.43, 0.1], z: 0.45, left: [true, false], spin: 0.06, roll: 0.02 },
-  { at: [0.80688, 0.27216], r: 0.167, reach: 1.72, wide: [0.46, 0.13, 0.057], tall: [0.8, 0.272, 0.062], z: 1.7, left: [false, true], spin: 0, roll: 0.03 },
-  { at: [0.18955, 0.72421], r: 0.19263, reach: 1, wide: [0.765, 0.735, 0.17], tall: [0.89, 0.588, 0.186], z: -0.3, left: [true, true], spin: -0.05, roll: 0.02 },
-  { at: [0.49981, 0.72421], r: 0.19263, reach: 1, wide: [0.36, 0.555, 0.073], tall: [0.12, 0.742, 0.076], z: 0.95, left: [false, false], spin: 0.07, roll: 0 },
-  { at: [0.81064, 0.72421], r: 0.19279, reach: 1, wide: [0.235, 0.86, 0.1], tall: [0.68, 0.885, 0.12], z: 0.2, left: [false, true], spin: -0.06, roll: 0.02 },
+  { at: [0.18955, 0.27315], r: 0.19296, reach: 1, stop: [[0.29, 0.52, 0.34], [0.36, 0.35, 0.38]], home: [[0.13, 0.25, 0.085], [0.15, 0.1, 0.085]], left: [false, false], spin: 0.05, roll: 0 },
+  { at: [0.49981, 0.27315], r: 0.19329, reach: 1, stop: [[0.71, 0.48, 0.34], [0.64, 0.36, 0.38]], home: [[0.72, 0.17, 0.076], [0.2, 0.36, 0.09]], left: [false, false], spin: 0.06, roll: 0.02 },
+  { at: [0.80688, 0.27216], r: 0.167, reach: 1.72, stop: [[0.3, 0.47, 0.22], [0.42, 0.36, 0.235]], home: [[0.4, 0.13, 0.052], [0.82, 0.225, 0.055]], left: [false, true], spin: 0, roll: 0.03 },
+  { at: [0.18955, 0.72421], r: 0.19263, reach: 1, stop: [[0.72, 0.52, 0.35], [0.65, 0.35, 0.4]], home: [[0.86, 0.45, 0.13], [0.86, 0.48, 0.14]], left: [true, true], spin: -0.05, roll: 0.02 },
+  { at: [0.49981, 0.72421], r: 0.19263, reach: 1, stop: [[0.7, 0.45, 0.28], [0.35, 0.37, 0.33]], home: [[0.5, 0.58, 0.07], [0.27, 0.68, 0.085]], left: [false, false], spin: 0.07, roll: 0 },
+  { at: [0.81064, 0.72421], r: 0.19279, reach: 1, stop: [[0.29, 0.41, 0.3], [0.62, 0.36, 0.36]], home: [[0.2, 0.72, 0.16], [0.23, 0.87, 0.16]], left: [false, false], spin: -0.06, roll: 0.02 },
 ];
