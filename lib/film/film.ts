@@ -7,7 +7,7 @@ import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -16,10 +16,11 @@ const IDEA_RECT = [0.24516369, 0.5542328, 0.24330357, 0.38558201];
 /** Düşen elma: x, dalda durduğu y, başa değdiği y. */
 const FRUIT = [0.33296, 0.3765, 0.5835];
 const FRUIT_SIZE = 0.0246;
-/** Elmanın düşerken döndüğü açı, hızlanma payı ve başa değince dönüşün sönme süresi. */
-const TURN = -0.96;
-const SPEEDUP = 1.6;
-const SETTLE = 0.12;
+/** Elmanın düşerken attığı tam tur ve bunun daldan başa kadar olan payı. */
+const TURN = -2 * Math.PI;
+const FALLING = 0.75;
+/** Başa değdikten sonra kalan çeyreğin sürdüğü zaman: dönüş, çarpma anındaki hızından düzgün yavaşlayarak durur. */
+const SETTLE = ((1 - FALLING) / FALLING) * (HIT - DROP_AT);
 const HILITE = [0.6838 - 0.5, 0.3844 - 0.5];
 /** Işığın yolu, 6. resimde x, y, derinlik: delik, prizmanın sol yüzü, sağ yüzü. */
 const LIGHT_A = [0.0899, 0.319, 0.45] as const;
@@ -581,12 +582,19 @@ export class Film {
   }
 
   /**
-   * Elmanın kendi etrafında dönüşü: dalda 0, düştükçe hızlanır, başa değince küçük sekmede söner. Hep aynı yöne, toplam ~76 derece.
-   * Geri sarmada film geri okunduğu için aynı dönüşü tersten yapar.
+   * Elmanın kendi etrafında dönüşü, hep aynı yöne: düştüğü yol kadar döner (daldan başa 270 derece),
+   * kalan çeyreği küçük sekmede yavaşlayarak tamamlar. Kameraya gelirken dimdiktir ve dönmez.
    */
   turn(t: number) {
-    if (t <= HIT) return TURN * T.fall(t) ** SPEEDUP;
-    return TURN * (1 + ((SPEEDUP * SETTLE) / (HIT - DROP_AT)) * (1 - Math.exp((HIT - t) / SETTLE)));
+    if (t <= HIT) return TURN * FALLING * T.fall(t) ** 2;
+    const left = 1 - range(t, HIT, HIT + SETTLE);
+    return left > 0 ? TURN * (1 - (1 - FALLING) * left * left) : 0;
+  }
+
+  /** Aynı turun tersi: geri sarmada elma başın üstünde dik durur, yükseldikçe döner, dala yine dik oturur. */
+  private unturn(t: number) {
+    const f = T.fall(t) / T.fall(T.back(HANG));
+    return f < 1 ? TURN * f * f : 0;
   }
 
   /** Dalındaki ya da düşmekte olan elma. hook: kapanışta takıldığı dal altı. */
@@ -597,7 +605,7 @@ export class Film {
     return {
       at: cam.at(x, lerp(hook?.y ?? FRUIT[1], FRUIT[2], f * f)),
       px: FRUIT_SIZE * cam.h,
-      rot: this.turn(t),
+      rot: hook ? this.unturn(t) : this.turn(t),
     };
   }
   /** Çayırdaki bir yerin ekrandaki konumu. */
@@ -648,27 +656,32 @@ export class Film {
     this.box(at.x, at.y, px * 1.45, px * 1.45, () => this.fill());
   }
 
-  /** Elma sekip kameraya gelir; parlak noktası ekranın ortasına, yani deliğin yerine oturur. */
-  private flyingApple(t: number) {
+  /** Elma sekip kameraya gelir. Büyüdükçe parlak noktası ekranın ortasına, yani deliğin yerine yürür. */
+  private flight(t: number) {
     const { W, H, tall } = this;
     const from = this.newtonCam(t).at(FRUIT[0], FRUIT[2]);
     const start = FRUIT_SIZE * this.newtonCam(HIT).h;
     const unit = tall ? W * 1.5 : H;
     const px = T.appleSize(t) * lerp(start / 0.042, unit, ramp(t, HIT, 4.45));
-    const e = ramp(t, HIT, 4.6);
+    const near = range(px, start, T.appleSize(HOLE) * unit);
     // başa değince tek küçük sekme, sonra dosdoğru kameraya
     const up = range(t, HIT, 4.4);
     const hop = 6.75 * up * (1 - up) ** 2 * H * 0.055;
+    return { px, x: lerp(from.x, W * 0.5 - HILITE[0] * px, near), y: lerp(from.y, H * 0.5 - HILITE[1] * px, near) - hop };
+  }
+
+  private flyingApple(t: number) {
+    const at = this.flight(t);
     // elma dönse de parlak noktası ışığa bakan yerinde kalır (APPLE gölgelendiricisi)
-    const at = { x: lerp(from.x, W * 0.5 - HILITE[0] * px, e), y: lerp(from.y, H * 0.5 - HILITE[1] * px, e) - hop };
-    this.apple(at, px, this.turn(t), ramp(t, HIT, 4.4), ramp(t, 4.5, 5.0), 1 - ramp(t, 4.9, 5.06));
+    this.apple(at, at.px, this.turn(t), ramp(t, HIT, 4.4), ramp(t, 4.5, 5.0), 1 - ramp(t, 4.9, 5.06));
   }
 
   /** Elmanın parlak noktası ile kepenkteki delik aynı ışıktır. */
   private hole(t: number) {
     const { gl, H } = this;
     const cam = this.shopCam(t);
-    const at = t < HOLE ? { x: this.W / 2, y: H / 2 } : cam.at(LIGHT_A[0], LIGHT_A[1], LIGHT_A[2]);
+    const f = this.flight(Math.min(t, HOLE));
+    const at = t < HOLE ? { x: f.x + HILITE[0] * f.px, y: f.y + HILITE[1] * f.px } : cam.at(LIGHT_A[0], LIGHT_A[1], LIGHT_A[2]);
     const px = T.appleSize(t) * (this.tall ? this.W * 1.5 : H);
     const j = ramp(t, 4.7, 5.0);
     if (at.x < -H * 0.4) return;

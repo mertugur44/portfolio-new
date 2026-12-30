@@ -179,7 +179,7 @@ export class Finale {
     const at = { x: lerp(near.x, goal.at.x, w), y: lerp(near.y, goal.at.y, w) };
     // elma önde, çayır arkada: ikisi ayrı hızla uzaklaşır
     f.newton(u, { zoom: (px / goal.px) ** 0.42, to: at, hook: HOOK, bare: true });
-    f.apple(at, px, goal.rot * ramp(e, 0.2, 1), 1 - ramp(e, 0.5, 1), 0, 1, 0.25 * (1 - ramp(e, 0.1, 0.8)));
+    f.apple(at, px, 0, 1 - ramp(e, 0.5, 1), 0, 1, 0.25 * (1 - ramp(e, 0.1, 0.8)));
   }
 
   /** Elmayla birlikte yerden dala dönen yaprak ve çimen kırıntıları. */

@@ -367,7 +367,7 @@ void main(){
   vec3 skin = t.rgb;
   if(uRot!=0.){
     // ışık elmayla dönmez: resimdeki parlama ve gölge kabuktan ayrılır, ışığa bakan yerine geri konur
-    float on = smoothstep(0.,.35,abs(uRot));
+    float on = smoothstep(0.,.35,2.*abs(sin(uRot*.5)));
     vec2 twin = vec2(1.-a.x,a.y+.05);
     float old = 1.-smoothstep(.50,1.,length((a-vec2(.665,.40))/vec2(.21,.18)));
     skin = mix(skin, texture(uApple,twin).rgb, old*on);

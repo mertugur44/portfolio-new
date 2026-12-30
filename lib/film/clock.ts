@@ -2,6 +2,7 @@
  * Kaydırma -> film saati. Soldaki kaydırılan ekran sayısı, sağdaki filmin o anki saati.
  * Işık yolculuğu (5.0 – 10.5) baştan sona aynı hızda akar ki üç durak eşit okunsun.
  * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Yalnız gezegen turu, kısa ekranda daha uzun yola yayılır.
+ * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar saat iki kat hızlanır: beklenmez.
  */
 /** Filmin son anı. */
 export const TOTAL = 26.16;
@@ -9,15 +10,17 @@ const START: [number, number][] = [
   [0, 0],
   [0.6, 0.85],
   [1.75, 2.6],
-  [3.9, 5],
-  [4.3335, 5.6],
-  [7.585, 10.1],
-  [7.874, 10.5],
-  [8.574, 11.2],
-  [11.474, 14.6],
-  [12.508, 15.72],
+  [1.84, 2.7],
+  [2.176, 3.45],
+  [3.564, 5],
+  [3.9975, 5.6],
+  [7.249, 10.1],
+  [7.538, 10.5],
+  [8.238, 11.2],
+  [11.138, 14.6],
+  [12.172, 15.72],
 ];
-const BURST_AT = 12.508;
+const BURST_AT = 12.172;
 
 /**
  * Okuma süresi kaydırılan piksele bağlıdır: 1230 piksel ve üstü boyda bir birim bir ekrandır, daha kısa ekranda
