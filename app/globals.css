@@ -190,13 +190,14 @@ body {
   position: absolute;
   inset: -22%;
   background: radial-gradient(closest-side, rgb(255 205 120 / 0.42), rgb(255 180 84 / 0.14) 55%, transparent);
-  opacity: var(--lit);
+  /* hiçbir zaman tam opak değil: Opening FULL */
+  opacity: calc(0.998 * var(--lit));
   pointer-events: none;
 }
 .contact svg {
   position: relative;
   height: var(--logo);
-  opacity: calc(0.42 + 0.58 * var(--lit));
+  opacity: calc(0.42 + 0.578 * var(--lit));
   overflow: visible;
   transition: filter 0.25s;
 }

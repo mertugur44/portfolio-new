@@ -899,6 +899,12 @@ export const COPY = HEAD + `
 uniform sampler2D uTex; uniform float uAlpha;
 void main(){ o = vec4(texture(uTex, gl_FragCoord.xy/uRes).rgb,1.)*uAlpha; }`;
 
+/** Küçük bir yüzeye çizilmiş olanı ekrana büyütür. */
+export const VEIL = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uPart;   // pikselden dokuya oran ve dokunun kullanılan son noktası
+void main(){ o = texture(uTex, min(gl_FragCoord.xy*uPart.xy, uPart.zw)); }`;
+
 export const DUST_VERT = `#version 300 es
 layout(location=0) in vec4 aP;   // x, y, boy, parlaklık
 layout(location=1) in vec3 aC;

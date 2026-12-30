@@ -62,6 +62,14 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
 /** Işıktaki toz ve bir kerede çizilebilen en çok zerre. */
 const MOTES = 320;
 const DUST = 640;
+/** Önceden ısıtılan anlar: her gölgelendirici ve her görsel en az birinde geçer. */
+const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.6, 23.9, 24.4, 24.8, 25.3, TOTAL];
+/** Açılış karesinin gölgelendiricileri. */
+const FIRST = ['earth', 'frame', 'museum', 'plaque', 'vignette'];
+/** Sahnelerin ekran kartına yükü: güçlü bir kartta, 2560 x 1230'da ölçülen süre (ms). Zayıf kartta sıradaki bölümü kestirmeye yarar. */
+const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], [20, 0.16], [21, 0.32], [23.6, 0.32], [24, 0.18], [26.2, 0.33]]);
+/** Zayıf kartta bulut katmanının ekrana oranı. */
+const HALF = 0.5;
 /** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
 const SMALL = 0.84;
 /** Plakanın eni / boyu. */
@@ -73,6 +81,14 @@ export interface Mark {
   a: number;
   /** Ölçek; verilmezse 1. */
   s?: number;
+}
+
+/** Ekran dışı çizim yüzeyi. */
+interface Surface {
+  id: WebGLTexture;
+  fbo: WebGLFramebuffer;
+  w: number;
+  h: number;
 }
 
 export interface FilmOptions {
@@ -138,13 +154,13 @@ export class Film {
     this.tex = createTextures(gl);
     // indirme, gölgelendiriciler derlenirken arkada sürer
     let ready = false;
-    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => Math.max(0, this.lastT), (done, total) => {
+    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => Math.max(0, this.lastT), new Promise((go) => (this.go = go)), (done, total) => {
       this.version++;
       if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
         ready = true;
         opt.onReady?.();
       }
-      if (done === total) this.warm();
+      if (done === total) this.warming = [...WARM];
     }).catch(() => undefined);
     this.p = {
       earth: program(gl, S.EARTH),
@@ -169,10 +185,11 @@ export class Film {
       beam: program(gl, S.BEAM),
       vignette: program(gl, S.VIGNETTE),
       copy: program(gl, S.COPY),
+      veil: program(gl, S.VEIL),
       dust: program(gl, S.DUST_FRAG, S.DUST_VERT),
     };
-    // hepsi başlatıldıktan sonra sorulur ki sürücü aynı anda derlesin
-    for (const p of Object.values(this.p)) p.check();
+    this.asleep = Object.keys(this.p);
+    this.clockGpu = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.plate = blankTexture(gl, [0, 0, 0, 255]);
     this.vao = gl.createVertexArray()!;
     this.dustVao = gl.createVertexArray()!;
@@ -197,6 +214,7 @@ export class Film {
     this.W = Math.max(1, Math.round(cssW * scale));
     this.H = Math.max(1, Math.round(cssH * scale));
     this.scale = scale;
+    this.part = 1;
     this.path = undefined;
     this.open = openH * scale;
     this.canvas.width = this.W;
@@ -211,11 +229,67 @@ export class Film {
     }
   }
 
+  /**
+   * Çizim çözünürlüğü, tuvalinkine oranla. 1'in altında sahne ayrı bir yüzeye çizilip büyütülür: tuvalin kendisi yeniden
+   * boyutlansa sürücü kuyruktaki kareleri bekler ve film takılırdı.
+   */
+  quality(k: number) {
+    const { canvas } = this;
+    this.scale *= k / this.part;
+    this.open *= k / this.part;
+    this.part = k;
+    this.W = Math.round(canvas.width * k);
+    this.H = Math.round(canvas.height * k);
+    this.cover = Math.max(this.H, this.W / ASPECT);
+    this.path = undefined;
+  }
+  private part = 1;
+  private stage?: Surface;
+  /** Sahnenin çizildiği yüzey; null: doğrudan tuval. */
+  private base: WebGLFramebuffer | null = null;
+  private surface(old: Surface | undefined, w: number, h: number): Surface {
+    if (old?.w === w && old.h === h) return old;
+    const { gl } = this;
+    if (old) {
+      gl.deleteTexture(old.id);
+      gl.deleteFramebuffer(old.fbo);
+    }
+    const id = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, id);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0);
+    return { id, fbo, w, h };
+  }
+  /** Bir yüzeyin sol alttan w x h'lik parçasını, o an bağlı yüzeyi (W x H) kaplayacak biçimde büyütür. */
+  private spread(s: Surface, w: number, h: number, W: number, H: number) {
+    const { gl } = this;
+    gl.viewport(0, 0, W, H);
+    const p = this.use('veil');
+    this.bind(p, 'uTex', s, 0);
+    gl.uniform4f(p.u('uPart'), w / s.w / W, h / s.h / H, (w - 0.5) / s.w, (h - 0.5) / s.h);
+    this.fill();
+  }
+  private present(t: number) {
+    const { gl, canvas } = this;
+    if (this.part === 1) return this.scene(t);
+    this.stage = this.surface(this.stage, canvas.width, canvas.height);
+    this.base = this.stage.fbo;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.base);
+    this.scene(t);
+    this.base = null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.spread(this.stage, this.W, this.H, canvas.width, canvas.height);
+  }
+
   /** Plakanın yazısını ekrandaki boyuna göre yeniden çizer; bire bir oturan yazı keskin kalır. */
   private etch() {
     const { gl } = this;
     const { ph } = this.hanging();
-    if (ph === this.etched) return;
+    if (ph === this.etched || !this.gate) return;
     this.etched = ph;
     void drawPlaque(PLAQUE, ph * PLAQUE_ASPECT, ph).then((c) => {
       if (ph !== this.etched || this.abort.signal.aborted || gl.isContextLost()) return;
@@ -243,16 +317,93 @@ export class Film {
     gl.deleteBuffer(this.dustBuf);
   }
 
-  /** Her sahneyi 1 piksele bir kez çizer: ilk gösterimde derleme/yükleme takılması olmaz. */
-  private warm() {
+  /** Isıtılmayı bekleyen anlar; önce gölgelendiriciler derlenince, sonra bütün görseller inince. */
+  private warming = [...WARM];
+  /** Henüz derlenmeye başlamamış gölgelendiriciler, sahnelerin sırasıyla. */
+  private asleep: string[] = [];
+  /**
+   * İlk kare çizilebilir mi? Açılışta yalnız ilk karenin gölgelendiricileri derlenir, ötekiler film sürerken kare başına
+   * bir tane (warm); hepsi birden başlatılınca sayfa çeyrek saniye donar.
+   */
+  ready(t: number) {
     const { gl } = this;
+    if (this.born >= 0) return true;
+    const now = t < 1 ? FIRST : Object.keys(this.p);
+    if (!this.gate) {
+      now.forEach((name) => this.p[name].start());
+      this.gate = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      return false;
+    }
+    // ekran kartı başlatılırken sorulan her şey sayfayı bekletir; önce onun sıraya yetiştiği görülür
+    if (gl.getSyncParameter(this.gate, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) return false;
+    if (!now.every((name) => this.p[name].ready())) return false;
+    this.go();
+    this.etch();
+    return true;
+  }
+  /** Görselleri ekran kartına göndermeye başlatır. */
+  private go = () => {};
+  private gate: WebGLSync | null = null;
+
+  /**
+   * Bir sahneyi 1 piksele çizer: sürücü asıl işi ilk çizimde yapar, o takılma sahne görünmeden atlatılır.
+   * Kare başına bir sahnedir ve asıl çizimden hemen önce gelir, üstü boyanır.
+   */
+  private warm() {
+    if (!this.warming.length) return;
+    if (this.asleep.length) return this.p[this.asleep.shift()!].start();
+    const all = Object.values(this.p);
+    if (!all.every((p) => p.ready())) return;
+    if (all.some((p) => p.check())) return;
+    const { gl, idea } = this;
+    // yaklaşılan sahne önce
+    const at = this.warming.reduce((a, b) => (Math.abs(b - this.lastT - 1) < Math.abs(a - this.lastT - 1) ? b : a));
+    this.warming.splice(this.warming.indexOf(at), 1);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
-    const { idea } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.6, 23.9, 24.4, 24.8, 25.3, TOTAL]) this.scene(t);
+    this.scene(at);
     this.idea = idea;
     gl.disable(gl.SCISSOR_TEST);
-    this.version++;
+  }
+
+  /** Ekran kartının hızı: aynı sahneyi güçlü bir kartın kaç katı sürede çizdiği (COST birimi). 0: bilinmiyor. */
+  private slowness = 0;
+  private clockGpu: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null;
+  private query: { id: WebGLQuery; cost: number } | null = null;
+  private tick = 0;
+  /** Ara sıra bir karenin ekran kartında ne kadar sürdüğünü ölçer; sonucu beklemez. */
+  private timed(t: number, draw: () => void) {
+    const { gl, clockGpu: ext, query } = this;
+    if (query && gl.getQueryParameter(query.id, gl.QUERY_RESULT_AVAILABLE)) {
+      const ms = gl.getQueryParameter(query.id, gl.QUERY_RESULT) / 1e6;
+      if (!gl.getParameter(ext!.GPU_DISJOINT_EXT) && ms > 0) {
+        const s = ms / query.cost;
+        this.slowness = this.slowness ? lerp(this.slowness, s, s < this.slowness ? 0.4 : 0.15) : s;
+      }
+      gl.deleteQuery(query.id);
+      this.query = null;
+    }
+    if (!ext || this.query || this.tick++ % 10) return draw();
+    const id = gl.createQuery()!;
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, id);
+    draw();
+    gl.endQuery(ext.TIME_ELAPSED_EXT);
+    this.query = { id, cost: this.cost(t) * this.part ** 2 };
+  }
+  /** Bulutlar yarı boyda çizilirken patlamanın yükü iner. */
+  private cost(t: number) {
+    const c = COST(t);
+    return this.easy && t > DIVE && t < BURST + 0.8 ? 0.3 + Math.max(0, c - 0.3) * HALF * HALF : c;
+  }
+  private get easy() {
+    return this.weak || this.slowness >= 4;
+  }
+  /** Bir bölümün en ağır karesinin tam çözünürlükte süreceği tahmini süre, ms. 0: bilinmiyor. */
+  expected(from: number, to: number) {
+    let most = 0;
+    for (let t = from; t <= to; t += 0.05) most = Math.max(most, this.cost(t));
+    return this.slowness * most;
   }
 
   /** t: filmin saati (0..TOTAL). ms: gerçek zaman. */
@@ -260,6 +411,7 @@ export class Film {
     const { gl } = this;
     this.now = ms;
     if (this.born < 0) this.born = ms;
+    this.warm();
     if (!this.opt.reduced) {
       this.time = ms / 1000;
       // iki poz üst üste binmesin: değiştiği kare, elmanın başa değdiği karedir
@@ -268,7 +420,7 @@ export class Film {
       this.after.step(t, ms - this.last);
       this.end.step(t, ms - this.last);
       this.last = ms;
-      this.scene(t);
+      this.timed(t, () => this.present(t));
       return;
     }
     // Hareketi azalt: duruşlar arasında zamanla yumuşak solma
@@ -290,7 +442,7 @@ export class Film {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     draw(this.still.from);
     const p = this.use('copy');
-    this.bind(p, 'uTex', { id: this.fboTex!, w: 1, h: 1, rect: [0, 0, 1, 1] }, 0);
+    this.bind(p, 'uTex', { id: this.fboTex! }, 0);
     gl.uniform1f(p.u('uAlpha'), f);
     this.fill();
   }
@@ -306,16 +458,45 @@ export class Film {
     return this.opt.reduced && (this.now - this.still.at < 800 || this.now - this.born < 1700);
   }
 
-  /** Kaydırmayı izleme yumuşaklığı (ms). Elma düşerken artar: tekerleğin kesik adımları düşüşe geçmez. */
-  ease(t: number) {
-    return 95 + 150 * ramp(t, 3.2, DROP_AT) * (1 - ramp(t, 4.1, 4.6));
+  /**
+   * Kameranın kaydırmayı ne kadar geriden izlediği (ms). coarse: kaydırma kesik adımlarla geliyor (tekerlek), 0..1.
+   * Elma düşerken artar: adımlar düşüşe geçmez.
+   */
+  lag(t: number, coarse: number) {
+    return lerp(lerp(80, 130, coarse), 165, ramp(t, 3.2, DROP_AT) * (1 - ramp(t, 4.1, 4.6)));
   }
 
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
   alive(t: number) {
+    if (this.warming.length) return true;
     if (this.opt.reduced) return this.fading;
     return t > 4.4 || (t > 1.25 && t < 3.3) || this.now - this.born < 2200;
   }
+
+  /**
+   * Yumuşak kenarlı, ekranı kat kat kaplayan bulutlar. Zayıf ekran kartında yarı boyda çizilip büyütülür:
+   * hepsi buğu olduğu için göze aynı görünür, işi dörtte bire iner.
+   */
+  soft(draw: () => void) {
+    const { gl } = this;
+    if (!this.easy) return draw();
+    const full = { W: this.W, H: this.H, scale: this.scale, open: this.open, cover: this.cover };
+    const W = Math.ceil(full.W * HALF);
+    const H = Math.ceil(full.H * HALF);
+    this.veil = this.surface(this.veil, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.veil.fbo);
+    Object.assign(this, { W, H, scale: full.scale * HALF, open: full.open * HALF, cover: full.cover * HALF });
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    draw();
+    Object.assign(this, full);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.base);
+    this.spread(this.veil, W, H, this.W, this.H);
+  }
+  private veil?: Surface;
+  /** Cihaz zayıf bulundu: çözünürlük düşürülmüştür. */
+  weak = false;
 
   private target() {
     if (this.fbo) return;
@@ -335,12 +516,13 @@ export class Film {
 
   use(name: string) {
     const p = this.p[name];
+    p.start();
     this.gl.useProgram(p.id);
     this.gl.uniform2f(p.u('uRes'), this.W, this.H);
     this.gl.uniform1f(p.u('uTime'), this.time);
     return p;
   }
-  bind(p: Program, name: string, t: Tex, unit: number) {
+  bind(p: Program, name: string, t: Pick<Tex, 'id'>, unit: number) {
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t.id);
@@ -424,7 +606,7 @@ export class Film {
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
     const cy = open * 0.045 + h / 2;
-    const ph = 4 * Math.round((Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.85) / 4);
+    const ph = 2 * Math.round((Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.85) / 2);
     return { w, h, cy, ph, py: Math.round((cy + h / 2 + open) / 2 - ph * 0.02) };
   }
 

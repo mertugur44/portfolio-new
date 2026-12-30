@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
-import { clock, ROOM_END, shareAt } from '@/lib/film/timeline';
+import { clock, ROOM_END, shareAt, TOTAL } from '@/lib/film/timeline';
+import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
 import { PLAQUE, SKILLS, STATIONS } from '@/lib/content';
@@ -15,11 +16,20 @@ import StillOpening from './StillOpening';
 
 /** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
 const MAX_PIXELS = 3_300_000;
-const STEPS = [1, 0.82, 0.66, 0.52];
+/** Zayıf cihazda çözünürlük bu basamaklarla iner; aralar küçüktür ki geçiş göze çarpmasın. */
+const STEPS = [1, 0.9, 0.81, 0.73, 0.65, 0.58, 0.52];
+/** Bir kare en çok bu kadar sürsün (ms): 50 kare. Ölçü, son WINDOW karenin ortancasıdır; tek takılma sayılmaz. */
+const SLOW = 20;
+const WINDOW = 24;
 /** Bölümlerin başladığı anlar. Ağır bir sahnede düşen çözünürlük yalnız o bölümde kalır; ötekiler tam çözünürlükle başlar. */
-const PARTS = [5, 15.1, 19.9, 23.7];
+const PARTS = [5, 15.1, 16.6, 19.9, 23.7];
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
+/** Görünen yazı tam opak yapılmaz: tarayıcı opak katman için ayrı bir çizim yolu hazırlarken takılır. Fark göze görünmez. */
+const FULL = 0.998;
+/** İlk karelerde yazılar bu saydamlıkla (göze görünmez) bir kez gerçekten çizilir: tarayıcının hazırlığı okunacakları ana kalmaz. */
+const PRIME = 0.004;
+const PRIMING = 24;
 
 /** Klavyeyle iletişime gelen kişi, bağlantının göründüğü yere, sayfanın sonuna götürülür. */
 const toEnd = () => {
@@ -64,12 +74,13 @@ export default function Opening() {
       return Math.max(w, (h * 16) / 9) * Math.min(devicePixelRatio, 2) > 1950 ? 'l' : 'm';
     };
 
-    /** Sayfanın kaydığı yerin film saati. */
-    const wanted = (box: DOMRect) => clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))), el.clientHeight || innerHeight);
+    /** Sayfanın kaydığı pay (0..1) ve bunun film saati. */
+    const scrolled = (box: DOMRect) => Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight)));
+    const clockOf = (share: number) => clock(share, el.clientHeight || innerHeight);
 
     let film: Film;
     try {
-      const start = wanted(sec.getBoundingClientRect());
+      const start = clockOf(scrolled(sec.getBoundingClientRect()));
       prefetch(tierFor(), start);
       film = new Film(el, { tier: tierFor(), reduced, start });
     } catch (e) {
@@ -83,21 +94,31 @@ export default function Opening() {
     const titles = tags.map((tag) => tag.querySelector('a'));
     const links = [...(contact.current?.children ?? [])] as HTMLElement[];
     let mask = '';
+    let primed = 0;
     const place = () => {
       // logolar plakanın arkasındadır: plaka nereyi örtüyorsa orası kesilir
       const nav = contact.current;
       const marks = film.marks();
       const last = marks[marks.length - 1];
-      if (nav && last.a > 0) {
+      const priming = !reduced && primed < PRIMING;
+      if (nav && (last.a > 0 || priming)) {
         const next = film.end.mask;
         if (next !== mask) nav.style.clipPath = mask = next;
-        nav.style.setProperty('--lit', (last.s ?? 1).toFixed(3));
+        nav.style.setProperty('--lit', (priming ? 1 - primed / PRIMING : (last.s ?? 1)).toFixed(3));
       }
+      if (priming) primed++;
       marks.forEach((m, i) => {
         const link = links[i - tags.length];
         const tag = tags[i] ?? link;
         if (!tag) return;
-        const a = Math.max(m.a, REST).toFixed(3);
+        if (priming && m.a <= 0) {
+          // kesirli yer ve ölçek: yazı kayarken kullanılacak yolun aynısı
+          tag.style.opacity = `${PRIME}`;
+          if (!link) tag.style.translate = `${innerWidth / 2 + primed * 0.37}px ${innerHeight / 2 + 0.41}px`;
+          if (!link) tag.style.scale = primed % 2 ? '1.004' : '1';
+          return;
+        }
+        const a = Math.min(FULL, Math.max(m.a, REST)).toFixed(3);
         if (tag.style.opacity !== a) tag.style.opacity = a;
         // sönük yazı tıklanmaz
         const title = titles[i];
@@ -111,17 +132,24 @@ export default function Opening() {
       });
     };
 
-    const steps = PARTS.map(() => 0).concat(0);
+    /** Her bölümün çözünürlük basamağı; -1: henüz girilmedi. */
+    const steps = [0, ...PARTS.map(() => -1)];
     let part = 0;
     let step = 0;
     let dirty = true;
+    /** Yeniden boyutlanan tuval boşalır; aynı karede yeniden çizilir ki boş kare görünmesin. */
+    let paint = () => {};
+    /** O anki basamağı uygular; yazıların yeri buna bağlı değildir. */
+    const tune = () => {
+      // zayıf cihazda havadaki eşyalar da azalır
+      film.after.light = step >= 3;
+      film.weak = steps.some((n) => n > 0);
+      film.quality(STEPS[step]);
+    };
     const fit = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
-      const s = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))) * STEPS[step];
-      // zayıf cihazda havadaki eşyalar da azalır
-      film.after.light = step >= 2;
-      film.resize(w, h, s, open.current?.clientHeight || h);
+      film.resize(w, h, Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))), open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
       const shelf = film.end.shelf;
@@ -139,7 +167,9 @@ export default function Opening() {
         const w = Math.max(0, ...[...(note?.querySelectorAll<HTMLElement>('h2, span') ?? [])].map((e) => e.offsetLeft + e.offsetWidth));
         return [w, note?.offsetHeight ?? 0];
       });
+      tune();
       dirty = true;
+      paint();
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -153,25 +183,90 @@ export default function Opening() {
     let drawn = -1;
     let version = -1;
     let last = 0;
+    const cam = new Spring();
+    let goal = -1;
+    let moved = 0;
+    /** Kaydırma kesik adımlarla mı geliyor (tekerlek, 1), kesintisiz mi (dokunmatik, 0)? */
+    let coarse = 0;
     const aim = { x: 0, y: 0 };
     const ptr = { x: 0, y: 0 };
-    let slow = 0;
-    let seen = 0;
-    /** Son basamaktan önceki kare süresi ve bölümde çözünürlüğün artık değiştirilmediği. */
-    let before = 0;
+    let times: number[] = [];
+    let skip = WINDOW;
+    /** Çözünürlük inmeden önceki basamak ve kare süresi; bölümde çözünürlüğün artık değiştirilmediği. */
+    let before = { step: 0, ms: 0 };
     const settled = new Set<number>();
+
+    const draw = (ms: number) => {
+      dirty = false;
+      drawn = t;
+      version = film.version;
+      film.pointer(ptr.x, ptr.y);
+      film.render(t, ms);
+      place();
+    };
+    paint = () => {
+      if (drawn >= 0) draw(last);
+    };
+    const turn = (to: number) => {
+      steps[part] = step = to;
+      times = [];
+      skip = 6;
+      tune();
+      dirty = true;
+    };
+    /** Bölümün en ağır karesi tahminen kaç ms sürer; ölçülemiyorsa 0. */
+    const expected = (n: number) => film.expected(n ? PARTS[n - 1] : 0, PARTS[n] ?? TOTAL);
+
+    /** Çözünürlüğü cihaza uydurur. */
+    const adapt = (raw: number) => {
+      const now = PARTS.filter((p) => t >= p).length;
+      if (now !== part) {
+        part = now;
+        times = [];
+        skip = 6;
+        before = { step: 0, ms: 0 };
+        // zayıf olduğu görülmüş cihazda yeni bölüm, orada takılmayı beklemeden uygun basamakla açılır
+        if (steps[part] < 0) steps[part] = film.weak || expected(part) > 22 ? STEPS.findIndex((s, i) => expected(part) * s * s < 15 || i === STEPS.length - 1) : 0;
+        if (steps[part] !== step) turn(steps[part]);
+        return;
+      }
+      if (settled.has(part) || raw > 400 || (skip > 0 && skip--)) return;
+      times.push(raw);
+      if (times.length < WINDOW) return;
+      const ms = times.sort((a, b) => a - b)[WINDOW >> 1];
+      times = [];
+      // ekran kartı boşta olduğu bilinen cihazda yavaşlığın nedeni çözünürlük değildir
+      const load = expected(part);
+      if (ms <= SLOW || (load > 0 && load < 8)) return;
+      if (!before.ms) before = { step, ms };
+      // indirmek işe yaramıyorsa (ekran zaten az kare gösteriyorsa ya da işlemci yetişemiyorsa) geri alınır
+      if (step - before.step >= 3 && ms > before.ms * 0.9) {
+        settled.add(part);
+        turn(before.step);
+      } else if (step < STEPS.length - 1) turn(step + 1);
+    };
+
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
       const raw = ms - last;
       const dt = Math.min(100, raw || 16);
-      last = ms;
       const box = sec.getBoundingClientRect();
-      if (box.bottom < 0) return;
-      const want = wanted(box);
+      if (box.bottom < 0) return void (last = ms);
+      const to = scrolled(box);
+      const far = Math.max(1, box.height - el.clientHeight);
+      const by = goal < 0 ? 0 : Math.abs(to - goal) * far;
+      goal = to;
+      // iki yanı durgun iri bir sıçrama, tekerleğin bir adımıdır
+      if (by > 45 && moved < by * 0.3) coarse = 1;
+      else coarse *= Math.exp(-dt / 500);
+      moved = by;
       // uzağa atlanınca (bağlantı, klavye, yenileme) aradaki film gösterilmez
-      if (t < 0 || reduced || Math.abs(want - t) > 4) t = want;
-      else t += (want - t) * (1 - Math.exp(-dt / film.ease(t)));
-      if (Math.abs(want - t) < 0.0004) t = want;
+      if (t < 0 || reduced || by > 3 * el.clientHeight) cam.jump(to);
+      else cam.step(to, dt, film.lag(t, coarse));
+      if (Math.abs(to - cam.at) * far < 0.25) cam.jump(to);
+      t = clockOf(Math.min(1, Math.max(0, cam.at)));
+
+      if (!film.ready(t)) return void (last = ms);
 
       const e = 1 - Math.exp(-dt / 260);
       const px = ptr.x;
@@ -179,41 +274,20 @@ export default function Opening() {
       ptr.x += (aim.x - ptr.x) * e;
       ptr.y += (aim.y - ptr.y) * e;
       const swayed = Math.abs(ptr.x - px) + Math.abs(ptr.y - py) > 0.0004;
+      last = ms;
 
-      if (!dirty && !swayed && t === drawn && version === film.version && !film.alive(t)) return;
-      dirty = false;
-      drawn = t;
-      version = film.version;
-      film.pointer(ptr.x, ptr.y);
-      film.render(t, ms);
-      place();
-
-      const now = PARTS.filter((p) => t >= p).length;
-      if (now !== part) {
-        part = now;
-        seen = slow = before = 0;
-        if (steps[part] !== step) {
-          step = steps[part];
-          fit();
-        }
+      if (!dirty && !swayed && t === drawn && version === film.version && !film.alive(t)) {
+        times = [];
         return;
       }
-      // Cihaz sürekli yetişemiyorsa çözünürlüğü bir basamak indir. Tek bir takılma sayılmaz; indirmek işe
-      // yaramıyorsa (ekran zaten az kare gösteriyorsa) geri alınır, görüntü boşuna bulanık kalmaz.
-      if (raw < 400 && ++seen > 20 && !settled.has(part)) {
-        const ms = Math.min(raw, 45);
-        slow = slow ? slow * 0.95 + ms * 0.05 : ms;
-        if (seen === 90 && before && slow > before * 0.9) {
-          step--;
-          settled.add(part);
-        } else if (seen > 90 && slow > 21 && step < STEPS.length - 1) {
-          before = slow;
-          step++;
-        } else return;
-        steps[part] = step;
-        seen = slow = 0;
-        fit();
+      try {
+        draw(ms);
+      } catch (e) {
+        console.warn('Gölgelendirici derlenemedi, durağan resimlere geçiliyor:', e);
+        setMode('stills');
+        return;
       }
+      if (!reduced) adapt(raw);
     };
     raf = requestAnimationFrame(loop);
 

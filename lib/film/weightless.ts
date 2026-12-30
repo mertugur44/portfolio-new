@@ -335,8 +335,11 @@ export class Weightless {
         all.forEach((i) => this.drawThing(t, i));
       }
     }
-    this.paint(t);
-    this.puffs(t);
+    if (t < BURST + 0.8)
+      this.f.soft(() => {
+        this.paint(t);
+        this.puffs(t);
+      });
     this.sparks(t);
   }
 

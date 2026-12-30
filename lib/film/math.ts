@@ -51,3 +51,24 @@ export function zoomTrack(points: [number, number][]): Track {
 }
 
 export type Pt = { x: number; y: number };
+
+/**
+ * Kritik sönümlü yay: hedefe, hızı hiç sıçramadan ve aşmadan yetişir. lag: geriden izleme süresi (ms).
+ * Kaydırma kesik adımlarla gelse de hareket süreklidir; kare süresi ne olursa olsun sonuç aynıdır.
+ */
+export class Spring {
+  at = 0;
+  private v = 0;
+  jump(to: number) {
+    this.at = to;
+    this.v = 0;
+  }
+  step(to: number, dt: number, lag: number) {
+    const w = 2 / lag;
+    const e = this.at - to;
+    const k = (this.v + w * e) * dt;
+    const f = Math.exp(-w * dt);
+    this.at = to + (e + k) * f;
+    this.v = (this.v - w * k) * f;
+  }
+}

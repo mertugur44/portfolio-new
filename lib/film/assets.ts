@@ -1,4 +1,4 @@
-import { blankTexture, upload, type Tex } from './gl';
+import { blankTexture, upload, uploadStrips, type Tex } from './gl';
 import { PLACEHOLDERS } from './placeholders';
 
 export type TexName =
@@ -117,7 +117,7 @@ async function decode(url: string, alpha: boolean, signal: AbortSignal, near: bo
 
 /**
  * Önce bütün sahnelerin minik kopyaları, sonra asıl görseller; sıra bakılan sahneden başlar.
- * GPU'ya yükleme kare başına bir tanedir; ilk kaydırmada takılma olmaz.
+ * Ekran kartına yükleme şerit şeritledir ve her karede en çok BUDGET kadar sürer; ilk kaydırmada takılma olmaz.
  */
 export async function loadTextures(
   gl: WebGL2RenderingContext,
@@ -125,26 +125,48 @@ export async function loadTextures(
   tier: Tier,
   signal: AbortSignal,
   now: () => number,
+  /** Ekran kartı hazır olunca çözülür; ondan önce gönderilen veri sayfayı bekletir. */
+  open: Promise<void>,
   onChange: (done: number, total: number) => void,
 ) {
   const entries = Object.entries(DEFS) as [TexName, Def][];
   const full = new Set<TexName>();
   let done = 0;
   const gate = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
-  let chain: Promise<void> = Promise.resolve();
+  /** Bir karede yüklemeye ayrılan süre (ms). Açılış karesi beklenirken kaydıracak bir şey yoktur, daha hızlı gidilir. */
+  const budget = () => (full.has('frame') && full.has('earth') ? 2 : 6);
+  let spent = 0;
+  const work = (step: () => unknown) => {
+    const s = performance.now();
+    const r = step();
+    spent += performance.now() - s;
+    return r;
+  };
+  const breathe = async () => {
+    if (spent < budget()) return;
+    await gate();
+    spent = 0;
+  };
+  let chain = open;
   const put = (name: TexName, src: ImageBitmap | HTMLImageElement, final: boolean) => {
     chain = chain.then(async () => {
       if (signal.aborted || gl.isContextLost() || (!final && full.has(name))) return;
       const d = DEFS[name];
       // ImageBitmap zaten ön çarpımlı gelir, <img> yüklenirken çarpılır
-      upload(gl, tex[name], src, !!d.alpha && !('close' in src));
+      if (final && 'close' in src) {
+        const strips = uploadStrips(gl, tex[name], src);
+        while (!work(() => strips.next().done)) {
+          await breathe();
+          if (signal.aborted || gl.isContextLost()) return;
+        }
+      } else work(() => upload(gl, tex[name], src, !!d.alpha && !('close' in src)));
       if (final) {
         full.add(name);
         tex[name].rect = d.rect?.(tier) ?? [0, 0, 1, 1];
         if ('close' in src) src.close();
         onChange(++done, entries.length);
-        await gate();
       } else onChange(done, entries.length);
+      await breathe();
     });
     return chain;
   };
