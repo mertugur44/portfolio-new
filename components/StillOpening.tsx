@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PLAQUE, PROJECTS, STATIONS } from '@/lib/content';
+import { PLAQUE, PROJECTS, QUESTION, SKILLS, STATIONS } from '@/lib/content';
 import ProjectNote from './ProjectNote';
+import SkillNote from './SkillNote';
 import StationNote from './StationNote';
 
 const STILLS: { id: string; file: string; note?: ReactNode }[] = [
@@ -29,6 +30,22 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
           </li>
         ))}
       </ul>
+    ),
+  },
+  {
+    id: 'gozlemevi',
+    file: 'observatory',
+    note: (
+      <>
+        <p className="still-question">{QUESTION}</p>
+        <ul className="still-projects">
+          {SKILLS.map((s) => (
+            <li key={s.field}>
+              <SkillNote skill={s} />
+            </li>
+          ))}
+        </ul>
+      </>
     ),
   },
 ];

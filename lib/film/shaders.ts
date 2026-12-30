@@ -277,7 +277,7 @@ void main(){
 export const APPLE = HEAD + `
 uniform sampler2D uApple, uDabs;
 uniform vec2 uCenter;
-uniform float uPx, uRot, uLight, uGloom, uAlpha;
+uniform float uPx, uRot, uLight, uGloom, uAlpha, uMoon;
 void main(){
   vec2 p = P();
   float cs = cos(uRot), sn = sin(uRot);
@@ -293,6 +293,8 @@ void main(){
   float r = length((a-vec2(.6839,.3844))*vec2(1.,1.15));
   float dark = 1.-uGloom*smoothstep(.02,.30,r+uGloom*.16);
   skin *= dark;
+  // gözlemevinde ay ışığı yukarıdan vurur, altı masanın gölgesinde kalır
+  skin *= mix(vec3(1.), mix(vec3(1.24,1.20,1.22), vec3(.34,.33,.44), smoothstep(.12,.98,a.y+(.5-a.x)*.22)), uMoon);
   o = vec4(skin,t.a)*uAlpha;
 }`;
 
@@ -515,6 +517,196 @@ void main(){
   v *= 1.-uRest*.93*smoothstep(-.10,.10,min(c0.x,c0.y)/max(1.,uCloth.w-uCloth.y));
   vec3 c = uColor*v + mix(uColor,vec3(1.),.6)*pow(v,2.4)*.22;
   o = vec4(c, sat(v*.25));
+}`;
+
+/** Ay ışığındaki gözlemevi. Gezegenler odaya kendi renklerini, yazılar yumuşak bir gölge bırakır. */
+export const OBSERVATORY = HEAD + PLANE + `
+uniform float uAmb, uTall, uUnit, uBeamW, uFruit;
+uniform vec4 uBeam;               // huzmenin çıktığı yer ve elmanın masaya değdiği nokta
+uniform vec4 uLamp[6];            // x, y, yarıçap, güç
+uniform vec3 uLight[6];
+uniform vec4 uNote[7];            // yazıların ortası ve yarı ölçüsü
+uniform float uShade[7];
+void main(){
+  vec2 p = P();
+  vec2 u = deepUv(flatUv(p));
+  float off = max(max(-u.x,u.x-1.),max(-u.y,u.y-1.));
+  vec3 raw = bristle(img(fold(u)).rgb,u)*exp(-max(off,0.)*4.);
+  float base = luma(raw);
+  // oda loş ve serin, yalnız ay ışığının değdiği yer aydınlık
+  vec3 c = raw*vec3(.80,.86,1.02)*uAmb;
+  // yarıktan masaya inen huzme
+  vec2 ax = uBeam.zw-uBeam.xy;
+  float s = (p.y-uBeam.y)/ax.y;
+  float x = (p.x-mix(uBeam.x,uBeam.z,s))/uBeamW;
+  float w = mix(.085,.215,sat(s));
+  float g = textureLod(uDabs, p/uUnit*vec2(.55,.32)+vec2(uTime*.006,-uTime*.009), 2.5).r;
+  float shaft = (1.-smoothstep(w*.25,w,abs(x)))*smoothstep(-.12,.12,s)*(1.-smoothstep(.92,1.22,s));
+  c += vec3(.46,.58,.86)*shaft*(.045+.11*g)*uAmb;
+  c += raw*shaft*vec3(.55,.62,.75)*.62;
+  // elmanın çevresindeki masa: ışık havuzu ve elmanın gölgesi
+  vec2 t = (p-uBeam.zw)/uFruit;
+  c += raw*vec3(.95,1.0,1.1)*exp(-dot(t*vec2(.42,1.5),t*vec2(.42,1.5)))*.62;
+  // yakından bakınca göz ışığa alışır: masa beyaza patlamaz
+  c *= mix(1.,.40,smoothstep(.12,1.0,uFruit/uUnit));
+  vec2 g1 = (t-vec2(-.01,-.045))*vec2(2.9,14.), g2 = (t-vec2(-.20,-.05))*vec2(1.5,8.);
+  c *= (1.-.92*exp(-dot(g1,g1)))*(1.-.55*exp(-dot(g2,g2)));
+  for(int i=0;i<6;i++){
+    if(uLamp[i].w<=0.) continue;
+    float d = max(length(p-uLamp[i].xy)-uLamp[i].z,0.)/uUnit;
+    c += (raw*1.5+.012)*uLight[i]*uLamp[i].w*exp(-d*d*60.)*.55;
+  }
+  float shade = 0.;
+  for(int i=0;i<7;i++){
+    if(uShade[i]<=0.) continue;
+    vec2 q = max(abs(p-uNote[i].xy)-uNote[i].zw*vec2(.85,.6),0.)/uUnit;
+    shade = max(shade, uShade[i]*exp(-dot(q,q)*330.));
+  }
+  c *= 1.-.80*shade;
+  o = vec4(c,1.);
+}`;
+
+/** Havada dönen eşya. */
+export const THING = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uRect, uTurn;        // dokudaki kutu; açının cos/sin'i, yana dönüşün cos/sin'i
+uniform vec2 uAt, uMoon;
+uniform float uScale, uLit, uAlpha;
+void main(){
+  vec2 q = (P()-uAt)/uScale;
+  vec2 dir = q/max(length(q),1e-4);
+  q = vec2(uTurn.x*q.x+uTurn.y*q.y, -uTurn.y*q.x+uTurn.x*q.y);
+  // yana dönen karton: enine daralır, bir kenarı uzaklaşır
+  float k = 1.+q.x*uTurn.w*1.1;
+  q = vec2(q.x/uTurn.z, q.y)*k;
+  vec2 uv = q*vec2(9./16.,1.);
+  if(abs(uv.x)>uRect.z*.5||abs(uv.y)>uRect.w*.5) discard;
+  vec4 t = texture(uTex, uRect.xy+uRect.zw*.5+uv);
+  if(t.a<.004) discard;
+  float side = dot(dir,uMoon)*smoothstep(0.,uRect.w*.5,length(q));
+  float lit = uLit*(1.+.34*side);
+  vec3 c = t.rgb*mix(vec3(.52,.62,.92), vec3(1.0,.98,.95), sat(lit*.95))*lit;
+  c += t.rgb*vec3(.5,.62,.9)*max(side,0.)*.16*uLit;
+  o = vec4(c,t.a)*uAlpha;
+}`;
+
+/** Gezegen: renk bulutunun içinden belirir, yüzeyi ağır ağır döner. */
+export const PLANET = HEAD + `
+uniform sampler2D uTex, uDabs;
+uniform vec3 uSrc, uGlow;         // dokudaki merkez ve yarıçap; çevresine yaydığı renk
+uniform vec2 uAt;
+uniform float uR, uRing, uSpin, uRoll, uForm, uAlpha;
+void main(){
+  vec2 d = (P()-uAt)/uR;
+  float r = length(d);
+  float cs = cos(uRoll), sn = sin(uRoll);
+  vec2 q = vec2(cs*d.x+sn*d.y, -sn*d.x+cs*d.y);
+  float a = 1.-smoothstep(1.-1.6/uR,1.,r);
+  if(uRing<.5 && r<1.){
+    float z = sqrt(1.-r*r);
+    vec3 n = vec3(q.x*cos(uSpin)+z*sin(uSpin), q.y, z*cos(uSpin)-q.x*sin(uSpin));
+    if(n.z<0.) n.xy = normalize(n.xy);
+    q = n.xy;
+  }
+  vec4 t = vec4(0.);
+  if(uRing>.5 ? max(abs(q.x)-1.82,abs(q.y)-1.02)<0. : r<1.)
+    t = textureLod(uTex, uSrc.xy+q*uSrc.z*.975*vec2(9./16.,1.), max(0.,log2(uSrc.z*float(textureSize(uTex,0).y)/uR)-.35));
+  if(uRing<.5) t = vec4(t.rgb/max(t.a,.5),1.)*a;
+  vec3 c = t.rgb*1.12;
+  // küre duygusu: yukarı sağdan ay ışığı, kenarda ince bir atmosfer
+  if(r<1.) c *= mix(.72,1.12,sat(.55-.5*dot(d,normalize(vec2(-.45,.8)))));
+  float rim = smoothstep(.72,1.,r)*step(r,1.);
+  c += uGlow*rim*.20*t.a*sat(.4+dot(d,vec2(.45,-.8)));
+  // boya bulutundan yavaşça yüzeye dönüşme
+  float n = textureLod(uDabs, d*.33+.2, 1.).r;
+  float form = smoothstep(n-.10,n+.22,uForm*1.35-.12);
+  c = mix(c+uGlow*t.a*.5, c, form)*form;
+  float alpha = t.a*form;
+  float halo = exp(-max(r-1.,0.)*3.4)*(1.-smoothstep(1.7,2.15,r))*(1.-t.a)*uForm;
+  c += uGlow*halo*.26;
+  o = vec4(c,alpha)*uAlpha;
+}`;
+
+/** Boya ve ışık bulutu: bulut kümelerinin fırça dokusu, tuvaldeki rengin tonlarıyla. */
+export const PUFF = HEAD + `
+uniform sampler2D uTex, uDabs;
+uniform vec2 uAt, uSize, uTurn, uDir;
+uniform vec3 uToneA, uToneB, uLight;
+uniform float uAlpha, uThin, uBlur, uHot;
+void main(){
+  vec2 p = P()-uAt;
+  vec2 q = vec2(uTurn.x*p.x+uTurn.y*p.y, -uTurn.y*p.x+uTurn.x*p.y)/uSize;
+  if(abs(q.x)>.5||abs(q.y)>.5) discard;
+  // merkezden dışa savrulurken kendi yönünde iz bırakır
+  vec2 v = vec2(uTurn.x*uDir.x+uTurn.y*uDir.y, -uTurn.y*uDir.x+uTurn.x*uDir.y)*uBlur;
+  vec4 t = texture(uTex,q+.5);
+  if(uBlur>.004) t = (t*1.4+texture(uTex,q+.5-v)*1.1+texture(uTex,q+.5-v*2.)*.8+texture(uTex,q+.5-v*3.2)*.5)/3.8;
+  float n = textureLod(uDabs,q*.8+.3,1.).r;
+  // kenarı boya gibi dağılır, kesik bir çizgi bırakmaz
+  float soft = 1.-smoothstep(.20,.50,length(q)+(n-.5)*.30);
+  float l = luma(t.rgb)/max(t.a,.02);
+  float a = t.a*soft;
+  a = smoothstep(uThin*.85, uThin*.85+.75, a*(.62+.55*n+.25*l));
+  if(a<.004) discard;
+  // yakında iri fırça izleri görünür
+  float stroke = textureLod(uDabs,q*2.1+.6,0.).r;
+  float m = l*.95+(n-.45)*.34+(stroke-.45)*.42;
+  vec3 c = mix(uToneA*.55, uToneB*1.04, smoothstep(.08,.78,m));
+  c += (uLight*.34+.05)*pow(sat(m),3.5);
+  // patlamanın kalbine bakan yüzü ışık alır, arkası kendi renginde koyulaşır
+  float face = clamp(dot(p,-uDir)/uSize.y*2.2,-1.,1.);
+  c *= 1.+uHot*.38*face;
+  c += uLight*uHot*(.10+.34*pow(sat(.5+.5*face),2.)*l);
+  o = vec4(c,1.)*a*uAlpha;
+}`;
+
+/** Patlama anında ekranı kaplayan boya: altı renk merkezden üzerimize akar, sonra ortadan yırtılıp açılır. */
+export const PAINT = HEAD + `
+uniform sampler2D uWall, uDabs, uStrokes;
+uniform vec3 uToneA[6], uToneB[6], uLight[6];
+uniform vec2 uSeat[6];
+uniform float uGrow, uOpen, uRush, uHot;
+void main(){
+  vec2 q = (P()-uRes*.5)/uRes.y;
+  float r = length(q), lr = log(r+.035);
+  float an = atan(q.y,q.x)/6.28318;
+  // merkezden dışa akan lif: açı boyunca tekrar eden dokular dikişsizdir
+  float flow = textureLod(uStrokes, vec2(an*3.+lr*.10, lr*.16-uRush*.30), 1.2).r;
+  float fine = textureLod(uDabs, vec2(an*5.-lr*.2, lr*.55-uRush*.85), 1.).r;
+  // üstümüze gelen boya kümeleri: iki kat, biri büyürken öbürü doğar
+  float body = 0.;
+  for(int k=0;k<2;k++){
+    float z = fract(uRush*.8+float(k)*.5);
+    float f = 1.-abs(2.*z-1.);
+    vec2 v = q/mix(.55,2.4,z*z)*vec2(9./16.,1.)+vec2(.5+.21*float(k),.5-.13*float(k))+(flow-.5)*.05;
+    v = abs(v); v = mix(v,2.-v,step(1.,v));
+    body += f*luma(textureLod(uWall,v,.6).rgb);
+  }
+  float n = body*.62+fine*.25+flow*.25;
+  // renkler: tuvaldeki yerlerinde, sınırlarda birbirine karışır
+  vec2 w = q+vec2(fine-.45,flow-.5)*.30+(textureLod(uDabs,q*.4+uRush*.07,2.5).rg-.45)*.35;
+  vec3 A = vec3(0.), B = vec3(0.), L = vec3(0.); float sum = 0.;
+  for(int i=0;i<6;i++){
+    vec2 d = w-uSeat[i];
+    float g = exp(-dot(d,d)*15.)+1e-5;
+    A += uToneA[i]*g; B += uToneB[i]*g; L += uLight[i]*g; sum += g;
+  }
+  A /= sum; B /= sum; L /= sum;
+  vec3 c = mix(A*.5, B*1.04, smoothstep(.24,.74,n));
+  c += L*.36*pow(sat(n*1.12),4.);
+  // patlamanın kalbi: renkler akkor olur
+  float rr = r*mix(1.,uRes.y/uRes.x,step(uRes.x,uRes.y));
+  float core = exp(-rr*rr*9.)+.35*exp(-rr*2.2)*smoothstep(.45,.8,fine);
+  c += (L*.75+vec3(1.,.86,.66)*.38)*core*uHot*(.35+.85*n);
+  float far = r/length(uRes/uRes.y*.5);
+  float in_ = smoothstep(0.,.30, uGrow*2.15-far*1.05-(1.-n)*.75);
+  // açılış: ince yerler önce erir, bulut ortadan kenarlara çekilir
+  float out_ = 1.-smoothstep(0.,.26, uOpen*2.0-far*.75-n*.95);
+  float a = in_*out_;
+  if(a<=0.) discard;
+  // yırtığın kenarı ışığı geçirir
+  c += L*.5*(1.-out_)*out_*2.;
+  o = vec4(c,1.)*a;
 }`;
 
 export const VIGNETTE = HEAD + `

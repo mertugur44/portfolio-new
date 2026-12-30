@@ -4,6 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
+  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -43,6 +44,10 @@ const DEFS: Record<TexName, Def> = {
   workshopDepth: { file: () => 'workshop-depth', fill: [190, 190, 190, 255] },
   room: { file: sized('room'), lq: 'room' },
   roomDepth: { file: () => 'room-depth', fill: [128, 128, 128, 255] },
+  observatory: { file: sized('observatory'), lq: 'observatory' },
+  observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
+  planets: { file: sized('planets'), alpha: true },
+  objects: { file: sized('objects'), alpha: true },
 };
 
 export type Textures = Record<TexName, Tex>;

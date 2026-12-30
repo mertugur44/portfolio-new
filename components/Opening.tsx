@@ -6,8 +6,9 @@ import { SCREENS } from '@/lib/film/clock';
 import { clock } from '@/lib/film/timeline';
 import type { Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { PLAQUE, STATIONS } from '@/lib/content';
+import { PLAQUE, QUESTION, SKILLS, STATIONS } from '@/lib/content';
 import ProjectNote from './ProjectNote';
+import SkillNote from './SkillNote';
 import StationNote from './StationNote';
 import StillOpening from './StillOpening';
 
@@ -63,7 +64,10 @@ export default function Opening() {
         if (!tag) return;
         const a = Math.max(m.a, REST).toFixed(3);
         if (tag.style.opacity !== a) tag.style.opacity = a;
-        if (m.a > 0) tag.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
+        if (m.a <= 0) return;
+        tag.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
+        const s = (m.s ?? 1).toFixed(4);
+        if (tag.style.scale !== s) tag.style.scale = s;
       });
 
     let step = 0;
@@ -75,6 +79,11 @@ export default function Opening() {
       film.resize(w, h, s, open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
+      const first = tags.length - SKILLS.length;
+      film.after.boxes = SKILLS.map((_, i) => {
+        const note = tags[first + i]?.firstElementChild as HTMLElement | null;
+        return [note?.offsetWidth ?? 0, note?.offsetHeight ?? 0];
+      });
       dirty = true;
     };
     fit();
@@ -138,9 +147,24 @@ export default function Opening() {
       aim.x = (e.clientX / innerWidth) * 2 - 1;
       aim.y = (e.clientY / innerHeight) * 2 - 1;
     };
+    // Eşyaları iten el: fare ya da parmak. Dinleyiciler edilgendir, kaydırmaya karışmaz.
+    const reach = (x: number, y: number, on: boolean) => {
+      if (reduced) return;
+      const r = el.getBoundingClientRect();
+      film.after.poke(x - r.left, y - r.top, on);
+    };
+    const hover = (e: PointerEvent) => e.pointerType === 'mouse' && reach(e.clientX, e.clientY, true);
+    const leave = () => film.after.poke(0, 0, false);
+    const touch = (e: TouchEvent) => e.touches[0] && reach(e.touches[0].clientX, e.touches[0].clientY, true);
     const lost = (e: Event) => e.preventDefault();
     const back = () => setLife((n) => n + 1);
     addEventListener('pointermove', move, { passive: true });
+    addEventListener('pointermove', hover, { passive: true });
+    document.addEventListener('pointerleave', leave);
+    addEventListener('touchstart', touch, { passive: true });
+    addEventListener('touchmove', touch, { passive: true });
+    addEventListener('touchend', leave, { passive: true });
+    addEventListener('touchcancel', leave, { passive: true });
     el.addEventListener('webglcontextlost', lost);
     el.addEventListener('webglcontextrestored', back);
     return () => {
@@ -148,6 +172,12 @@ export default function Opening() {
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('pointermove', move);
+      removeEventListener('pointermove', hover);
+      document.removeEventListener('pointerleave', leave);
+      removeEventListener('touchstart', touch);
+      removeEventListener('touchmove', touch);
+      removeEventListener('touchend', leave);
+      removeEventListener('touchcancel', leave);
       el.removeEventListener('webglcontextlost', lost);
       el.removeEventListener('webglcontextrestored', back);
       film.destroy();
@@ -167,7 +197,7 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar, ay ışığındaki bir gözlemevinde altı gezegene dönüşür. Eşyalar yerçekimsiz süzülürken masadaki elma hiç kıpırdamaz; kamera sonunda onun içine girer."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
@@ -179,6 +209,14 @@ export default function Opening() {
           {BANDS.map((b) => (
             <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
               <ProjectNote project={b.project} ink={b.ink} />
+            </li>
+          ))}
+          <li className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+            <p className="question">{QUESTION}</p>
+          </li>
+          {SKILLS.map((s) => (
+            <li key={s.field} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <SkillNote skill={s} />
             </li>
           ))}
         </ul>

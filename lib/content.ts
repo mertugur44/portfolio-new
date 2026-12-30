@@ -69,3 +69,20 @@ export const PROJECTS: Project[] = [
     tech: ['Open to Work'],
   },
 ];
+
+/** Gözlemevindeki soru ve gezegenlerin yanındaki yetenekler (sıra renklerin sırasıdır). */
+export const QUESTION = 'Ya yerçekimi olmasaydı?';
+
+export interface Skill {
+  field: string;
+  items: string[];
+}
+
+export const SKILLS: Skill[] = [
+  { field: 'Backend', items: ['Java', 'Spring Boot', 'Python', 'FastAPI', 'C#', 'ASP.NET Core'] },
+  { field: 'Veritabanı', items: ['SQL Server', 'PostgreSQL', 'Oracle PL/SQL', 'MySQL'] },
+  { field: 'Yapay Zekâ', items: ['RAG', 'AI Agents', 'LLM Fine-Tuning', 'TensorFlow'] },
+  { field: 'Frontend', items: ['React', 'Next.js', 'TypeScript', 'Tailwind CSS'] },
+  { field: 'Test', items: ['Playwright', 'Pytest', 'JUnit'] },
+  { field: 'DevOps', items: ['Docker', 'GitHub Actions'] },
+];

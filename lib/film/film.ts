@@ -2,10 +2,11 @@ import { createTextures, loadTextures, type Textures, type TexName, type Tier } 
 import { BANDS } from './bands';
 import { blankTexture, program, upload, type Program, type Tex } from './gl';
 import { drawPlaque } from './plaque';
+import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { FLIGHT, HIT, HITS, HOLE, PRISM, ROOM, SPREAD, STILLS, STOPS, STOP_FADE, SWAP, T, TOTAL } from './timeline';
+import { BURST, DIVE, FLIGHT, HIT, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -57,6 +58,8 @@ export interface Mark {
   x: number;
   y: number;
   a: number;
+  /** Ölçek; verilmezse 1. */
+  s?: number;
 }
 
 export interface FilmOptions {
@@ -67,29 +70,32 @@ export interface FilmOptions {
 
 /** Bütün sahneleri tek kamerayla çizen küçük WebGL2 çizici. Saat (t) kaydırmadan gelir. */
 export class Film {
-  private gl: WebGL2RenderingContext;
-  private tex: Textures;
+  gl: WebGL2RenderingContext;
+  tex: Textures;
   private p: Record<string, Program>;
   private vao: WebGLVertexArrayObject;
   private dustVao: WebGLVertexArrayObject;
   private dustBuf: WebGLBuffer;
   private dust = new Float32Array(DUST * 7);
-  private seeds = new Float32Array(DUST * 5);
+  seeds = new Float32Array(DUST * 5);
   private fbo: WebGLFramebuffer | null = null;
   private fboTex: WebGLTexture | null = null;
   private abort = new AbortController();
-  private W = 1;
-  private H = 1;
-  private scale = 1;
+  W = 1;
+  H = 1;
+  scale = 1;
   private cover = 1;
-  private tall = false;
-  private time = 0;
+  tall = false;
+  time = 0;
   private now = 0;
   private shakeAt = -1e9;
   private idea = 0;
   private lastT = 0;
   private ptr: Pt = { x: 0, y: 0 };
   private born = -1;
+  private dots_ = 0;
+  /** Tuvalden sonraki bölüm. */
+  readonly after = new Weightless(this);
   /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
   private open = 1;
   private plate: Tex;
@@ -115,6 +121,11 @@ export class Film {
       workshop: program(gl, S.WORKSHOP),
       glow: program(gl, S.GLOW),
       room: program(gl, S.ROOM),
+      observatory: program(gl, S.OBSERVATORY),
+      thing: program(gl, S.THING),
+      planet: program(gl, S.PLANET),
+      puff: program(gl, S.PUFF),
+      paint: program(gl, S.PAINT),
       beam: program(gl, S.BEAM),
       vignette: program(gl, S.VIGNETTE),
       copy: program(gl, S.COPY),
@@ -191,7 +202,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, TOTAL]) this.scene(t);
+    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.4, 18, 19.3]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
@@ -210,6 +221,8 @@ export class Film {
       this.idea = want > this.idea ? Math.min(1, this.idea + step) : Math.max(0, this.idea - step);
       this.prev = ms;
       this.lastT = t;
+      this.after.step(t, ms - this.last);
+      this.last = ms;
       this.scene(t);
       return;
     }
@@ -237,6 +250,7 @@ export class Film {
     this.fill();
   }
   private prev = 0;
+  private last = 0;
 
   /** Hareketi azalt açıkken solma sürüyor mu? */
   get fading() {
@@ -265,25 +279,25 @@ export class Film {
 
   // ---------------------------------------------------------------- yardımcılar
 
-  private use(name: string) {
+  use(name: string) {
     const p = this.p[name];
     this.gl.useProgram(p.id);
     this.gl.uniform2f(p.u('uRes'), this.W, this.H);
     this.gl.uniform1f(p.u('uTime'), this.time);
     return p;
   }
-  private bind(p: Program, name: string, t: Tex, unit: number) {
+  bind(p: Program, name: string, t: Tex, unit: number) {
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t.id);
     gl.uniform1i(p.u(name), unit);
   }
-  private fill() {
+  fill() {
     this.gl.bindVertexArray(this.vao);
     this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
   }
   /** Küçük parçalar için çizimi kendi kutusuyla sınırlar. */
-  private box(cx: number, cy: number, w: number, h: number, draw: () => void) {
+  box(cx: number, cy: number, w: number, h: number, draw: () => void) {
     const { gl } = this;
     if (gl.isEnabled(gl.SCISSOR_TEST)) return draw();
     const x0 = clamp(Math.floor(cx - w / 2), 0, this.W);
@@ -297,7 +311,7 @@ export class Film {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  private plane(p: Program, tex: TexName, depth: TexName | null, o: { fx: number; fy: number; ax: number; ay: number; h: number; aspect?: number; dolly?: number; d0?: number; shift?: number }) {
+  plane(p: Program, tex: TexName, depth: TexName | null, o: { fx: number; fy: number; ax: number; ay: number; h: number; aspect?: number; dolly?: number; d0?: number; shift?: number }) {
     const { gl } = this;
     const t = this.tex[tex];
     this.bind(p, 'uTex', t, 0);
@@ -334,12 +348,13 @@ export class Film {
     if (t < SWAP) this.earth(t);
     else if (t < HOLE) this.newton(t);
     else if (t < ROOM) this.workshop(t);
-    else this.room(t);
+    else if (t < BURST) this.room(t);
     if (t > 1.25 && t < 3.3) this.clouds(t);
     if (t >= HIT && t < 5.15) this.flyingApple(t);
     if (t > 4.3 && t < 9) this.hole(t);
-    if (t > PRISM) this.beams(t);
-    this.motes(t);
+    if (t > PRISM && t < DIVE + 0.2) this.beams(t);
+    if (t < DIVE + 0.5) this.motes(t);
+    if (t > DIVE) this.after.draw(t);
     const p = this.use('vignette');
     gl.uniform1f(p.u('uK'), t < 1 ? 0.12 : 0.3);
     // prizmadan sonra ekran tamamen kararır, tuval bu karanlığın içinden belirir
@@ -506,7 +521,7 @@ export class Film {
     }
   }
 
-  private apple(at: Pt, px: number, rot: number, light: number, gloom: number, alpha: number) {
+  apple(at: Pt, px: number, rot: number, light: number, gloom: number, alpha: number, moon = 0) {
     const { gl } = this;
     const p = this.use('apple');
     this.bind(p, 'uApple', this.tex.apple, 0);
@@ -517,6 +532,7 @@ export class Film {
     gl.uniform1f(p.u('uLight'), light);
     gl.uniform1f(p.u('uGloom'), gloom);
     gl.uniform1f(p.u('uAlpha'), alpha);
+    gl.uniform1f(p.u('uMoon'), moon);
     this.box(at.x, at.y, px * 1.45, px * 1.45, () => this.fill());
   }
 
@@ -613,11 +629,11 @@ export class Film {
 
   // ---------------------------------------------------------------- tuval
 
-  private roomCam(t: number) {
+  roomCam(t: number) {
     const { W, H, tall } = this;
     // dar pencerede tuval biraz daha yer kaplar ki yazılar okunsun
     const wide = tall ? 0.95 * W : Math.min(lerp(0.86, 0.72, range(W / H, 1.25, 1.6)) * W, 0.58 * H * CLOTH_ASPECT);
-    const h = (wide / (CANVAS[2] - CANVAS[0]) / ASPECT) * (tall ? Math.min(1.01, T.roomZ(t)) : T.roomZ(t));
+    const h = (wide / (CANVAS[2] - CANVAS[0]) / ASPECT) * (tall ? Math.min(1.01, T.roomZ(t)) : T.roomZ(t)) * T.dive(t);
     const fx = (CANVAS[0] + CANVAS[2]) / 2;
     const fy = (CANVAS[1] + CANVAS[3]) / 2;
     const ax = W / 2;
@@ -625,21 +641,21 @@ export class Film {
     const cw = h * ASPECT * (CANVAS[2] - CANVAS[0]);
     const flat = h * (CANVAS[3] - CANVAS[1]);
     // dikey ekranda bez, yazılara yer açmak için boyuna uzar
-    const ch = tall ? Math.max(flat, 0.66 * H) : flat;
-    return { fx, fy, ax, ay, h, dolly: 0.12 * range(t, ROOM, TOTAL), d0: 0.5, shift: 0.8 * ramp(t, ROOM, ROOM + 0.6), cw, ch, stretch: ch / flat };
+    const ch = tall ? Math.max(flat, 0.66 * H * T.dive(t)) : flat;
+    return { fx, fy, ax, ay, h, dolly: 0.12 * range(t, ROOM, ROOM_END), d0: 0.5, shift: 0.8 * ramp(t, ROOM, ROOM + 0.6), cw, ch, stretch: ch / flat };
   }
 
   /** Tuvalin son haldeki eni, CSS pikseli; yazı boyları buna göre verilir. */
   get cloth() {
-    return this.roomCam(TOTAL).cw / this.scale;
+    return this.roomCam(ROOM_END).cw / this.scale;
   }
 
-  private spot(i: number) {
+  spot(i: number) {
     return this.tall ? BANDS[i].spotTall : BANDS[i].spot;
   }
 
   /** Tuval üstündeki bir yerin (birim tuvalin boyu) ekrandaki konumu. */
-  private spotAt(cam: ReturnType<Film['roomCam']>, [x, y]: readonly number[]): Pt {
+  spotAt(cam: ReturnType<Film['roomCam']>, [x, y]: readonly number[]): Pt {
     return { x: cam.ax + x * cam.ch - cam.cw / 2, y: cam.ay + (y - 0.5) * cam.ch };
   }
 
@@ -650,11 +666,11 @@ export class Film {
     return this.hit(t, i) * (1 - ramp(t, HITS[i] + 0.04, HITS[i] + 0.3));
   }
   private shine(t: number) {
-    return ramp(t, HITS[5] + 0.2, TOTAL - 0.06);
+    return ramp(t, HITS[5] + 0.2, ROOM_END - 0.06);
   }
 
   private room(t: number) {
-    const { gl, H } = this;
+    const { gl } = this;
     const p = this.use('room');
     const cam = this.roomCam(t);
     this.plane(p, 'room', 'roomDepth', cam);
@@ -662,7 +678,7 @@ export class Film {
     gl.uniform1f(p.u('uStretch'), cam.stretch);
     this.bind(p, 'uStrokes', this.tex.strokes, 3);
     gl.uniform4fv(p.u('uCanvas'), CANVAS);
-    gl.uniform1f(p.u('uTall'), cam.h < H * 1.06 && this.tall ? 1 : 0);
+    gl.uniform1f(p.u('uTall'), this.tall ? 1 : 0);
     gl.uniform1f(p.u('uShine'), this.shine(t));
     gl.uniform1f(p.u('uAmb'), 0.05);
     BANDS.forEach((b, i) => {
@@ -729,7 +745,7 @@ export class Film {
       const to = this.spotAt(cam, this.spot(i));
       const fly = range(t, HITS[i] - FLIGHT, HITS[i]);
       const rest = ramp(t, HITS[i] + 0.04, HITS[i] + 0.34);
-      draw(i, o, to, H * 0.006, size, fly * fly * (1.7 - 0.7 * fly), 0.95 * (1 - 0.6 * rest), rest, H);
+      draw(i, o, to, H * 0.006, size, fly * fly * (1.7 - 0.7 * fly), 0.95 * (1 - 0.6 * rest) * (1 - ramp(t, ROOM_END + 0.15, DIVE + 0.15)), rest, H);
     });
   }
 
@@ -752,12 +768,12 @@ export class Film {
       const at = this.stopAt(t, i);
       return { x: at.x / scale, y: at.y / scale, a: on };
     });
-    const room = t > HITS[0] ? this.roomCam(t) : null;
+    const room = t > HITS[0] && t < DIVE + 0.3 ? this.roomCam(t) : null;
     BANDS.forEach((_, i) => {
       const at = room ? this.spotAt(room, this.spot(i)) : { x: 0, y: 0 };
-      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) : 0 });
+      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) * (1 - ramp(t, DIVE, DIVE + 0.24)) : 0, s: T.dive(t) });
     });
-    return out;
+    return out.concat(this.after.marks(t, k));
   }
 
   /** Durak yazısının sol alt köşesi: huzmenin üstündeki ya da ucunun sağındaki karanlık duvar. */
@@ -792,17 +808,11 @@ export class Film {
   /** Işığın içinde yüzen tozlar. */
   private motes(t: number) {
     const inShop = t < ROOM ? ramp(t, 5.1, 5.4) : 0;
-    const inRoom = t < ROOM ? 0 : 1;
+    const inRoom = t < ROOM ? 0 : 1 - ramp(t, DIVE, DIVE + 0.4);
     if (Math.max(inShop, inRoom) <= 0.001) return;
-    const { gl, W, H, dust, seeds, time } = this;
+    const { W, H, seeds, time } = this;
     const px = H / 900;
     const fr = (x: number) => x - Math.floor(x);
-    let n = 0;
-    const put = (x: number, y: number, s: number, a: number, c: readonly number[]) => {
-      if (x < -20 || y < -20 || x > W + 20 || y > H + 20 || a < 0.01) return;
-      dust.set([x, y, Math.max(2, s), a, c[0], c[1], c[2]], n * 7);
-      n++;
-    };
     if (inShop > 0) {
       const cam = this.shopCam(t);
       const a = this.along(cam, 0);
@@ -820,7 +830,7 @@ export class Film {
         const lit = Math.exp(-y * y * 1.6);
         const tw = 0.55 + 0.45 * Math.sin(time * (0.8 + seeds[q + 1] * 2) + i);
         const near = seeds[q + 3] ** 5;
-        put(a.x + dx * len * s - dy * y * w, a.y + dy * len * s + dx * y * w, (2.2 + 3 * seeds[q + 4] + near * 7) * px, inShop * lit * tw * (0.8 - near * 0.5), [0.95, 0.96, 1]);
+        this.put(a.x + dx * len * s - dy * y * w, a.y + dy * len * s + dx * y * w, (2.2 + 3 * seeds[q + 4] + near * 7) * px, inShop * lit * tw * (0.8 - near * 0.5), [0.95, 0.96, 1]);
       }
     } else {
       const cam = this.roomCam(t);
@@ -835,9 +845,21 @@ export class Film {
         const c = this.spotAt(cam, [x + (seeds[q + 2] - 0.5) * rx, y + (seeds[q + 3] - 0.5) * ry]);
         const tw = 0.5 + 0.5 * Math.sin(time * (0.7 + seeds[q + 1] * 2) + i);
         const l = BANDS[j].light;
-        put(lerp(o.x, c.x, s), lerp(o.y, c.y, s), (1.8 + 2.8 * seeds[q + 4]) * px, inRoom * tw * 0.5 * (1 - 0.7 * ramp(t, HITS[j], HITS[j] + 0.4)), [lerp(l[0], 1, 0.4), lerp(l[1], 1, 0.4), lerp(l[2], 1, 0.4)]);
+        this.put(lerp(o.x, c.x, s), lerp(o.y, c.y, s), (1.8 + 2.8 * seeds[q + 4]) * px, inRoom * tw * 0.5 * (1 - 0.7 * ramp(t, HITS[j], HITS[j] + 0.4)), [lerp(l[0], 1, 0.4), lerp(l[1], 1, 0.4), lerp(l[2], 1, 0.4)]);
       }
     }
+    this.dots();
+  }
+
+  /** Bir zerre ekler; dots() hepsini birden çizer. */
+  put(x: number, y: number, s: number, a: number, c: readonly number[]) {
+    if (x < -20 || y < -20 || x > this.W + 20 || y > this.H + 20 || a < 0.01 || this.dots_ >= DUST) return;
+    this.dust.set([x, y, Math.max(2, s), a, c[0], c[1], c[2]], this.dots_++ * 7);
+  }
+  dots() {
+    const { gl, W, H, dust } = this;
+    const n = this.dots_;
+    this.dots_ = 0;
     if (!n) return;
     const p = this.p.dust;
     gl.useProgram(p.id);

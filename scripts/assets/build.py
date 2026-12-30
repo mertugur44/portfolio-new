@@ -218,11 +218,165 @@ def job_clouds():
     save(cv2.imread(f'{RAW}/dabs.png', 0), 'dabs', (512, 512), 86)
 
 
+def job_objects():
+    """9-esyalar: sekiz esya, gri zemin tamamen atilir. Cam yari saydam kalir."""
+    e = load('9-esyalar.jpeg').astype(np.float32)
+    # zemin hafifce degisir; bos yerlerden yumusak bir yuzey cikarilir
+    far = np.abs(e - np.median(e[:60].reshape(-1, 3), 0)).max(2)
+    free = (cv2.dilate((far > 9).astype(np.uint8), np.ones((25, 25), np.uint8)) == 0).astype(np.float32)
+    den = cv2.GaussianBlur(free, (0, 0), 90)
+    bg = np.dstack([cv2.GaussianBlur(e[..., i] * free, (0, 0), 90) / np.maximum(den, 1e-4) for i in range(3)])
+    diff = e - bg
+    dist = np.sqrt((diff ** 2).sum(2))
+    sat = e.max(2) - e.min(2)
+    L = (e * [0.114, 0.587, 0.299]).sum(2)
+    Lb = (bg * [0.114, 0.587, 0.299]).sum(2)
+    k = W / 1600
+    box = lambda x0, y0, x1, y1: (slice(int(y0 * k), int(y1 * k)), slice(int(x0 * k), int(x1 * k)))
+    # zemin ve delikler: zeminle ayni renkte, genis ve duz bolgeler. Pirincteki acik parilti delik sayilmaz.
+    def ground(limit, flat, small, blur):
+        q, lab, st, _ = cv2.connectedComponentsWithStats((cv2.GaussianBlur(dist, (0, 0), blur) < limit).astype(np.uint8), connectivity=4)
+        mean = np.bincount(lab.ravel(), dist.ravel()) / np.maximum(np.bincount(lab.ravel()), 1)
+        ok = (st[:, 4] > small) & (mean < flat)
+        ok[0] = False
+        return ok[lab].astype(np.uint8)
+    hole = ground(24, 9, 70, 0.6)
+    # kucuk delikler (zincir, yarik, halka arasi) biraz farkli gri: renksizlik ayirt eder, pirinc parlaginda sari vardir
+    q, lab, st, _ = cv2.connectedComponentsWithStats(((cv2.GaussianBlur(sat, (0, 0), 0.6) < 13) & (L > 178)).astype(np.uint8), connectivity=4)
+    mean = np.bincount(lab.ravel(), sat.ravel()) / np.maximum(np.bincount(lab.ravel()), 1)
+    ok = (st[:, 4] > 8) & (mean < 9.5)
+    ok[0] = False
+    hole |= ok[lab].astype(np.uint8)
+    r = box(190, 470, 385, 655)
+    hole[r] = ground(11, 5.5, 160, 0.9)[r]
+    for r in [box(800, 100, 1220, 415), box(410, 485, 820, 830)]:
+        q, lab = cv2.connectedComponents(hole[r])
+        hole[r] = (lab == lab[0, 0]).astype(np.uint8)
+    # kenarda gercek renk: yakindaki, zeminden en uzak piksel
+    n = 5
+    best, col = dist.copy(), e.copy()
+    for dy in range(-(n // 2), n // 2 + 1):
+        for dx in range(-(n // 2), n // 2 + 1):
+            d2 = np.roll(dist, (dy, dx), (0, 1))
+            m = d2 > best
+            best[m] = d2[m]
+            col[m] = np.roll(e, (dy, dx), (0, 1))[m]
+    rim = cv2.distanceTransform(1 - hole, cv2.DIST_L2, 5)
+    soft = np.clip((dist / np.maximum(best, 1) - 0.22) / 0.6, 0, 1)
+    a = np.where(rim > 3, 1, np.where(rim > 0, np.maximum(soft, np.clip(rim - 2, 0, 1)), 0)).astype(np.float32)
+    c = np.where((rim <= 3)[..., None], col, e)
+    # cam: gri yok; koyu yer golge, acik yer parilti olur
+    glass = np.zeros((H, W), np.uint8)
+    for pts in [[(1352, 150), (1440, 160), (1444, 200), (1428, 235), (1396, 258), (1386, 268), (1402, 300), (1412, 330), (1404, 362), (1380, 376), (1330, 370), (1308, 345), (1312, 310), (1336, 280), (1372, 262), (1370, 252), (1350, 222), (1342, 185)],
+                [(178, 655), (238, 658), (228, 690), (250, 715), (244, 745), (232, 808), (180, 812), (128, 795), (134, 705), (170, 690)]]:
+        cv2.fillPoly(glass, [np.int32(np.array(pts) * k)], 1)
+    sand = np.zeros((H, W), np.uint8)
+    for pts in [[(1350, 206), (1368, 196), (1400, 193), (1428, 199), (1432, 208), (1415, 232), (1386, 258), (1384, 312), (1404, 328), (1402, 350), (1380, 368), (1335, 366), (1314, 345), (1316, 322), (1345, 314), (1364, 309), (1368, 262), (1368, 248)]]:
+        cv2.fillPoly(sand, [np.int32(np.array(pts) * k)], 1)
+    q, lab = cv2.connectedComponents(hole)
+    glass &= ((lab != lab[0, 0]) | (hole == 0)).astype(np.uint8)
+    glass &= 1 - (sand & (sat > 9))
+    a = np.where((sand > 0) & (sat > 9), 1, a)
+    grey = np.clip(1 - (sat - 12) / 14, 0, 1) * cv2.GaussianBlur(glass.astype(np.float32), (0, 0), 1.2) * np.clip((L - 70) / 60, 0, 1)
+    dark, lite = np.clip((Lb - L) / Lb, 0, 1), np.clip((L - Lb - 3) / (250 - Lb), 0, 1)
+    ga = np.clip(np.maximum(dark * 0.95, lite * 0.9) + 0.07, 0, 1)
+    gc = np.where((lite > dark)[..., None], np.float32([255, 250, 244]), np.float32([92, 80, 70]))
+    a = a * (1 - grey) + ga * grey
+    c = c * (1 - grey[..., None]) + gc * grey[..., None]
+    # halkali kurenin arka halkalari soluk gri boyanmis; pirincin golgede kalani sayilir
+    r = box(478, 85, 742, 425)
+    g = np.clip(1 - (sat[r] - 26) / 22, 0, 1) * np.clip((L[r] - 90) / 30, 0, 1) * (L[r] < Lb[r] + 4)
+    c[r] = c[r] * (1 - g[..., None]) + (np.float32([30, 66, 94]) * (0.45 + L[r] / 260)[..., None]) * g[..., None]
+    # pirincin icinde kalan tek tuk gri piksel golgeye doner
+    for r in [box(80, 100, 340, 410), box(478, 85, 742, 425), box(880, 480, 1135, 830), box(1220, 480, 1515, 815)]:
+        w = ((sat[r] < 14) & (L[r] > 165)).astype(np.float32)[..., None]
+        c[r] = c[r] * (1 - w) + np.float32([30, 66, 94]) * w
+    # zeminden kopuk toz lekeleri
+    q, lab, st, _ = cv2.connectedComponentsWithStats((a > 0.06).astype(np.uint8))
+    a[~np.isin(lab, 1 + np.where(st[1:, 4] > 900)[0])] = 0
+    c = np.clip(c, 0, 255)
+    f = a <= 0
+    s = (a > 0.6).astype(np.float32)
+    den = cv2.GaussianBlur(s, (0, 0), 4)
+    c = np.where(f[..., None], np.dstack([cv2.GaussianBlur(c[..., i] * s, (0, 0), 4) for i in range(3)]) / np.maximum(den, 1e-3)[..., None], c)
+    c[den < 0.002] = 0
+    out = np.dstack([np.clip(c, 0, 255), a * 255]).astype(np.uint8)
+    q, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate((a > 0.1).astype(np.uint8), np.ones((15, 15), np.uint8)))
+    for b in sorted(st[1:].tolist(), key=lambda b: (b[1] > H / 2, b[0])):
+        print('esya', [round(v, 4) for v in (b[0] / W, b[1] / H, b[2] / W, b[3] / H)])
+    save(out, 'objects-l', q=86)
+    save(out, 'objects-m', (1920, 1080), 84)
+    save(out, 'objects-s', (1536, 864), 82)
+
+
+def job_planets():
+    e = load('10-gezegenler.jpeg').astype(np.float32)
+    bg = np.median(e[:60].reshape(-1, 3), 0)
+    k = W / 1600
+    dist = np.abs(e - bg).max(2)
+    out = np.dstack([e, np.zeros((H, W), np.float32)])
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    for i, (cx, cy) in enumerate([(304, 246), (799, 246), (1291, 245), (304, 652), (799, 652), (1297, 652)]):
+        cx, cy = cx * k, cy * k
+        ring = i == 2
+        # kurenin gercek merkezi ve yaricapi: zeminden ayrilan satir ve sutun
+        g = dist > 40
+        if ring:
+            col = np.where(g[:, int(cx)])[0]
+            col = col[(col > cy - 170 * k) & (col < cy + 170 * k)]
+            cy, R = (col.min() + col.max()) / 2, (col.max() - col.min()) / 2
+        else:
+            col = np.where(g[int(cy - 190 * k):int(cy + 190 * k), int(cx)])[0] + int(cy - 190 * k)
+            row = np.where(g[int(cy), int(cx - 200 * k):int(cx + 200 * k)])[0] + int(cx - 200 * k)
+            cx, cy = (row.min() + row.max()) / 2, (col.min() + col.max()) / 2
+            R = (row.max() - row.min() + col.max() - col.min()) / 4
+        r = np.hypot(x - cx, y - cy)
+        a = np.clip(R - 3 - r, 0, 1)
+        if ring:
+            w = (np.abs(x - cx) < 262 * k) & (np.abs(y - cy) < 150 * k)
+            sat = e.max(2) - e.min(2)
+            ra = np.clip((np.maximum(sat - 10, (dist - 14) * 0.6)) / 30, 0, 1) * w
+            q, lab, st, _ = cv2.connectedComponentsWithStats((ra > 0.15).astype(np.uint8))
+            ra = ra * (lab == 1 + np.argmax(st[1:, 4]))
+            # yari saydam halka pikselinden zemin cikarilir
+            un = np.clip((e - bg * (1 - ra[..., None])) / np.maximum(ra, 0.25)[..., None], 0, 255)
+            out[..., :3] = np.where(((a < 1) & w)[..., None], un, out[..., :3])
+            a = np.maximum(a, ra)
+        out[..., 3] = np.maximum(out[..., 3], a)
+        print('gezegen', round(cx / W, 5), round(cy / H, 5), round(R / H, 5))
+    s = (out[..., 3] > 0.98).astype(np.float32)
+    den = cv2.GaussianBlur(s, (0, 0), 4)
+    c = np.dstack([cv2.GaussianBlur(out[..., i] * s, (0, 0), 4) for i in range(3)]) / np.maximum(den, 1e-3)[..., None]
+    c[den < 0.002] = 0
+    out[..., :3] = np.where((out[..., 3] <= 0.02)[..., None], c, out[..., :3])
+    out[..., 3] *= 255
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    save(out, 'planets-l', q=86)
+    save(out, 'planets-m', (1920, 1080), 84)
+    save(out, 'planets-s', (1536, 864), 82)
+
+
+def job_observatory():
+    a = load('8-gozlemevi.jpeg')
+    tiers(a, 'observatory', (0.0, 1.0), 80, sh=1080, mw=2240)
+    sky = poly([(1100, 0), (1470, 0), (1425, 605), (1155, 605)]).astype(np.float32) / 255
+    table = poly([(945, 985), (1000, 970), (1570, 970), (1630, 1000), (1630, 1055), (1590, 1060), (1590, 1355), (990, 1355), (990, 1060), (945, 1050)]).astype(np.float32) / 255
+    # yan duvarlar kameraya dogru gelir, arka duvar uzakta
+    d = 0.30 + 0.55 * np.clip(np.abs(xx - 0.5) / 0.5 - 0.22, 0, 1) ** 1.1
+    d = np.maximum(d, 0.42 + 0.5 * np.clip((yy - 0.76) / 0.24, 0, 1) - np.clip((0.76 - yy) / 0.03, 0, 1))
+    d = np.maximum(d, 0.30 + 0.45 * np.clip((0.34 - yy) / 0.34, 0, 1) * np.clip(np.abs(xx - 0.5) / 0.2, 0, 1))
+    s = cv2.GaussianBlur(sky, (0, 0), 6)
+    d = d * (1 - s) + 0.04 * s
+    m = cv2.GaussianBlur(cv2.dilate(table, np.ones((41, 41), np.uint8)), (0, 0), 10)
+    d = d * (1 - m) + 0.6 * m
+    save_depth(d, 'observatory-depth')
+
+
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame']:
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'observatory']:
         p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))

@@ -13,8 +13,17 @@ import { track, zoomTrack } from './math';
  * 10.5 – 11.2  prizma parlar, renkler çıkar, ekran kararır (ROOM'da zifiri karanlık)
  * 11.2 – 11.6  karanlıkta tuvalin silueti
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
+ * 14.6 – 15.1  tuval okunur
+ * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
+ * 15.7 – 17.2  gözlemevi görünür, başlık, renkler gezegenlere toplanır
+ * 16.7 – 18.7  eşyalar uçar, altı yetenek sırayla belirir ve birlikte okunur
+ * 18.7 – 19.45 elmanın içine giriş (TOTAL'de ekran elmanın kırmızı kabuğudur)
+ *
+ * Sonraki bölüm buradan devam eder: TOTAL'i ve CLOCK'u uzat, Film.scene'e yeni dalı ekle.
  */
-export const TOTAL = 14.6;
+export const TOTAL = 19.45;
+/** Tuval sahnesinin bittiği an. */
+export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
 export const clock = track(CLOCK);
 
@@ -29,12 +38,23 @@ export const HITS = [11.88, 12.3, 12.72, 13.14, 13.56, 13.98];
 export const FLIGHT = 0.32;
 export const SPREAD = 0.4;
 
+/** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
+export const DIVE = 15.1;
+export const BURST = 15.72;
+export const TITLE = [15.93, 16.62];
+/** Her rengin gezegenine toplanmaya başladığı ve gezegenin oluştuğu an. */
+export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [16.1 + 0.06 * i, 16.68 + 0.09 * i]);
+/** Yetenek yazılarının belirdiği anlar. */
+export const SKILL_AT = [0, 1, 2, 3, 4, 5].map((i) => 16.72 + 0.09 * i);
+/** Elmaya girişin başladığı an. */
+export const FALL_IN = 18.67;
+
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Hiçbiri öbürüyle çakışmaz. */
 export const STOPS: [number, number][] = [[5.9, 7.42], [7.45, 8.97], [9, 10.52]];
 export const STOP_FADE = 0.11;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -76,5 +96,10 @@ export const T = {
   light: track([[4.98, 0], [5.35, 0.11], [5.92, 0.31], [7.43, 0.545], [8.98, 0.785], [PRISM, 1]]),
 
   // tuval
-  roomZ: zoomTrack([[ROOM, 0.96], [TOTAL, 1.05]]),
+  roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05]]),
+  dive: zoomTrack([[ROOM_END, 1], [DIVE, 1.06], [DIVE + 0.3, 1.5], [BURST, 4.2]]),
+
+  // patlama ve gözlemevi
+  rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
+  obsZ: zoomTrack([[BURST, 1], [16.4, 1.025], [FALL_IN, 1.1], [FALL_IN + 0.3, 2.1], [FALL_IN + 0.55, 9.5], [TOTAL, 50]]),
 };
