@@ -3,7 +3,7 @@ import { BANDS } from './bands';
 import { PLANETS, THINGS } from './bodies';
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_AT, SKILL_END, T } from './timeline';
+import { ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_AT, SKILL_END, T } from './timeline';
 
 const ASPECT = 16 / 9;
 /** Masadaki elma: oda resminde ortası, masaya değdiği y ve boyu; dokusunda gövdenin altı ve girilen kabuk noktası. */
@@ -63,7 +63,7 @@ export class Weightless {
       const planet = i < PLANETS.length;
       let ax = -1.5 * push[q] - 1.7 * push[q + 2];
       let ay = -1.5 * push[q + 1] - 1.7 * push[q + 3];
-      if (hand.on && (planet ? t > SKILL_AT : t > LIFT + 0.2) && t < FALL_IN + 0.2) {
+      if (hand.on && (planet ? t > SKILL_AT : t > LIFT + 0.4) && t < FALL_IN + 0.2) {
         const b = planet ? this.planet(t, i) : this.thing(t, i - PLANETS.length);
         if (b) {
           const dx = b.x - hand.x;
@@ -178,59 +178,57 @@ export class Weightless {
     };
   }
 
-  private thing(t: number, i: number): (Body & { angle: number; e: number; flat: number; foot?: Pt & { w: number } }) | null {
+  /** Bir eşya: yerinde titrer, dikine kalkar, yana açılıp süzülür; bazıları sonra kubbeden göğe çıkar. */
+  private thing(t: number, i: number): (Body & { angle: number; e: number; flat: number; high: number; foot: Pt & { w: number } }) | null {
     const { W, H, tall, time } = this.f;
     const g = THINGS[i];
-    if (t < REVEAL + 0.1 || (tall && !g.tall && !g.pass)) return null;
+    if (t < REVEAL + 0.1 || (tall && !g.tall)) return null;
     const cam = this.cam(t);
     const q = (PLANETS.length + i) * 4;
     const a = LIFT + g.lift[0];
     const b = LIFT + g.lift[1];
     const grow = this.near(t, g.depth);
     if (grow <= 0) return null;
-    const alpha = (1 - ramp(grow, 4, 8)) * (g.extra ? this.crowd : 1);
-    const rock = (live: number) => Math.sin(time * g.sway + i * 2.4) * 0.3 * live + this.push[q] / H;
-    if (g.pass) {
-      const u = range(t, a, b);
-      if (u <= 0) return null;
-      const [x0, y0, x1, y1] = tall ? g.pass.tall : [...g.float, ...g.pass.to];
-      const p = {
-        x: lerp(x0, x1, u) * W + Math.cos(time * g.sway + i) * H * 0.03,
-        y: lerp(y0, y1, u) * H + Math.sin(time * g.sway * 1.3 + i) * H * 0.03,
-      };
-      const at = this.through(t, p, grow);
-      return { x: at.x + this.push[q], y: at.y + this.push[q + 1], size: g.size * H * grow, alpha, angle: g.tilt + g.spin * u + rock(1), e: 1, flat: 0 };
+    const e = range(t, a, b);
+    // havada da durmaz: kaydırdıkça ortadan uzağa süzülmeyi sürdürür
+    const on = Math.max(0, t - lerp(a, b, 0.7));
+    let [fx, fy, fs] = tall ? g.tall! : g.float;
+    const out = Math.hypot(fx - 0.5, fy - 0.6) || 1;
+    fx += ((fx - 0.5) / out) * 0.018 * on;
+    fy += ((fy - 0.6) / out) * 0.03 * on - 0.012 * on;
+    const away = g.sky ? ramp(t, b - 0.12, Math.min(b + 0.75, FALL_IN + 0.05)) : 0;
+    if (g.sky) {
+      const [sx, sy, ss] = g.sky[tall ? 1 : 0];
+      fx = lerp(fx, sx, away);
+      fy = lerp(fy, sy, away);
+      fs = lerp(fs, ss, away);
     }
-    const e = ramp(t, a, b);
-    const [fx, fy, fs] = tall ? g.tall! : [...g.float, g.size];
-    const size1 = fs * H;
     // boşta salınma: kalkmadan yoktur, kaydırma dursa da sürer
-    const live = ramp(e, 0.02, 0.5);
-    const bob = H * 0.014 * live;
+    const live = ramp(e, 0.05, 0.6);
+    const bob = H * 0.018 * live * (1 - 0.6 * away);
     const to = this.through(t, { x: fx * W + Math.cos(time * g.sway * 1.3 + i) * bob, y: fy * H + Math.sin(time * g.sway * 1.7 + i * 1.9) * bob }, grow);
-    // önce yükselir, sonra yana kayar
-    const up = 1 - (1 - e) ** 1.35;
-    const side = e ** 1.35;
-    const angle = g.tilt + g.spin * range(t, a + 0.03, b + 0.5) + rock(live);
-    if (!g.rest) {
-      if (e <= 0) return null;
-      const x0 = fx * W + (i % 2 ? 0.05 : -0.05) * W;
-      return { x: lerp(x0, to.x, side) + this.push[q], y: lerp(H * 1.05 + size1, to.y, up) + this.push[q + 1], size: size1 * grow, alpha, angle, e, flat: 0 };
-    }
+    // yavaş kopar, önce dikine yükselir, sonra yana açılır
+    const up = e ** 1.5 * (2.2 - 1.2 * e);
+    const side = ramp(e, 0.18, 1);
+    // kalkmadan hemen önce olduğu yerde titrer
+    const shiver = ramp(t, Math.min(LIFT, a - 0.1), a) * (1 - ramp(e, 0.05, 0.4));
+    const shake = Math.sin(time * 31 + i * 5.1) * shiver;
     const [rx, ry, rs, lie] = g.rest;
-    const flat = lie * (1 - ramp(e, 0, 0.3));
+    const flat = lie * (1 - ramp(e, 0.04, 0.4));
     const s0 = rs * cam.h;
     const from = cam.at(rx, ry - (rs / 2) * (1 - 0.8 * flat));
     const foot = cam.at(rx, ry - 0.004);
+    const y = lerp(from.y, to.y, up);
     return {
-      x: lerp(from.x, to.x, side) + this.push[q],
-      y: lerp(from.y, to.y, up) + this.push[q + 1],
-      size: lerp(s0, size1 * grow, side),
-      alpha,
-      angle,
+      x: lerp(from.x, to.x, side) + shake * H * 0.0016 + this.push[q],
+      y: y - Math.abs(shake) * H * 0.0022 + this.push[q + 1],
+      size: lerp(s0, fs * H * grow, side),
+      alpha: (1 - ramp(grow, 4, 8)) * (g.extra ? this.crowd : 1),
+      angle: g.tilt + g.spin * (ramp(e, 0.12, 1) * 0.55 + on * 0.55) + Math.sin(time * g.sway + i * 2.4) * 0.3 * live + shake * 0.035 + this.push[q] / H,
       e,
       flat,
-      foot: { ...foot, w: (s0 * g.rect[2] * ASPECT) / g.rect[3] },
+      high: away,
+      foot: { x: lerp(foot.x, to.x, side * 0.3), y: foot.y, w: (s0 * g.rect[2] * ASPECT) / g.rect[3] },
     };
   }
 
@@ -359,21 +357,28 @@ export class Weightless {
     gl.uniform4f(p.u('uBeam'), dome.x, dome.y, foot.x, foot.y);
     gl.uniform1f(p.u('uBeamW'), cam.h);
     gl.uniform1f(p.u('uFruit'), APPLE.size * cam.h);
+    gl.uniform1f(p.u('uHush'), this.hush(t));
     f.fill();
   }
 
-  /** Eşyanın değdiği yerdeki gölge; havalandıkça genişleyip söner. */
+  /** Eşyanın değdiği yerdeki gölge: altında kalır, eşya yükseldikçe küçülüp solar. */
   private shadow(t: number, i: number) {
     const { f } = this;
     const b = this.thing(t, i);
-    if (!b?.foot) return;
-    const a = (1 - ramp(b.e, 0, 0.55)) * b.alpha;
+    if (!b) return;
+    const h = clamp((b.foot.y - b.y - b.size / 2) / (f.H * 0.55));
+    const a = (1 - h) ** 1.2 * b.alpha * (1 - ramp(t, FALL_IN, FALL_IN + 0.2));
     if (a <= 0.01) return;
     const p = f.use('shade');
-    const w = b.foot.w * (0.62 + 0.5 * b.e);
-    f.gl.uniform4f(p.u('uBox'), b.foot.x - w * 0.06, b.foot.y, w, w * 0.2);
-    f.gl.uniform1f(p.u('uA'), 0.82 * a);
-    f.box(b.foot.x, b.foot.y, w * 2.4, w * 0.8, () => f.fill());
+    const w = b.foot.w * lerp(1, 0.45, h);
+    f.gl.uniform4f(p.u('uBox'), b.foot.x - w * 0.05, b.foot.y, w, w * 0.27);
+    f.gl.uniform1f(p.u('uA'), 0.96 * a);
+    f.box(b.foot.x, b.foot.y, w * 2.4, w * 1.0, () => f.fill());
+  }
+
+  /** Masada yalnız elma kaldığında odanın loşluğu; elmaya girilirken göz yine alışır. */
+  private hush(t: number) {
+    return ramp(t, ...ALONE);
   }
 
   /** Masadaki elma. Her şey uçarken yalnızca o kıpırdamaz. */
@@ -381,7 +386,7 @@ export class Weightless {
     const { f } = this;
     const cam = this.cam(t);
     const at = cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size);
-    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 0.8 - 0.6 * ramp(t, FALL_IN + 0.2, APPLE_END - 0.08));
+    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 0.8 + 0.1 * this.hush(t) - 0.7 * ramp(t, FALL_IN + 0.2, APPLE_END - 0.08));
   }
 
   private drawThing(t: number, i: number) {
@@ -409,9 +414,8 @@ export class Weightless {
     const high = 1 - ramp(b.y / H, 0.1, 0.6);
     // yerinde dururken odanın loşluğundadır, havalanınca ışığa çıkar
     const lit = lerp(0.5, lerp(0.78, 1, beam), b.e) * lerp(1.04, 0.92, g.depth);
-    gl.uniform1f(p.u('uLit'), g.pass ? 0.5 : lit);
-    gl.uniform1f(p.u('uCool'), g.pass ? 0.35 : lerp(0.1, 0.75, high) * b.e);
-    gl.uniform1f(p.u('uSoft'), g.pass ? g.pass.blur : 0);
+    gl.uniform1f(p.u('uLit'), lit * lerp(1, 0.6, this.hush(t) * (1 - 0.6 * b.high)));
+    gl.uniform1f(p.u('uCool'), lerp(0.1, 0.75, Math.max(high, 0.5 * this.hush(t))) * b.e);
     gl.uniform1f(p.u('uKind'), g.shape === 'kumSaati' ? 1 : g.shape === 'cepSaati' ? 2 : 0);
     gl.uniform1f(p.u('uLive'), b.e);
     gl.uniform1f(p.u('uAlpha'), b.alpha);

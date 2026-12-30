@@ -233,7 +233,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.8, 18, 18.9, 19.6, 20.6, 21.1, 21.4, 21.9, 22.3, 22.7, TOTAL]) this.scene(t);
+    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.8, 18, 18.9, 19.6, 20.6, 21.6, 22.4, 22.7, 23.2, 23.6, 24, TOTAL]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;

@@ -333,7 +333,7 @@ void main(){
   float dark = 1.-uGloom*smoothstep(.02,.30,r+uGloom*.16);
   skin *= dark;
   // gözlemevinde ay ışığı yukarıdan vurur, altı masanın gölgesinde kalır
-  skin *= mix(vec3(1.), mix(vec3(1.24,1.20,1.22), vec3(.34,.33,.44), smoothstep(.12,.98,a.y+(.5-a.x)*.22)), uMoon);
+  skin *= mix(vec3(1.), mix(vec3(1.30,1.25,1.26), vec3(.34,.33,.44), smoothstep(.12,.98,a.y+(.5-a.x)*.22)), uMoon);
   o = vec4(skin,t.a)*uAlpha;
 }`;
 
@@ -578,7 +578,7 @@ void main(){
 
 /** Gözlem odası; göğün yeri saydamdır. */
 export const OBSERVATORY = HEAD + PLANE + `
-uniform float uUnit, uBeamW, uFruit, uSoft;
+uniform float uUnit, uBeamW, uFruit, uSoft, uHush;   // uHush: odanın loşlaşması
 uniform vec4 uBeam;               // kubbenin ortası ve elmanın masaya değdiği nokta
 float candle(vec2 u, vec2 at, float s){
   vec2 d = (u-at)*vec2(16./9.,1.);
@@ -598,24 +598,26 @@ void main(){
   // kubbeden inen yıldız ışığı: açıklığın çevresi ve üst raflar serin
   float open = exp(-pow(max(u.y-.36,0.)*3.4,2.))*exp(-pow((u.x-.5)*2.1,2.));
   c += raw*vec3(.26,.38,.62)*open*.55;
+  // herkes giderken oda susar: mumlar kısılır, yalnız masaya inen ışık kalır
+  c *= mix(1.,.40,uHush);
   // masaya inen huzme
   float s = (p.y-uBeam.y)/(uBeam.w-uBeam.y);
   float x = (p.x-mix(uBeam.x,uBeam.z,s))/uBeamW;
-  float w = mix(.12,.155,sat(s));
+  float w = mix(.12,mix(.155,.115,uHush),sat(s));
   float g = textureLod(uDabs, p/uUnit*vec2(.55,.32)+vec2(uTime*.006,-uTime*.009), 2.5).r;
   float shaft = (1.-smoothstep(w*.2,w,abs(x)))*smoothstep(.40,.62,s)*(1.-smoothstep(.94,1.2,s))*t.a;
-  c += vec3(.42,.55,.86)*shaft*(.030+.085*g);
-  c += raw*shaft*vec3(.55,.64,.80)*.75;
+  c += vec3(.42,.55,.86)*shaft*(.030+.085*g)*(1.+2.6*uHush);
+  c += raw*shaft*vec3(.55,.64,.80)*(.75+mix(-.1,1.0,smoothstep(.75,1.,s))*uHush);
   // elmanın çevresindeki masa: ışık havuzu ve elmanın gölgesi
   vec2 e = (p-uBeam.zw)/uFruit;
-  c += raw*vec3(.95,1.0,1.1)*exp(-dot(e*vec2(.42,1.5),e*vec2(.42,1.5)))*.55;
+  c += raw*vec3(.95,1.0,1.1)*exp(-dot(e*vec2(.42,1.5),e*vec2(.42,1.5)))*.55*(1.+1.3*uHush);
   // yakından bakınca göz ışığa alışır: masa beyaza patlamaz
   c *= mix(1.,.40,smoothstep(.12,1.0,uFruit/uUnit));
   vec2 g1 = (e-vec2(-.01,-.045))*vec2(2.9,14.), g2 = (e-vec2(-.16,-.05))*vec2(1.6,8.);
   c *= (1.-.92*exp(-dot(g1,g1)))*(1.-.55*exp(-dot(g2,g2)));
   // mumlar hafifçe titrer
   float fire = candle(u,vec2(.181,.54),1.)+candle(u,vec2(.355,.545),2.)+candle(u,vec2(.241,.725),3.)+candle(u,vec2(.818,.54),4.);
-  c += raw*vec3(1.,.56,.22)*fire*.62;
+  c += raw*vec3(1.,.56,.22)*fire*.62*(1.-.55*uHush);
   o = vec4(c,t.a);
 }`;
 
@@ -632,7 +634,7 @@ export const THING = HEAD + `
 uniform sampler2D uTex;
 uniform vec4 uRect, uTurn;        // dokudaki kutu; açının cos/sin'i, yana dönüşün cos/sin'i
 uniform vec2 uAt, uMoon;
-uniform float uScale, uLit, uCool, uAlpha, uFlat, uSoft, uLive;
+uniform float uScale, uLit, uCool, uAlpha, uFlat, uLive;
 uniform float uKind;              // 1 kum saati, 2 cep saati: ikisinde de zaman geri akar
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float hand(vec2 v, vec2 d, float len, float w){
@@ -653,16 +655,7 @@ void main(){
   if(abs(uv.x)>room.x||abs(uv.y)>room.y) discard;
   vec2 at = uRect.xy+uRect.zw*.5+uv;
   vec4 t;
-  if(uSoft>0.){
-    // odak dışı: küçük bir daire üstünde ortalama
-    vec2 r = vec2(9./16.,1.)*.0042;
-    t = vec4(0.);
-    for(int i=0;i<8;i++){ float a = float(i)*.785; t += textureLod(uTex, at+r*vec2(cos(a),sin(a))*(1.+.7*mod(float(i),2.)), uSoft); }
-    t /= 8.;
-    // dokudaki komşu eşya sızmasın diye kutunun kenarında erir
-    vec2 m = (room-abs(uv))/uRect.zw;
-    t *= smoothstep(0.,.05,min(m.x,m.y));
-  } else t = texture(uTex, at);
+  t = texture(uTex, at);
   if(uKind>1.5){
     // kadranın eğik düzlemi: XII yönü ve III yönü (1600 ölçekte piksel)
     vec2 d = (at-vec2(.86225,.746))*vec2(1600.,900.);

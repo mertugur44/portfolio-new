@@ -29,24 +29,23 @@ export interface Thing {
   shape: Shape;
   sheet: 0 | 1;
   rect: Rect;
-  /** Durduğu yer: oda resminde tabanının x, y'si, boyu ve yatıklığı (1 yere serili). Yoksa kadrajın altından yükselir. */
-  rest?: readonly [number, number, number, number];
+  /** Durduğu yer: oda resminde tabanının x, y'si, boyu ve yatıklığı (1 yere serili). */
+  rest: readonly [number, number, number, number];
   /** Süzüldüğü yer (ekranın eni ve boyuna oran) ve boyu (ekranın boyuna oran). */
-  float: XY;
-  size: number;
+  float: readonly [number, number, number];
   /** Dikey ekran; yoksa orada gösterilmez. */
   tall?: readonly [number, number, number];
+  /** Kubbeden göğe çıkanların vardığı yer: geniş ve dikey ekranda. */
+  sky?: readonly [readonly [number, number, number], readonly [number, number, number]];
   /** Kameraya uzaklık: 0 kamera, 1 masa. Küçükse öndedir. */
   depth: number;
-  /** Havalanmaya başladığı ve yerini bulduğu an; oda sessizliğinin bitişinden ekran cinsinden. */
+  /** Yerinden kalktığı ve yerini bulduğu an; LIFT'ten ekran cinsinden. */
   lift: XY;
   /** Resimdeki eğikliğini düzelten açı ve havadaki dönüşü (radyan). */
   tilt: number;
   spin: number;
   /** Boşta salınma hızı. */
   sway: number;
-  /** Önümüzden geçip giden yakın eşya: vardığı uç ve bulanıklığı. */
-  pass?: { to: XY; tall: readonly [number, number, number, number]; blur: number };
   /** Zayıf cihazda bırakılır. */
   extra?: true;
 }
@@ -56,39 +55,31 @@ const thing = (shape: Shape, o: Omit<Thing, 'shape' | 'sheet' | 'rect'>): Thing 
   return { shape, sheet, rect, ...o };
 };
 
+/** Hafiften ağıra. Hiçbirinin yolu elmanın önünden geçmez: soldakiler sola, sağdakiler sağa açılır. */
 export const THINGS: Thing[] = [
-  // masadakiler
-  thing('kumSaati', { rest: [0.398, 0.712, 0.1, 0], float: [0.345, 0.5], size: 0.2, tall: [0.2, 0.52, 0.115], depth: 0.62, lift: [0.1, 0.72], tilt: -0.19, spin: 0.5, sway: 0.21 }),
-  thing('cepSaati', { rest: [0.553, 0.716, 0.05, 0.55], float: [0.652, 0.5], size: 0.19, tall: [0.82, 0.56, 0.115], depth: 0.64, lift: [0.2, 0.8], tilt: 0, spin: -0.4, sway: 0.18 }),
-  thing('hokka', { rest: [0.436, 0.706, 0.07, 0], float: [0.362, 0.185], size: 0.095, tall: [0.6, 0.31, 0.055], depth: 0.82, lift: [0, 0.6], tilt: 0, spin: -0.5, sway: 0.24 }),
-  thing('kitap', { rest: [0.592, 0.715, 0.06, 0.45], float: [0.735, 0.255], size: 0.14, tall: [0.74, 0.33, 0.075], depth: 0.76, lift: [0.28, 0.9], tilt: 0.1, spin: -0.7, sway: 0.16 }),
-  thing('pergel', { rest: [0.462, 0.716, 0.05, 0.6], float: [0.5, 0.345], size: 0.12, tall: [0.5, 0.45, 0.06], depth: 0.8, lift: [0.06, 0.66], tilt: 0.9, spin: 2.2, sway: 0.27 }),
-  thing('sise', { rest: [0.612, 0.7, 0.085, 0], float: [0.695, 0.1], size: 0.08, tall: [0.84, 0.075, 0.045], depth: 0.92, lift: [0.02, 0.86], tilt: 0, spin: 1.2, sway: 0.2 }),
-  thing('buyutec', { rest: [0.535, 0.698, 0.035, 0.6], float: [0.61, 0.745], size: 0.12, tall: [0.72, 0.665, 0.065], depth: 0.6, lift: [0.36, 0.95], tilt: 0.7, spin: -1.3, sway: 0.23 }),
-  // yerdekiler ve sandıkların üstündekiler
-  thing('teleskop', { rest: [0.305, 0.768, 0.125, 0], float: [0.225, 0.34], size: 0.19, tall: [0.13, 0.37, 0.09], depth: 0.68, lift: [0.12, 0.8], tilt: 0, spin: 0.55, sway: 0.15 }),
-  thing('kure', { rest: [0.795, 0.955, 0.2, 0], float: [0.815, 0.53], size: 0.225, tall: [0.8, 0.77, 0.12], depth: 0.56, lift: [0.22, 0.9], tilt: 0, spin: -0.6, sway: 0.17 }),
-  thing('terazi', { rest: [0.885, 0.772, 0.105, 0], float: [0.9, 0.24], size: 0.17, depth: 0.66, lift: [0.08, 0.74], tilt: 0, spin: 0.35, sway: 0.21 }),
-  thing('dolap', { rest: [0.075, 0.985, 0.27, 0], float: [0.12, 0.6], size: 0.29, tall: [0.16, 0.67, 0.13], depth: 0.46, lift: [0.3, 1.0], tilt: 0, spin: -0.32, sway: 0.13 }),
-  thing('tabure', { rest: [0.338, 0.95, 0.2, 0], float: [0.292, 0.835], size: 0.24, tall: [0.55, 0.88, 0.125], depth: 0.44, lift: [0.4, 1.0], tilt: 0, spin: 0.85, sway: 0.16 }),
-  thing('fener', { rest: [0.69, 0.965, 0.18, 0], float: [0.7, 0.82], size: 0.25, tall: [0.8, 0.93, 0.12], depth: 0.42, lift: [0.34, 1.0], tilt: 0, spin: -0.28, sway: 0.19 }),
-  thing('rulo', { rest: [0.205, 0.965, 0.1, 0.35], float: [0.055, 0.27], size: 0.17, depth: 0.58, lift: [0.16, 0.86], tilt: 0.5, spin: -0.9, sway: 0.18 }),
-  thing('tomar', { rest: [0.925, 0.975, 0.11, 0.55], float: [0.945, 0.78], size: 0.19, depth: 0.48, lift: [0.26, 0.94], tilt: -0.3, spin: 0.6, sway: 0.2 }),
-  thing('mektup', { rest: [0.45, 0.945, 0.06, 0.7], float: [0.525, 0.085], size: 0.07, tall: [0.42, 0.045, 0.04], depth: 0.94, lift: [0, 0.9], tilt: 0.1, spin: 1.5, sway: 0.29 }),
-  thing('harita', { rest: [0.73, 0.905, 0.07, 0.75], float: [0.155, 0.13], size: 0.13, tall: [0.86, 0.21, 0.06], depth: 0.84, lift: [0.18, 0.96], tilt: 0, spin: -0.8, sway: 0.17 }),
-  // kadrajın dışından yükselenler: aynı eşyaların başka boyda ve açıda tekrarı
-  thing('acikKitap', { float: [0.565, 0.88], size: 0.15, tall: [0.24, 0.91, 0.085], depth: 0.5, lift: [0.35, 1.0], tilt: 0.3, spin: -0.8, sway: 0.18 }),
-  thing('sise', { float: [0.195, 0.79], size: 0.14, depth: 0.52, lift: [0.3, 0.95], tilt: -0.8, spin: -0.9, sway: 0.22, extra: true }),
-  thing('pergel', { float: [0.815, 0.83], size: 0.13, depth: 0.5, lift: [0.42, 1.0], tilt: 1.4, spin: -1.8, sway: 0.25, extra: true }),
-  thing('kitap', { float: [0.045, 0.86], size: 0.17, depth: 0.45, lift: [0.24, 0.92], tilt: -0.7, spin: 0.7, sway: 0.15, extra: true }),
-  thing('mektup', { float: [0.72, 0.665], size: 0.09, depth: 0.7, lift: [0.3, 0.9], tilt: -0.5, spin: 1.7, sway: 0.28, extra: true }),
-  thing('hokka', { float: [0.955, 0.47], size: 0.11, depth: 0.62, lift: [0.2, 0.85], tilt: 0.5, spin: 0.7, sway: 0.21, extra: true }),
-  thing('buyutec', { float: [0.53, 0.215], size: 0.055, depth: 0.95, lift: [0.1, 0.95], tilt: 1.9, spin: 1.4, sway: 0.24, extra: true }),
-  thing('cepSaati', { float: [0.225, 0.545], size: 0.09, depth: 0.74, lift: [0.24, 0.9], tilt: 0.9, spin: 1.0, sway: 0.2, extra: true }),
-  // burnumuzun dibinden geçenler
-  thing('rulo', { float: [-0.16, 1.12], size: 0.55, depth: 0.2, lift: [0.3, 1.2], tilt: 0.2, spin: 0.9, sway: 0.1, pass: { to: [0.1, -0.35], tall: [-0.55, 0.95, 0.02, -0.25], blur: 2.3 } }),
-  thing('kitap', { float: [1.2, 0.86], size: 0.6, depth: 0.18, lift: [0.5, 1.3], tilt: -0.4, spin: -0.8, sway: 0.11, pass: { to: [0.86, 1.32], tall: [1.5, 0.8, 0.7, 1.2], blur: 2.5 } }),
-  thing('sise', { float: [0.98, 1.4], size: 0.5, depth: 0.24, lift: [0.05, 0.8], tilt: 0.6, spin: -1.1, sway: 0.1, pass: { to: [1.12, 0.12], tall: [0.9, 1.3, 1.5, 0.2], blur: 2.1 }, extra: true }),
+  // kâğıtlar ve tüy
+  thing('mektup', { rest: [0.405, 0.912, 0.065, 0.7], float: [0.385, 0.46, 0.15], tall: [0.3, 0.47, 0.075], sky: [[0.255, 0.215, 0.075], [0.13, 0.2, 0.04]], depth: 0.7, lift: [0.1, 0.8], tilt: 0.1, spin: 1.3, sway: 0.29 }),
+  thing('hokka', { rest: [0.436, 0.706, 0.075, 0], float: [0.412, 0.36, 0.2], tall: [0.4, 0.4, 0.1], sky: [[0.385, 0.075, 0.09], [0.42, 0.09, 0.05]], depth: 0.82, lift: [0.16, 0.86], tilt: 0, spin: -0.7, sway: 0.24 }),
+  thing('harita', { rest: [0.745, 0.905, 0.085, 0.75], float: [0.885, 0.13, 0.21], tall: [0.85, 0.25, 0.09], depth: 0.76, lift: [0.2, 0.98], tilt: 0, spin: -0.7, sway: 0.17 }),
+  thing('mektup', { rest: [0.578, 0.908, 0.06, 0.75], float: [0.585, 0.9, 0.14], depth: 0.5, lift: [0.24, 0.95], tilt: -0.5, spin: 1.2, sway: 0.27, extra: true }),
+  thing('tomar', { rest: [0.925, 0.94, 0.115, 0.55], float: [0.945, 0.79, 0.25], depth: 0.48, lift: [0.28, 1.02], tilt: -0.3, spin: 0.6, sway: 0.2 }),
+  thing('rulo', { rest: [0.205, 0.925, 0.11, 0.35], float: [0.06, 0.25, 0.22], depth: 0.58, lift: [0.32, 1.1], tilt: 0.5, spin: -0.9, sway: 0.18 }),
+  // masadakiler ve raftakiler
+  thing('pergel', { rest: [0.462, 0.716, 0.05, 0.6], float: [0.468, 0.33, 0.17], tall: [0.55, 0.31, 0.08], sky: [[0.53, 0.13, 0.09], [0.6, 0.16, 0.045]], depth: 0.8, lift: [0.44, 1.05], tilt: 0.9, spin: 2.2, sway: 0.27 }),
+  thing('kitap', { rest: [0.052, 0.702, 0.062, 0.4], float: [0.17, 0.12, 0.17], depth: 0.62, lift: [0.46, 1.2], tilt: -0.1, spin: 0.8, sway: 0.15, extra: true }),
+  thing('acikKitap', { rest: [0.338, 0.762, 0.075, 0.5], float: [0.265, 0.875, 0.24], tall: [0.2, 0.9, 0.125], depth: 0.43, lift: [0.48, 1.2], tilt: 0.25, spin: -0.7, sway: 0.18 }),
+  thing('buyutec', { rest: [0.535, 0.698, 0.035, 0.6], float: [0.6, 0.5, 0.17], tall: [0.72, 0.43, 0.085], sky: [[0.715, 0.35, 0.085], [0.88, 0.33, 0.045]], depth: 0.72, lift: [0.5, 1.14], tilt: 0.7, spin: -1.3, sway: 0.23 }),
+  thing('sise', { rest: [0.612, 0.7, 0.088, 0], float: [0.622, 0.31, 0.19], tall: [0.76, 0.36, 0.1], sky: [[0.585, 0.06, 0.09], [0.83, 0.075, 0.05]], depth: 0.84, lift: [0.54, 1.2], tilt: 0, spin: 1.1, sway: 0.2 }),
+  thing('kumSaati', { rest: [0.398, 0.712, 0.105, 0], float: [0.335, 0.375, 0.27], tall: [0.18, 0.515, 0.155], depth: 0.62, lift: [0.58, 1.3], tilt: -0.19, spin: 0.5, sway: 0.21 }),
+  thing('cepSaati', { rest: [0.553, 0.716, 0.052, 0.55], float: [0.672, 0.47, 0.24], tall: [0.83, 0.535, 0.14], depth: 0.6, lift: [0.62, 1.32], tilt: 0, spin: -0.4, sway: 0.18 }),
+  thing('terazi', { rest: [0.885, 0.772, 0.11, 0], float: [0.94, 0.42, 0.22], depth: 0.66, lift: [0.64, 1.34], tilt: 0, spin: 0.35, sway: 0.21 }),
+  thing('kitap', { rest: [0.592, 0.715, 0.064, 0.45], float: [0.765, 0.2, 0.2], tall: [0.8, 0.79, 0.1], depth: 0.74, lift: [0.68, 1.4], tilt: 0.1, spin: -0.7, sway: 0.16 }),
+  thing('teleskop', { rest: [0.305, 0.768, 0.13, 0], float: [0.2, 0.41, 0.24], tall: [0.15, 0.36, 0.105], depth: 0.68, lift: [0.72, 1.44], tilt: 0, spin: 0.5, sway: 0.15 }),
+  thing('fener', { rest: [0.69, 0.922, 0.185, 0], float: [0.715, 0.79, 0.31], tall: [0.84, 0.925, 0.15], depth: 0.42, lift: [0.78, 1.5], tilt: 0, spin: -0.3, sway: 0.19 }),
+  // ağırlar
+  thing('tabure', { rest: [0.338, 0.918, 0.205, 0], float: [0.285, 0.685, 0.29], tall: [0.52, 0.9, 0.15], depth: 0.5, lift: [0.95, 1.6], tilt: 0, spin: 0.85, sway: 0.16 }),
+  thing('kure', { rest: [0.795, 0.918, 0.205, 0], float: [0.838, 0.6, 0.32], tall: [0.84, 0.685, 0.14], depth: 0.54, lift: [1.02, 1.68], tilt: 0, spin: -0.5, sway: 0.17 }),
+  thing('dolap', { rest: [0.075, 0.95, 0.275, 0], float: [0.115, 0.66, 0.36], tall: [0.16, 0.7, 0.165], depth: 0.46, lift: [1.08, 1.76], tilt: 0, spin: -0.3, sway: 0.13 }),
 ];
 
 export interface Planet {

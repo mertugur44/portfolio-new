@@ -3,6 +3,9 @@
  * Işık yolculuğu (5.0 – 10.5) baştan sona aynı hızda akar ki üç durak eşit okunsun.
  * Sayfa, SCREENS + 1 ekran boyundadır.
  */
+/** Filmin son anı. Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. */
+export const TOTAL = 25.49;
+export const SCREENS = 13.209 + TOTAL - 15.72;
 export const CLOCK: [number, number][] = [
   [0, 0],
   [0.6, 0.85],
@@ -13,9 +16,6 @@ export const CLOCK: [number, number][] = [
   [8.575, 10.5],
   [9.275, 11.2],
   [12.175, 14.6],
-  // patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim
   [13.209, 15.72],
-  [18.709, 21.22],
-  [21.709, 24.22],
+  [SCREENS, TOTAL],
 ];
-export const SCREENS = 21.709;

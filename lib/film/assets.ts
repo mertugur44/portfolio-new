@@ -54,11 +54,11 @@ const DEFS: Record<TexName, Def> = {
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 23], earth: [0.5, 23], dabs: [0], strokes: [0],
+  frame: [0, 24.2], earth: [0.5, 24.2], dabs: [0], strokes: [0],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
-  newton: [3.2, 21.8], newtonDepth: [3.2, 21.8], idea: [4, 21.5], apple: [3.5, 19.5, 21.4],
+  newton: [3.2, 23], newtonDepth: [3.2, 23], idea: [4, 22.8], apple: [3.5, 19.5, 22.7],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
-  sky: [16, 18, 20], planets: [16.4, 18], observatory: [18.6, 20], observatoryDepth: [18.6, 20], objects: [19.2, 20.5], objects2: [19.2, 20.5],
+  sky: [16, 18, 20, 21.5], planets: [16.1, 18, 20], observatory: [18.6, 20, 21.5], observatoryDepth: [18.6, 20, 21.5], objects: [19.2, 20.5, 21.8], objects2: [19.2, 20.5, 21.8],
 };
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
