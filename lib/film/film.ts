@@ -6,7 +6,7 @@ import { Finale, type Shut } from './finale';
 import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
-import { FINDS, PLAQUE } from '../content';
+import { PLAQUE } from '../content';
 import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
@@ -62,25 +62,8 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
 /** Işıktaki toz ve bir kerede çizilebilen en çok zerre. */
 const MOTES = 320;
 const DUST = 640;
-/** Dikey ekranda ve geniş ekranda tablonun duvardaki boyu; kamera yaklaşınca tam boyuna gelir. */
+/** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
 const SMALL = 0.84;
-const FAR = 0.585;
-/** Komşu tabloların çerçeve kalınlığı, ana tablonunkine oranla; çerçevenin içi, kalınlığın payı. */
-const SLIM = 0.8;
-const RIM = 0.084;
-/** Komşu tablolar (sol, sağ, üst): dosyanın resmin tamamı içindeki yeri (build.py job_sides) ve resmin en / boy oranı. */
-const ART = [
-  { tex: 'sideL', box: [0.42, 0, 0.58, 1], aspect: 2986 / 1280 },
-  { tex: 'sideR', box: [0, 0, 0.58, 1], aspect: ASPECT },
-  { tex: 'sideT', box: [0, 0.5, 1, 0.5], aspect: ASPECT },
-] as const;
-/** Tam örtü, 19 numaralı görselde: dosyanın yeri, kumaşın üst köşeleri, üstü ve eteği. */
-const COVER = { box: [312, 200, 2088, 1180], left: 438, right: 2269, top: 234, hem: 1284 };
-/**
- * Kordonun parçaları (build.py job_rope), asıl görselin pikseliyle. post: ayağın ölçüsü, ekseni ve topuzunun üstü; ring: kancanın eksene
- * uzaklığı ve yüksekliği; loose: sarkan halatın dosyadaki solu, eksene göre; strip: düz şeridin boyu, eni ve burgu aralığı.
- */
-const ROPE = { post: { w: 220, h: 950, axis: 120, top: 17 }, ring: { x: 80, y: 192 }, loose: { x: -110, w: 380 }, strip: { l: 3441, w: 108, turn: 45 } };
 /** Plakanın eni / boyu. */
 const PLAQUE_ASPECT = 3.5;
 
@@ -99,8 +82,6 @@ export interface FilmOptions {
   start: number;
   onReady?: () => void;
 }
-
-type Wall = ReturnType<Film['hanging']>;
 
 /** Bütün sahneleri tek kamerayla çizen küçük WebGL2 çizici. Saat (t) kaydırmadan gelir. */
 export class Film {
@@ -133,9 +114,8 @@ export class Film {
   readonly end = new Finale(this);
   /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
   open = 1;
-  /** İsim plakasının ve üç buluş plakasının yazıları. */
-  private plates: Tex[];
-  private etched = '';
+  private plate: Tex;
+  private etched = 0;
   /** Durak yazılarının eni, CSS pikseli. */
   private wide: number[] = [];
   get widths() {
@@ -172,8 +152,6 @@ export class Film {
       museum: program(gl, S.MUSEUM),
       plaque: program(gl, S.PLAQUE),
       sheet: program(gl, S.SHEET),
-      side: program(gl, S.SIDE),
-      rope: program(gl, S.ROPE),
       newton: program(gl, S.NEWTON),
       cloud: program(gl, S.CLOUD),
       wall: program(gl, S.WALL),
@@ -195,7 +173,7 @@ export class Film {
     };
     // hepsi başlatıldıktan sonra sorulur ki sürücü aynı anda derlesin
     for (const p of Object.values(this.p)) p.check();
-    this.plates = [0, 1, 2, 3].map(() => blankTexture(gl, [0, 0, 0, 255]));
+    this.plate = blankTexture(gl, [0, 0, 0, 255]);
     this.vao = gl.createVertexArray()!;
     this.dustVao = gl.createVertexArray()!;
     this.dustBuf = gl.createBuffer()!;
@@ -233,21 +211,16 @@ export class Film {
     }
   }
 
-  /** Plaka yazılarını ekrandaki boylarına göre yeniden çizer; bire bir oturan yazı keskin kalır. */
+  /** Plakanın yazısını ekrandaki boyuna göre yeniden çizer; bire bir oturan yazı keskin kalır. */
   private etch() {
     const { gl } = this;
-    const { ph, near } = this.hanging();
-    const key = `${ph} ${near[0]?.ph}`;
-    if (key === this.etched) return;
-    this.etched = key;
-    [PLAQUE, ...FINDS].forEach((text, i) => {
-      const h = i ? near[0]?.ph : ph;
-      if (!h) return;
-      void drawPlaque(text, h * PLAQUE_ASPECT, h, ...(i ? [33, 21] : [])).then((c) => {
-        if (key !== this.etched || this.abort.signal.aborted || gl.isContextLost()) return;
-        upload(gl, this.plates[i], c, false);
-        this.version++;
-      });
+    const { ph } = this.hanging();
+    if (ph === this.etched) return;
+    this.etched = ph;
+    void drawPlaque(PLAQUE, ph * PLAQUE_ASPECT, ph).then((c) => {
+      if (ph !== this.etched || this.abort.signal.aborted || gl.isContextLost()) return;
+      upload(gl, this.plate, c, false);
+      this.version++;
     });
   }
 
@@ -265,7 +238,7 @@ export class Film {
     this.abort.abort();
     const { gl } = this;
     Object.values(this.tex).forEach((t) => gl.deleteTexture(t.id));
-    this.plates.forEach((t) => gl.deleteTexture(t.id));
+    gl.deleteTexture(this.plate.id);
     Object.values(this.p).forEach((p) => gl.deleteProgram(p.id));
     gl.deleteBuffer(this.dustBuf);
   }
@@ -445,42 +418,14 @@ export class Film {
     this.fill();
   }
 
-  /**
-   * Müze duvarının yerleşimi; giriş ve kapanış aynı duvardır. Tablonun altında, tek vidadan sarkan plakanın sığacağı yer kalır.
-   * near: aynı duvardaki komşu tablolar (sol, sağ, üst) ve kendi ortalarının altındaki plakaları; ekranın kenarı onları keser.
-   * Dikey ekranda komşu yoktur. Ölçüler, plakalar piksele otursun diye yuvarlanır.
-   */
+  /** Tablonun duvardaki yeri. Plaka, çerçevenin altıyla görünen ekranın altı arasında ortalanır; yazısı keskin kalsın diye piksele oturtulur. */
   hanging() {
-    const { W, H, tall, open } = this;
-    const four = (v: number) => 4 * Math.round(v / 4);
-    const h = open * (tall ? 0.722 : 0.56);
-    const w = tall ? W * 0.88 : Math.min(W * 0.55, h * 2.2);
-    const top = open * (tall ? 0.02 : 0.195);
-    const cy = top + h / 2;
-    const ph = four(tall ? Math.min(open * 0.062, W * 0.15) : open * 0.06);
-    const py = Math.round(top + h + open * 0.011) + ph / 2;
-    const out = { w, h, cy, ph, py, size: tall ? SMALL : FAR };
-    if (tall) return { ...out, near: [] };
-    const rim = 2 * RIM * H * FAR * SLIM;
-    const sph = four(open * 0.042);
-    // resim kendi oranında kalır, çerçeve çevresine eklenir
-    const place = (i: number, x: number, sw: number, y: (sh: number) => number) => {
-      const sh = (sw - rim) / ART[i].aspect + rim;
-      const at = y(sh);
-      return { x: Math.round(x), y: at, w: sw, h: sh, ph: sph, py: Math.round(at + sh / 2 + open * 0.016) + sph / 2 };
-    };
-    const edge = (W - w) / 2;
-    const most = open * 0.95;
-    const l = Math.min(2 * (edge - W * 0.075), most);
-    const r = Math.min(2 * (edge - W * 0.058), most);
-    return {
-      ...out,
-      near: [
-        place(0, -W * 0.002, l, () => cy + open * 0.085),
-        place(1, W * 1.004, r, () => cy - open * 0.075),
-        place(2, W / 2 + Math.min(w * 0.16, W * 0.09), open * 0.39, (sh) => open * 0.099 - sh / 2),
-      ],
-    };
+    const { W, tall, open } = this;
+    const w = W * 0.86;
+    const h = open * (tall ? 0.8 : 0.805);
+    const cy = open * 0.045 + h / 2;
+    const ph = 4 * Math.round((Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.85) / 4);
+    return { w, h, cy, ph, py: Math.round((cy + h / 2 + open) / 2 - ph * 0.02) };
   }
 
   /** Çerçevenin o anki büyüklüğü, duvardaki boyunun katı. */
@@ -488,16 +433,17 @@ export class Film {
     const z0 = T.earthZ(t);
     // dikey ekranda küre dardır; aynı yakınlığa varmak için biraz daha hızlı büyür
     const z = this.tall ? Math.pow(z0, 1.19) : z0;
-    return (1 + (z - 1) * 1.2) * Math.pow(1 / (this.tall ? SMALL : FAR), T.hang(t)); // çerçeve tablodan önde durur
+    return (1 + (z - 1) * 1.2) * Math.pow(1 / SMALL, T.hang(t)); // çerçeve tablodan önde durur
   }
 
   /** shut: kapanıştaki duvar; verilmezse açılış. over: çerçeve ile plaka arasına çizilecek olan. */
   earth(t: number, shut?: Shut, over?: () => void) {
     const { gl, W, H, tall } = this;
     const turn = W < H;
-    const wall = this.hanging();
-    const unit = (turn ? W : H) * wall.size;
-    const near = Math.pow(1 / wall.size, T.hang(t));
+    const g = shut?.g ?? 1;
+    const unit = (turn ? W : H) * SMALL * g;
+    const wall = shut?.wall ?? this.hanging();
+    const near = Math.pow(1 / SMALL, T.hang(t));
     const z0 = T.earthZ(t);
     // dikey ekranda küre dardır; aynı yakınlığa varmak için biraz daha hızlı büyür
     const z = tall ? Math.pow(z0, 1.19) : z0;
@@ -521,15 +467,11 @@ export class Film {
       gl.uniform1f(m.u('uShut'), shut ? 1 : 0);
       // logoların duvara düşen ışığı
       gl.uniform4f(m.u('uPool'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 2.1 * zf, shut ? 1.5 * shut.lit : 0);
-      wall.near.forEach((n, i) => gl.uniform4f(m.u(`uHang[${i}]`), n.x - W / 2, n.y - wall.cy, n.w / 2, n.h / 2));
-      gl.uniform1i(m.u('uMany'), wall.near.length);
       this.fill();
-      this.rope(t, glow, shut, true);
-      this.sides(wall, cx, cy, zf, glow, shut);
     }
 
     const p = this.use('earth');
-    const h = (tall ? 1.05 * W : Math.min(0.99 * H, 0.86 * W)) * wall.size * near * z * (1 + 0.1 * ramp(t, 0.6, 2.1));
+    const h = (tall ? 1.05 * W : Math.min(0.99 * H, 0.86 * W)) * SMALL * g * near * z * (1 + 0.1 * ramp(t, 0.6, 2.1));
     this.plane(p, 'earth', null, { fx: T.earthX(t), fy: T.earthY(t), ax: cx, ay: cy, h });
     const skyH = tall ? oh * 1.12 * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
     gl.uniform2f(p.u('uSkyFocus'), tall ? 0.862 : T.earthX(t), tall ? 0.46 : T.earthY(t));
@@ -556,142 +498,24 @@ export class Film {
     this.fill();
 
     over?.();
-    this.plaque(this.plates[0], cx, cy + (wall.py - wall.cy) * zf, wall.ph * zf, glow * (shut?.plate ?? 1), shut ? 1 : 0, shut);
-    this.rope(t, glow, shut, false);
-  }
-
-  /** shut: vidası düşen ve sarkan plaka (kapanışta isim plakası). age: 0 yeni, 1 eskimiş. */
-  private plaque(text: Tex, x: number, y: number, ph: number, glow: number, age: number, shut?: Shut) {
-    const { gl, H } = this;
-    if (y - ph > H) return;
+    const ph = wall.ph * zf;
     const pw = ph * PLAQUE_ASPECT;
-    const q = this.use('plaque');
-    this.bind(q, 'uText', text, 0);
-    this.bind(q, 'uDabs', this.tex.dabs, 1);
-    this.bind(q, 'uStrokes', this.tex.strokes, 2);
-    gl.uniform2f(q.u('uAt'), x, y);
-    gl.uniform2f(q.u('uSize'), pw, ph);
-    gl.uniform1f(q.u('uGlow'), glow);
-    gl.uniform1f(q.u('uAge'), age);
-    gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
-    gl.uniform1f(q.u('uLit'), shut?.lit ?? 0);
-    gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
-    if (shut) this.box(x, (y - ph * 1.2 + H) / 2, pw * 2.9, H - y + ph * 1.2, () => this.fill());
-    else this.box(x, y + ph * 0.1, pw + ph, ph * 2, () => this.fill());
-  }
-
-  /** Komşu tablolar: ana tabloyla aynı duvarda, aynı düzlemde asılıdır; onunla birlikte büyüyüp kenarlardan çıkarlar. */
-  private sides(wall: Wall, cx: number, cy: number, zf: number, glow: number, shut?: Shut) {
-    const { gl, W, H } = this;
-    const unit = H * wall.size * SLIM;
-    const rim = RIM * unit * zf;
-    wall.near.forEach((n, i) => {
-      const x = cx + (n.x - W / 2) * zf;
-      const y = cy + (n.y - wall.cy) * zf;
-      const w = n.w * zf;
-      const h = n.h * zf;
-      if (x + w * 0.6 < 0 || x - w * 0.6 > W || y + h * 0.8 < 0) return;
-      const art = ART[i];
-      const ow = w - 2 * rim;
-      const oh = h - 2 * rim;
-      if (!shut) {
-        // resmin yıpranmış kenarı çerçevenin altında kalsın diye pay bırakılır
-        const iw = ow * 1.02;
-        const ih = iw / art.aspect;
-        const p = this.use('side');
-        this.bind(p, 'uTex', this.tex[art.tex], 0);
-        gl.uniform4f(p.u('uBox'), x + (art.box[0] - 0.5) * iw, y + (art.box[1] - 0.5) * ih, art.box[2] * iw, art.box[3] * ih);
-        gl.uniform4f(p.u('uClip'), x - ow / 2 - 1, y - oh / 2 - 1, ow + 2, oh + 2);
-        gl.uniform1f(p.u('uUnit'), unit * zf);
-        gl.uniform1f(p.u('uGlow'), glow * [1.2, 1.18, 1.05][i]);
-        this.box(x, y, ow + 4, oh + 4, () => this.fill());
-      }
-      const f = this.use('frame');
-      this.bind(f, 'uTex', this.tex.frame, 0);
-      gl.uniform2f(f.u('uCenter'), x, y);
-      gl.uniform2f(f.u('uHalf'), n.w / 2, n.h / 2);
-      gl.uniform1f(f.u('uUnit'), unit);
-      gl.uniform1f(f.u('uZoom'), zf);
-      gl.uniform1f(f.u('uTurn'), 0);
-      gl.uniform1f(f.u('uSweep'), -3);
-      gl.uniform1f(f.u('uGlow'), glow * (shut ? 0.26 : 0.84));
-      gl.uniform1f(f.u('uSpot'), shut ? 0 : 1);
-      gl.uniform4f(f.u('uLamp'), 0, 0, 1, 0);
-      this.box(x, y, w, h, () => this.fill());
-
-      if (shut) {
-        // baştan aşağı örtülü: kumaşın üst köşeleri çerçevenin köşelerine oturur, eteği hemen altında biter
-        const kx = (w * 1.012) / (COVER.right - COVER.left);
-        const ky = (h + H * 0.009 * zf) / (COVER.hem - COVER.top);
-        const s = this.use('sheet');
-        this.bind(s, 'uTex', this.tex.cover, 0);
-        const bx = x - ((COVER.left + COVER.right) / 2 - COVER.box[0]) * kx;
-        const by = y - h / 2 - H * 0.005 * zf - (COVER.top - COVER.box[1]) * ky;
-        const bw = COVER.box[2] * kx;
-        const bh = COVER.box[3] * ky;
-        const drop = wall.h * 0.7 * zf;
-        gl.uniform4f(s.u('uBox'), bx, by, bw, bh);
-        gl.uniform1f(s.u('uUnit'), drop);
-        gl.uniform1f(s.u('uGlow'), 0.16);
-        gl.uniform4f(s.u('uLamp'), 0, 0, 1, 0);
-        this.box(bx + bw / 2, by + bh / 2 + drop * 0.03, bw + drop * 0.2, bh + drop * 0.2, () => this.fill());
-      }
-      this.plaque(this.plates[i + 1], x, cy + (n.py - wall.cy) * zf, n.ph * zf, glow * (shut ? 0.3 : 0.84), shut ? 0.7 : 0);
-    });
-  }
-
-  /**
-   * Önde duran kordon: bir metrelik ayaklar yerdedir, göz hizasındaki tabloya bakarken yalnız üstleri, görüşün en altında görünür.
-   * Duvardan önde olduğu için kamera yaklaşırken ondan hızlı büyür, bulanıklaşır ve altımızdan geçer. Kapanışta aynı yerde çözülmüş durur.
-   */
-  private rope(t: number, glow: number, shut: Shut | undefined, shade: boolean) {
-    const { gl, W, H, tall, open } = this;
-    const { w, ph, py } = this.hanging();
-    const go = range(t, 0, 0.75);
-    if (go >= 1 || (shade && go > 0.5)) return;
-    const near = this.zoomOf(t) * (1 + 1.3 * go ** 1.5);
-    const eye = H * 0.42;
-    const fall = H * 0.6 * go ** 1.9;
-    const drop = shade ? H * 0.02 : 0;
-    const X = (x: number) => W / 2 + (x - W / 2) * near + drop * 0.35;
-    const Y = (y: number) => eye + (y - eye) * near + fall + drop;
-    const { post, ring, loose, strip } = ROPE;
-    const k = open * 0.00034;
-    const reach = tall ? W * 0.42 : w * 0.42;
-    // topuzlar isim plakasının altında başlar
-    const top = Math.max(py + ph / 2 + open * 0.012, open * (tall ? 0.83 : 0.868)) - post.top * k;
-    if (Y(top) > H) return;
-    const p = this.use('rope');
-    gl.uniform1f(p.u('uBlur'), H * (shade ? 0.008 : 0.03 * ramp(go, 0.04, 0.62)));
-    gl.uniform1f(p.u('uShade'), shade ? 0.4 * (1 - go * 2) : 0);
-    const g = glow * (shut ? 0.25 : 0.8);
-    gl.uniform3f(p.u('uGlow'), g, g * (shut ? 1 : 0.97), g * (shut ? 1.06 : 0.92));
-    gl.uniform3f(p.u('uStrip'), 1, 1, 0);
-    const wide = H * 0.08 * go;
-    const sprite = (tex: TexName, x: number, sw: number, flip: boolean) => {
-      this.bind(p, 'uTex', this.tex[tex], 0);
-      const [x0, y0, pw, sh] = [X(x), Y(top), sw * k * near, post.h * k * near];
-      gl.uniform4f(p.u('uBox'), x0, y0, flip ? -pw : pw, sh);
-      this.box(x0 + pw / 2, y0 + sh / 2, pw + wide, sh + wide, () => this.fill());
-    };
-    sprite('post', W / 2 - reach - (post.w - post.axis) * k, post.w, true);
-    sprite('post', W / 2 + reach - post.axis * k, post.w, false);
-    if (shut) return sprite('loose', W / 2 - reach + loose.x * k, loose.w, false);
-    const a = reach - ring.x * k;
-    const hook = top + ring.y * k;
-    const sag = Math.min(open * 0.976 - hook, a * 0.28);
-    const low = hook + sag;
-    // şeridin fazlası ortadan, tam sayıda burgu olarak eksilir: boyu ona göre belli belirsiz esner
-    const c = (2 * sag) / a;
-    const long = a * Math.sqrt(1 + c * c) + (a * Math.asinh(c)) / c;
-    const all = strip.l / strip.turn;
-    const turns = Math.min(all, all - Math.round(all - long / (strip.turn * k)));
-    this.bind(p, 'uTex', this.tex.cord, 0);
-    gl.uniform4f(p.u('uArc'), X(W / 2), Y(low), a * near, sag * near);
-    gl.uniform3f(p.u('uStrip'), (long / turns) * all * near, strip.w * k * near, 1);
-    const y0 = Y(hook) - strip.w * k * near;
-    const y1 = Y(low) + strip.w * k * near;
-    this.box(X(W / 2), (y0 + y1) / 2, 2 * a * near + wide, y1 - y0 + wide, () => this.fill());
+    const py = cy + (wall.py - wall.cy) * zf;
+    if (py - ph < H) {
+      const q = this.use('plaque');
+      this.bind(q, 'uText', this.plate, 0);
+      this.bind(q, 'uDabs', this.tex.dabs, 1);
+      this.bind(q, 'uStrokes', this.tex.strokes, 2);
+      gl.uniform2f(q.u('uAt'), cx, py);
+      gl.uniform2f(q.u('uSize'), pw, ph);
+      gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
+      gl.uniform1f(q.u('uAge'), shut ? 1 : 0);
+      gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
+      gl.uniform1f(q.u('uLit'), shut?.lit ?? 0);
+      gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
+      if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 2.9, H - py + ph * 1.2, () => this.fill());
+      else this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());
+    }
   }
 
   clouds(t: number) {

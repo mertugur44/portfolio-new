@@ -30,13 +30,6 @@ export const STATIONS: Station[] = [
 /** Girişteki pirinç plaka. */
 export const PLAQUE = { name: 'Mert Uğur', role: 'Yazılım Mühendisi' };
 
-/** Komşu tabloların altındaki küçük plakalar (sol, sağ, üst): Newton'un üç buluşu. */
-export const FINDS = [
-  { name: 'Işığın Renkleri', role: '1666' },
-  { name: 'Yerçekimi', role: '1666' },
-  { name: 'Evrensel Çekim', role: '1687' },
-];
-
 export interface Project {
   name: string;
   about: string;

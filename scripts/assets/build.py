@@ -520,101 +520,12 @@ def job_sheet():
     save(out, 'sheet-s', (760, 572), 84)
 
 
-def keyed(name, floor=14, inner=5):
-    """Yesil zemini saydama cevirir. Kenardaki yesil karisim ve yansima, iceriden gelen renkle degisir."""
-    a = load(name).astype(np.float32)
-    green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
-    alpha = 1 - np.clip((green - floor) / (190 - floor), 0, 1)
-    body = (green < floor).astype(np.uint8)
-    solid = cv2.erode(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (inner, inner)))
-    _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
-    ys, xs = np.where(solid > 0)
-    look = np.zeros((idx.max() + 1, 3), np.float32)
-    look[idx[ys, xs]] = a[ys, xs]
-    c = np.where(solid[..., None] > 0, a, look[idx])
-    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
-    # kenar yarim piksel iceri alinir: yesille karisan son halka da gider
-    alpha = np.clip((cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 0.7) - 0.35) / 0.65, 0, 1)
-    alpha[alpha < 0.03] = 0
-    c[alpha <= 0] = 0
-    return np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)
-
-
-def job_rope():
-    """Kordon parcalara ayrilir: tek ayak (18'in sagdaki, kancasi bos olan), ayaktan sarkan halat (18) ve
-    ortasindan duzlestirilmis kordon seridi (17). Ekranin enine gore ayaklar acilir, serit aralarina bukulur: film.ts ROPE."""
-    b = keyed('18-kordon-acik.jpeg')
-    # ayagin orta ekseni x=2242, kancasi solunda
-    save(b[190:1140, 2122:2342], 'post', (132, 570), 90)
-    loose = b[190:1140, 337:717].copy()
-    loose[:, :500 - 337] = 0   # ayagin kendisi disarida kalir
-    save(loose, 'loose', (228, 570), 90)
-    c = keyed('17-kordon.jpeg')
-    a = c[..., 3] > 128
-    xs = np.arange(640, 2040)
-    mid = np.array([(lambda r: (r.min() + r.max()) / 2)(np.where(a[:, x])[0]) for x in xs])
-    m = (640 + 2040) / 2
-    fit = np.polynomial.Polynomial.fit(xs - m, mid, 8)
-    # kelepceler halatin ucundaki dogrultuda duz surer
-    x = np.linspace(530, 2 * m - 530, 20000)
-    q = np.clip(x, 660, 2 * m - 660) - m
-    y = fit(q) + fit.deriv()(q) * (x - m - q)
-    s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
-    n = int(s[-1])
-    px, py = np.interp(np.arange(n), s, x), np.interp(np.arange(n), s, y)
-    tx, ty = np.gradient(px), np.gradient(py)
-    v = np.arange(-54, 54)[:, None]
-    strip = cv2.remap(c.astype(np.float32), np.float32(px - ty * v), np.float32(py + tx * v), cv2.INTER_CUBIC, borderValue=0).clip(0, 255)
-    # burgu kendini hangi aralikla yineler
-    g = strip[34:74, n // 2 - 500:n // 2 + 500, :3].mean(2)
-    g = g - cv2.GaussianBlur(g, (0, 0), 40)
-    score = [float((g[:, :-d] * g[:, d:]).mean()) for d in range(30, 420)]
-    per = 30 + int(np.argmax(score))
-    c0 = n // 2
-    many = per * (420 // per)
-    piece = strip[:, c0 - many:c0]
-    tone = cv2.GaussianBlur(piece[34:74].mean(0, keepdims=True), (0, 0), per)
-    piece = np.concatenate([piece[..., :3] * (tone.mean(1, keepdims=True) / tone)[..., :3], piece[..., 3:]], 2)
-    parts = [strip[:, :c0]] + [piece] * round(1500 / many) + [strip[:, c0:]]
-    soft = 26   # ek yerleri birbirine karisir
-    out = parts[0]
-    for p in parts[1:]:
-        k = np.linspace(0, 1, soft)[None, :, None]
-        out = out.copy()
-        ext = strip[:, c0:c0 + soft] if len(parts) else None
-        p = p.copy()
-        p[:, :soft] = ext * (1 - k) + p[:, :soft] * k
-        out = np.concatenate([out, p], 1)
-    out = out.clip(0, 255).astype(np.uint8)
-    print('serit', out.shape, 'burgu', per, 'skor', max(score), 'ek', many)
-    save(out, 'cord', (round(out.shape[1] * .6), round(108 * .6)), 90)
-
-
-def job_cover():
-    """Komsu tablolarin tam ortusu (19): film.ts COVER."""
-    c = keyed('19-ortu-tam.jpeg', inner=9)[200:1380, 312:2400]
-    save(c, 'cover', (1300, 735), 84)
-
-
-def job_sides():
-    """Komsu tablolarin ekranda gorunen parcalari, kendi oranlarinda: 6'nin sag yarisi, 3'un sol yarisi, 12'nin alti. film.ts ART."""
-    for n, name, (x0, y0, x1, y1), w in (
-        ('6-atolye-genis.jpeg', 'side-light', (.42, 0, 1, 1), 1500),
-        ('3-newton-uzak.jpeg', 'side-fall', (0, 0, .58, 1), 1500),
-        ('12-gozlemevi-acik.jpeg', 'side-sky', (0, .5, 1, 1), 1100),
-    ):
-        a = load(n)
-        h, k = a.shape[0], a.shape[1]
-        a = a[round(y0 * h):round(y1 * h), round(x0 * k):round(x1 * k)]
-        save(a, name, (round((x1 - x0) * w), round((y1 - y0) * w * h / k)), 86)
-
-
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'cord', 'post', 'loose', 'cover', 'side-light', 'side-fall', 'side-sky']:
-        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'cord', 'post', 'loose', 'cover', 'side-light', 'side-fall', 'side-sky') else '') + '.webp')
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2']:
+        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))
         b = io.BytesIO()
