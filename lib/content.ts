@@ -70,9 +70,7 @@ export const PROJECTS: Project[] = [
   },
 ];
 
-/** Gözlemevindeki soru ve gezegenlerin yanındaki yetenekler (sıra renklerin sırasıdır). */
-export const QUESTION = 'Ya yerçekimi olmasaydı?';
-
+/** Gezegenlerin yanındaki yetenekler (sıra renklerin sırasıdır). */
 export interface Skill {
   field: string;
   items: string[];
@@ -85,4 +83,11 @@ export const SKILLS: Skill[] = [
   { field: 'Frontend', items: ['React', 'Next.js', 'TypeScript', 'Tailwind CSS'] },
   { field: 'Test', items: ['Playwright', 'Pytest', 'JUnit'] },
   { field: 'DevOps', items: ['Docker', 'GitHub Actions'] },
+];
+
+/** Sergi kapanınca plakanın altında kalanlar. */
+export const CONTACT = [
+  { label: 'ugurmert323@gmail.com', href: 'mailto:ugurmert323@gmail.com' },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/mertugur4416' },
+  { label: 'GitHub', href: 'https://github.com/mertugur44' },
 ];

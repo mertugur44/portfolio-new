@@ -4,7 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
-  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets'
+  | 'observatory' | 'observatoryDepth' | 'objects' | 'planets' | 'drape'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -46,9 +46,47 @@ const DEFS: Record<TexName, Def> = {
   roomDepth: { file: () => 'room-depth', fill: [128, 128, 128, 255] },
   observatory: { file: sized('observatory'), lq: 'observatory' },
   observatoryDepth: { file: () => 'observatory-depth', fill: [150, 150, 150, 255] },
-  planets: { file: sized('planets'), alpha: true },
-  objects: { file: sized('objects'), alpha: true },
+  planets: { file: sized('planets'), alpha: true, lq: 'planets' },
+  objects: { file: sized('objects'), alpha: true, lq: 'objects' },
+  drape: { file: sized('drape'), alpha: true, lq: 'drape' },
 };
+
+/** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
+const NEEDED: Partial<Record<TexName, number[]>> = {
+  frame: [0, 21], earth: [0.5, 21], dabs: [0], strokes: [0],
+  wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
+  newton: [3.2, 20], newtonDepth: [3.2, 20], idea: [4, 19.7], apple: [3.5, 17.5, 19.6],
+  workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
+  observatory: [16, 18], observatoryDepth: [16, 18], planets: [17, 18], objects: [16.5, 18], drape: [21],
+};
+
+/** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
+const FIRST: TexName[] = ['frame', 'earth', 'dabs'];
+
+/**
+ * Kod daha inerken açılışın görsellerini istemeye başlayan küçük betik; layout.tsx sayfanın başına koyar.
+ * Yenilemede tarayıcı ortadaki bir sahneye dönebilir; o zaman sırayı loadTextures'a bırakır.
+ */
+export const EARLY = `(function(){var n=performance.getEntriesByType('navigation')[0];if(n&&n.type!=='navigate')return;var w=innerWidth,h=innerHeight,t=w/h<.8?'s':Math.max(w,h*16/9)*Math.min(devicePixelRatio,2)>1950?'l':'m',f=${JSON.stringify(
+  Object.fromEntries((['l', 'm', 's'] as Tier[]).map((t) => [t, FIRST.map((n) => DEFS[n].file(t))])),
+)}[t];window.__film={};f.forEach(function(n){var u='/film/'+n+'.webp';window.__film[u]=fetch(u).then(function(r){return r.ok?r.blob():Promise.reject()});window.__film[u].catch(function(){})})})()`;
+
+type Early = Record<string, Promise<Blob> | undefined>;
+const early = () => ((window as unknown as { __film?: Early }).__film ??= {});
+
+/** Bir görselin t anına uzaklığı. Öndekiler arkadakilerden önce gelir: ziyaretçi genelde ileri kaydırır. */
+const far = (name: TexName, t: number) => Math.min(...(NEEDED[name] ?? [0]).map((at) => (at >= t - 1 ? at - t : (t - at) * 2)).map(Math.abs));
+
+/** Bakılan sahnenin görsellerini, çizici kurulmadan (kurulum sayfayı bir an meşgul eder) istemeye başlar. */
+export function prefetch(tier: Tier, t: number) {
+  for (const [name, d] of Object.entries(DEFS) as [TexName, Def][]) {
+    const url = `/film/${d.file(tier)}.webp`;
+    if (early()[url] || far(name, t) > 1.6) continue;
+    const blob = fetch(url, { priority: 'high' }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(url))));
+    blob.catch(() => undefined);
+    early()[url] = blob;
+  }
+}
 
 export type Textures = Record<TexName, Tex>;
 
@@ -58,10 +96,12 @@ export function createTextures(gl: WebGL2RenderingContext): Textures {
   ) as Textures;
 }
 
-async function decode(url: string, alpha: boolean, signal: AbortSignal): Promise<ImageBitmap | HTMLImageElement> {
+async function decode(url: string, alpha: boolean, signal: AbortSignal, near: boolean): Promise<ImageBitmap | HTMLImageElement> {
   if (typeof createImageBitmap === 'function') {
     try {
-      const blob = await (await fetch(url, { signal })).blob();
+      const sent = early()[url];
+      delete early()[url];
+      const blob = (sent && (await sent.catch(() => null))) || (await (await fetch(url, { signal, priority: near ? 'high' : 'low' })).blob());
       return await createImageBitmap(blob, { premultiplyAlpha: alpha ? 'premultiply' : 'none', colorSpaceConversion: 'none' });
     } catch (e) {
       if (signal.aborted) throw e;
@@ -74,7 +114,7 @@ async function decode(url: string, alpha: boolean, signal: AbortSignal): Promise
 }
 
 /**
- * Önce bütün sahnelerin minik kopyaları, sonra sırayla asıl görseller.
+ * Önce bütün sahnelerin minik kopyaları, sonra asıl görseller; sıra bakılan sahneden başlar.
  * GPU'ya yükleme kare başına bir tanedir; ilk kaydırmada takılma olmaz.
  */
 export async function loadTextures(
@@ -82,6 +122,7 @@ export async function loadTextures(
   tex: Textures,
   tier: Tier,
   signal: AbortSignal,
+  now: () => number,
   onChange: (done: number, total: number) => void,
 ) {
   const entries = Object.entries(DEFS) as [TexName, Def][];
@@ -106,7 +147,7 @@ export async function loadTextures(
     return chain;
   };
 
-  const lq = entries.map(async ([name, d]) => {
+  const lq = () => entries.map(async ([name, d]) => {
     if (!d.lq) return;
     const img = new Image();
     img.src = PLACEHOLDERS[d.lq];
@@ -115,11 +156,14 @@ export async function loadTextures(
   });
   const queue = [...entries];
   const worker = async () => {
-    for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) {
+    while (queue.length && !signal.aborted) {
+      const t = now();
+      const next = queue.reduce((a, b) => (far(b[0], t) < far(a[0], t) ? b : a));
+      queue.splice(queue.indexOf(next), 1);
       const [name, d] = next;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal), true);
+          await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal, far(name, t) < 1.6), true);
           break;
         } catch {
           if (signal.aborted) return;
@@ -128,5 +172,5 @@ export async function loadTextures(
       }
     }
   };
-  await Promise.all([...lq, worker(), worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), ...lq()]);
 }

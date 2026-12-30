@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PLAQUE, PROJECTS, QUESTION, SKILLS, STATIONS } from '@/lib/content';
+import { CONTACT, PLAQUE, PROJECTS, SKILLS, STATIONS } from '@/lib/content';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -36,16 +36,30 @@ const STILLS: { id: string; file: string; note?: ReactNode }[] = [
     id: 'gozlemevi',
     file: 'observatory',
     note: (
-      <>
-        <p className="still-question">{QUESTION}</p>
-        <ul className="still-projects">
-          {SKILLS.map((s) => (
-            <li key={s.field}>
-              <SkillNote skill={s} />
-            </li>
+      <ul className="still-projects">
+        {SKILLS.map((s) => (
+          <li key={s.field}>
+            <SkillNote skill={s} />
+          </li>
+        ))}
+      </ul>
+    ),
+  },
+  {
+    id: 'kapanis',
+    file: 'earth',
+    note: (
+      <div className="still-name">
+        <p className="still-again">{PLAQUE.name}</p>
+        <p>{PLAQUE.role}</p>
+        <nav aria-label="İletişim" className="contact">
+          {CONTACT.map((c) => (
+            <a key={c.href} href={c.href} {...(c.href.startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}>
+              <span>{c.label}</span>
+            </a>
           ))}
-        </ul>
-      </>
+        </nav>
+      </div>
     ),
   },
 ];
@@ -72,7 +86,7 @@ export default function StillOpening() {
     <section ref={section} className="relative" style={{ height: `${STILLS.length * 100}lvh` }}>
       <div className="sticky top-0 h-lvh overflow-hidden">
         {STILLS.map(({ id, file, note }, i) => (
-          <div key={id} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: i <= at ? 1 : 0 }}>
+          <div key={id} className="absolute inset-0 transition-opacity duration-700" inert={i !== at} style={{ opacity: i <= at ? 1 : 0 }}>
             <img src={`/film/${file}-m.webp`} alt="" className="h-full w-full object-cover" />
             {note && <div className="still-note">{note}</div>}
           </div>

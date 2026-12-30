@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Libre_Caslon_Text } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { EARLY } from '@/lib/film/assets';
 import './globals.css';
 
 const caslon = Libre_Caslon_Text({ weight: '400', subsets: ['latin', 'latin-ext'], variable: '--font-caslon' });
@@ -18,6 +19,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="tr" className={caslon.variable}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+      </head>
       <body>{children}</body>
     </html>
   );

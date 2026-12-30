@@ -3,6 +3,8 @@ import { VERT } from './shaders';
 export interface Program {
   id: WebGLProgram;
   u: (name: string) => WebGLUniformLocation | null;
+  /** Derleme hatasını bildirir. Sonucu sormak beklettiği için bütün programlar başlatıldıktan sonra çağrılır. */
+  check: () => void;
 }
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -19,12 +21,14 @@ export function program(gl: WebGL2RenderingContext, frag: string, vert = VERT): 
   gl.attachShader(id, v);
   gl.attachShader(id, f);
   gl.linkProgram(id);
-  if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error(gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || gl.getProgramInfoLog(id) || 'shader');
-  }
   const cache = new Map<string, WebGLUniformLocation | null>();
   return {
     id,
+    check: () => {
+      if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) {
+        throw new Error(gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || gl.getProgramInfoLog(id) || 'shader');
+      }
+    },
     u: (name) => {
       if (!cache.has(name)) cache.set(name, gl.getUniformLocation(id, name));
       return cache.get(name)!;

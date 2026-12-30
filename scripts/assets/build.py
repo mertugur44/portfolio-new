@@ -372,11 +372,37 @@ def job_observatory():
     save_depth(d, 'observatory-depth')
 
 
+def job_drape():
+    """Sergi ortusu: yesil zemin saydama doner, kenardaki yesil yansima iceriden gelen kumas rengiyle degisir."""
+    a = load('11-ortu.jpeg').astype(np.float32)
+    bg = np.median(a[-200:, -400:].reshape(-1, 3), 0)
+    green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
+    alpha = 1 - np.clip((green - 6) / (bg[1] - max(bg[0], bg[2]) - 30), 0, 1)
+    # yalniz sag alttaki tek yesil bolge kesilir, kumasin icindeki renkler dokunulmaz
+    q, lab = cv2.connectedComponents((alpha < 0.6).astype(np.uint8))
+    near = cv2.dilate((lab == lab[-5, -5]).astype(np.uint8), np.ones((15, 15), np.uint8))
+    alpha = np.where(near > 0, alpha, 1)
+    # sikistirmanin yesile buladigi son iki piksel de gider
+    alpha = cv2.erode(alpha.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    alpha = np.clip(cv2.GaussianBlur(alpha, (0, 0), 1.0), 0, 1)
+    solid = (cv2.erode((alpha > 0.995).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0).astype(np.uint8)
+    _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.where(solid > 0)
+    look = np.zeros((idx.max() + 1, 3), np.float32)
+    look[idx[ys, xs]] = a[ys, xs]
+    c = np.where(solid[..., None] > 0, a, look[idx])
+    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
+    out = np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)
+    save(out, 'drape-l', (2016, 1134), 86)
+    save(out, 'drape-m', (1536, 864), 84)
+    save(out, 'drape-s', (1024, 576), 82)
+
+
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'observatory']:
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'observatory', 'drape', 'planets', 'objects']:
         p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))

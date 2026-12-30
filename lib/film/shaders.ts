@@ -62,7 +62,7 @@ export const EARTH = HEAD + PLANE + `
 uniform vec2 uSkyFocus, uSkySize;
 uniform vec4 uClip;     // çerçevenin içi, piksel
 uniform float uFrame;   // çerçeve gölgesinin gücü
-uniform float uHaze, uAlpha;
+uniform float uHaze, uAlpha, uOff;   // uOff: sergi kapanınca tablonun kararması
 void main(){
   vec2 p = P();
   vec2 e = max(uClip.xy-p, p-uClip.zw);
@@ -87,6 +87,7 @@ void main(){
   // sergi ışığı tablonun üst yarısına da vurur
   c *= 1.+uFrame*.30*exp(-pow((p.y-uClip.y)/(uClip.w-uClip.y)*1.5,2.));
   c = mix(c, vec3(.78,.76,.70), uHaze*(.55+.45*luma(c)));
+  c *= 1.-uOff;
   o = vec4(c,1.)*inside*uAlpha;
 }`;
 
@@ -133,6 +134,7 @@ export const MUSEUM = HEAD + `
 uniform sampler2D uDabs, uStrokes;
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
+uniform vec4 uPool;            // kapanışta plakanın üstündeki zayıf ışık: yer, yarıçap, güç
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
@@ -149,21 +151,28 @@ void main(){
   float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
   c *= 1.-.80*exp(-max(d,0.)*70.);
   c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
-  o = vec4(c*uGlow,1.);
+  c *= uGlow;
+  if(uPool.w>0.){
+    vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.25);
+    c += wall*vec3(1.,.80,.56)*uPool.w*exp(-dot(k,k)*1.6);
+  }
+  o = vec4(c,1.);
 }`;
 
 /** Pirinç isim plakası: eskimiş metal, kazınmış yazı, iki vida ve duvara düşen gölge. */
 export const PLAQUE = HEAD + `
 uniform sampler2D uText, uDabs, uStrokes;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
-uniform float uGlow;
+uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
   float H = uSize.y;
-  vec2 p = (P()-uAt)/H, hs = uSize*.5/H;
+  vec2 p0 = (P()-uAt)/H, hs = uSize*.5/H;
+  vec2 pin = vec2(-hs.x+.20,0.), dn = vec2(sin(uTilt),cos(uTilt));
+  vec2 p = pin+vec2(dn.y*(p0.x-pin.x)+dn.x*(p0.y-pin.y), dn.y*(p0.y-pin.y)-dn.x*(p0.x-pin.x));
   float px = 1./H;
   float d = box(p,hs,.05);
-  float sh = max(box(p-vec2(0.,.055),hs,.08),0.), far = max(box(p-vec2(0.,.12),hs,.1),0.);
+  float sh = max(box(p-dn*.055,hs,.08),0.), far = max(box(p-dn*.12,hs,.1),0.);
   float shade = 1.-(1.-.78*exp(-sh*sh*260.))*(1.-.45*exp(-far*far*34.));
   float on = 1.-smoothstep(-px*.7,px*.7,d);
   vec2 uv = p/(2.*hs)+.5;
@@ -195,6 +204,7 @@ void main(){
   vec2 slot = mat2(.82,-.57,.57,.82)*vec2(p.x<0.?s.x:-s.x,s.y);
   screw *= 1.-.8*(1.-smoothstep(.007,.007+px*1.5,abs(slot.y)));
   c *= 1.-.6*(1.-disc)*exp(-pow(max(length(s-vec2(0.,.012))-.05,0.)*45.,2.));
+  if(uTilt!=0. && p.x>0.){ screw = vec3(.022,.016,.012)*(1.+sn.y*1.6); disc = 1.-smoothstep(.034-px,.034+px,rs); }
   c = mix(c,screw,disc);
   // kazınmış yazı: içi koyu, alt dudağı ışıklı
   float e = max(px,.010);
@@ -204,6 +214,15 @@ void main(){
   c *= 1.-.25*sat(below-t);
   c = mix(c, vec3(.070,.042,.016)*(1.+.8*sat(t-above)*0.+.6*sat(t-below)), t*.95);
   o = vec4(c*on*uGlow, max(on, shade*(1.-on)));
+  if(uTilt!=0.){
+    // plakanın yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
+    float d0 = box(p0,hs,.05), rest = 1.-on;
+    float mark = 1.-smoothstep(-.03,.02,d0), rimd = exp(-abs(d0)*34.);
+    float peg = 1.-smoothstep(.026,.036,length(p0-vec2(hs.x-.20,0.)));
+    o.rgb += vec3(.82,.76,.62)*mark*(.030+.018*n1)*(1.-shade)*rest*uGlow;
+    o.a = max(o.a, rest*max(rimd*.26, peg*.92));
+    o.rgb *= 1.-peg*rest;
+  }
 }`;
 
 export const NEWTON = HEAD + PLANE + `
@@ -525,8 +544,8 @@ uniform float uAmb, uTall, uUnit, uBeamW, uFruit;
 uniform vec4 uBeam;               // huzmenin çıktığı yer ve elmanın masaya değdiği nokta
 uniform vec4 uLamp[6];            // x, y, yarıçap, güç
 uniform vec3 uLight[6];
-uniform vec4 uNote[7];            // yazıların ortası ve yarı ölçüsü
-uniform float uShade[7];
+uniform vec4 uNote[6];            // yazıların ortası ve yarı ölçüsü
+uniform float uShade[6];
 void main(){
   vec2 p = P();
   vec2 u = deepUv(flatUv(p));
@@ -557,7 +576,7 @@ void main(){
     c += (raw*1.5+.012)*uLight[i]*uLamp[i].w*exp(-d*d*60.)*.55;
   }
   float shade = 0.;
-  for(int i=0;i<7;i++){
+  for(int i=0;i<6;i++){
     if(uShade[i]<=0.) continue;
     vec2 q = max(abs(p-uNote[i].xy)-uNote[i].zw*vec2(.85,.6),0.)/uUnit;
     shade = max(shade, uShade[i]*exp(-dot(q,q)*330.));
@@ -707,6 +726,51 @@ void main(){
   // yırtığın kenarı ışığı geçirir
   c += L*.5*(1.-out_)*out_*2.;
   o = vec4(c,1.)*a;
+}`;
+
+/** Kapanan serginin örtüsü: üstten sabit, eteği havayla dalgalanan boyalı kumaş ve tabloya düşen gölgesi. */
+export const DRAPE = HEAD + `
+uniform sampler2D uTex, uDabs;
+uniform vec2 uAt, uSize;          // üst kenarın ortası ve ölçüsü
+uniform float uAir, uDrop, uLong, uLight;
+vec4 cloth(vec2 u, float lod){
+  float n = textureLod(uDabs, vec2(u.y*.7,.3), 2.).r-.45;
+  float n2 = textureLod(uDabs, vec2(.6,u.y*.8+.2), 2.).r-.45;
+  float in_ = smoothstep(-.0015,.0015,u.x-.010-n*.030*u.y)*smoothstep(-.0015,.0015,.990-u.x+n2*.05-.022*smoothstep(.02,.10,u.y))*step(0.,u.y);
+  // sol alttaki uç düz bitmez, kıvrılarak toplanır
+  float hem = .978+.016*sin(u.x*62.+.6)-n2*.03-.55*max(0.,u.x-.045);
+  in_ *= 1.-smoothstep(-.0025,.0025,u.y-(u.x<.12 ? hem : 1.));
+  return (lod>0. ? textureLod(uTex,clamp(u,0.,1.),lod) : texture(uTex,clamp(u,0.,1.)))*in_;
+}
+void main(){
+  vec2 p = P();
+  vec2 u = (p-uAt)/uSize+vec2(.5,0.);
+  float hang = sat(u.y);
+  // dalga yukarıdan eteğe doğru büyür; kaydırma dursa da havada hafifçe sürer
+  float a = uAir*.030+.0016;
+  float ph = u.y*6.5-uDrop-uTime*1.1, ph2 = u.x*8.+uDrop*.7+uTime*.8;
+  vec2 v = u;
+  v.x += sin(ph+u.x*2.5)*a*hang;
+  v.y = u.y/uLong+sin(ph2)*a*1.3*hang;
+  // çerçevenin üstünde kumaş hafifçe bombeli durur
+  v.y += (.5+.5*sin(u.x*21.+1.))*.007*(1.-hang)*(1.-hang);
+  vec4 t = cloth(v,0.);
+  vec3 c = t.rgb;
+  // kıvrımların dalgayla ışığı tutması
+  c *= 1.+cos(ph+u.x*2.5)*a*9.*hang;
+  // çerçevenin üst kenarından arkaya kıvrılan sırt: önce ışık, sonra karanlık
+  c *= mix(.30,1.,smoothstep(0.,.022,v.y))*(1.+.30*exp(-pow((v.y-.032)/.014,2.)));
+  // lamba yukarıda: aşağı indikçe loşlaşır, ortadan uzaklaştıkça da
+  float side = u.x-.5;
+  c *= vec3(1.,.955,.875)*mix(1.02,.70,hang)*(1.-.55*side*side)*uLight;
+  // gölgesi tabloya ve duvara yumuşak düşer
+  float sh = 0.;
+  for(int i=0;i<4;i++){
+    vec2 o2 = vec2(.006+.004*float(i), .010+.013*float(i));
+    sh += cloth(v-o2, 3.5+float(i)*.6).a*(.40-.08*float(i));
+  }
+  sh = min(sh,.78);
+  o = vec4(c, t.a+(1.-t.a)*sh);
 }`;
 
 export const VIGNETTE = HEAD + `

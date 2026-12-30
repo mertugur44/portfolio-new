@@ -2,11 +2,12 @@ import { createTextures, loadTextures, type Textures, type TexName, type Tier } 
 import { BANDS } from './bands';
 import { blankTexture, program, upload, type Program, type Tex } from './gl';
 import { drawPlaque } from './plaque';
+import { Finale, type Shut } from './finale';
 import { Weightless } from './weightless';
-import { clamp, lerp, ramp, range, type Pt } from './math';
+import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { BURST, DIVE, FLIGHT, HIT, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -24,11 +25,14 @@ const LIGHT_E = [0.68, 0.69, 0.7] as const;
 const WIDE = [0.0072, 0.112] as const;
 /** 7. resimdeki tuval yüzeyi. */
 const CANVAS = [0.258, 0.246, 0.743, 0.671];
-/** Durak yazılarının sahnedeki sol kenarı. İkincisi (VAKKO) sahneye değil, ışığın ucuna göre durur. */
-const STOP_X = [0.272, 0, 0.524];
-const AHEAD = 1;
-/** Teleskobun üst ucunun hemen üstü, 6. resimde y. */
-const OVER_SCOPE = 0.478;
+/** Durak yazısının altı ile huzmenin üst kenarı arasındaki boşluk ve yazının ekrandaki yüksekliği. */
+const CLEAR = 0.022;
+const STOP_Y = 0.445;
+/** Huzmenin üst kenarı, 6. resimde y. */
+const beamTop = (x: number) => {
+  const s = clamp((x - LIGHT_A[0]) / (LIGHT_B[0] - LIGHT_A[0]));
+  return lerp(LIGHT_A[1], LIGHT_B[1], s) - 1.3 * lerp(WIDE[0], WIDE[1], s);
+};
 /** Tuvalin eni / boyu; lekelerin yeri bu ölçüyle verilir. */
 const CLOTH_ASPECT = 2.03;
 
@@ -65,6 +69,8 @@ export interface Mark {
 export interface FilmOptions {
   tier: Tier;
   reduced: boolean;
+  /** Sayfa açıldığında bakılan an; görseller oradan başlayarak iner. */
+  start: number;
   onReady?: () => void;
 }
 
@@ -94,21 +100,44 @@ export class Film {
   private ptr: Pt = { x: 0, y: 0 };
   private born = -1;
   private dots_ = 0;
+  readonly reduced: boolean;
   /** Tuvalden sonraki bölüm. */
   readonly after = new Weightless(this);
+  /** Kapanış. */
+  readonly end = new Finale(this);
   /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
-  private open = 1;
+  open = 1;
   private plate: Tex;
   /** Durak yazılarının eni, CSS pikseli. */
-  widths: number[] = [];
+  private wide: number[] = [];
+  get widths() {
+    return this.wide;
+  }
+  set widths(w: number[]) {
+    this.wide = w;
+    this.path = undefined;
+  }
   private still = { from: 0, to: 0, at: -1e9 };
   /** Yeni görsel indiğinde artar; hareketsizken bile yeniden çizmek gerektiğini söyler. */
   version = 0;
 
   constructor(private canvas: HTMLCanvasElement, private opt: FilmOptions) {
+    this.reduced = opt.reduced;
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('webgl2');
     this.gl = gl;
+    this.lastT = opt.start;
+    this.tex = createTextures(gl);
+    // indirme, gölgelendiriciler derlenirken arkada sürer
+    let ready = false;
+    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => Math.max(0, this.lastT), (done, total) => {
+      this.version++;
+      if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
+        ready = true;
+        opt.onReady?.();
+      }
+      if (done === total) this.warm();
+    }).catch(() => undefined);
     this.p = {
       earth: program(gl, S.EARTH),
       frame: program(gl, S.FRAME),
@@ -126,12 +155,14 @@ export class Film {
       planet: program(gl, S.PLANET),
       puff: program(gl, S.PUFF),
       paint: program(gl, S.PAINT),
+      drape: program(gl, S.DRAPE),
       beam: program(gl, S.BEAM),
       vignette: program(gl, S.VIGNETTE),
       copy: program(gl, S.COPY),
       dust: program(gl, S.DUST_FRAG, S.DUST_VERT),
     };
-    this.tex = createTextures(gl);
+    // hepsi başlatıldıktan sonra sorulur ki sürücü aynı anda derlesin
+    for (const p of Object.values(this.p)) p.check();
     this.plate = blankTexture(gl, [0, 0, 0, 255]);
     void drawPlaque(PLAQUE).then((c) => {
       if (this.abort.signal.aborted || gl.isContextLost()) return;
@@ -155,22 +186,13 @@ export class Film {
     let r = 12345;
     const rnd = () => ((r = (r * 16807) % 2147483647) - 1) / 2147483646;
     for (let i = 0; i < this.seeds.length; i++) this.seeds[i] = rnd();
-
-    let ready = false;
-    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, (done, total) => {
-      this.version++;
-      if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
-        ready = true;
-        opt.onReady?.();
-      }
-      if (done === total) this.warm();
-    }).catch(() => undefined);
   }
 
   resize(cssW: number, cssH: number, scale: number, openH = cssH) {
     this.W = Math.max(1, Math.round(cssW * scale));
     this.H = Math.max(1, Math.round(cssH * scale));
     this.scale = scale;
+    this.path = undefined;
     this.open = openH * scale;
     this.canvas.width = this.W;
     this.canvas.height = this.H;
@@ -202,7 +224,7 @@ export class Film {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     const { idea, shakeAt, lastT } = this;
-    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.4, 18, 19.3]) this.scene(t);
+    for (const t of [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.4, 18, 19.3, 19.6, 20.1, 20.5, 20.9, TOTAL]) this.scene(t);
     Object.assign(this, { idea, shakeAt, lastT });
     gl.disable(gl.SCISSOR_TEST);
     this.version++;
@@ -216,7 +238,7 @@ export class Film {
     if (!this.opt.reduced) {
       this.time = ms / 1000;
       if (this.lastT < HIT && t >= HIT) this.shakeAt = ms;
-      const want = t >= HIT ? 1 : 0;
+      const want = this.awake(t) ? 1 : 0;
       const step = Math.min(1, (ms - (this.prev || ms)) / 70);
       this.idea = want > this.idea ? Math.min(1, this.idea + step) : Math.max(0, this.idea - step);
       this.prev = ms;
@@ -234,7 +256,7 @@ export class Film {
     if (near !== st.to && k >= 1) this.still = { from: st.to, to: near, at: ms };
     const f = ramp(ms - this.still.at, 0, 700);
     const draw = (i: number) => {
-      this.idea = STILLS[i] >= HIT ? 1 : 0;
+      this.idea = this.awake(STILLS[i]) ? 1 : 0;
       this.time = 4;
       this.scene(STILLS[i]);
     };
@@ -248,6 +270,9 @@ export class Film {
     this.bind(p, 'uTex', { id: this.fboTex!, w: 1, h: 1, rect: [0, 0, 1, 1] }, 0);
     gl.uniform1f(p.u('uAlpha'), f);
     this.fill();
+  }
+  private awake(t: number) {
+    return t >= HIT && (t < APPLE_END || this.end.awake(t));
   }
   private prev = 0;
   private last = 0;
@@ -345,7 +370,9 @@ export class Film {
     gl.clearColor(0.012, 0.01, 0.01, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    if (t < SWAP) this.earth(t);
+    this.lean = t >= APPLE_END ? T.lean(t) : 0;
+    if (t >= APPLE_END) this.end.draw(t);
+    else if (t < SWAP) this.earth(t);
     else if (t < HOLE) this.newton(t);
     else if (t < ROOM) this.workshop(t);
     else if (t < BURST) this.room(t);
@@ -354,7 +381,7 @@ export class Film {
     if (t > 4.3 && t < 9) this.hole(t);
     if (t > PRISM && t < DIVE + 0.2) this.beams(t);
     if (t < DIVE + 0.5) this.motes(t);
-    if (t > DIVE) this.after.draw(t);
+    if (t > DIVE && t < APPLE_END) this.after.draw(t);
     const p = this.use('vignette');
     gl.uniform1f(p.u('uK'), t < 1 ? 0.12 : 0.3);
     // prizmadan sonra ekran tamamen kararır, tuval bu karanlığın içinden belirir
@@ -372,12 +399,14 @@ export class Film {
     return { w, h, cy, ph, py: (cy + h / 2 + open) / 2 - ph * 0.02 };
   }
 
-  private earth(t: number) {
+  /** shut: kapanıştaki kapalı sergi; verilmezse açılış. */
+  earth(t: number, shut?: Shut) {
     const { gl, W, H, tall } = this;
     const turn = W < H;
     const SMALL = 0.84;
-    const unit = (turn ? W : H) * SMALL;
-    const wall = this.hanging();
+    const g = shut?.g ?? 1;
+    const unit = (turn ? W : H) * SMALL * g;
+    const wall = shut?.wall ?? this.hanging();
     const near = Math.pow(1 / SMALL, T.hang(t));
     const z0 = T.earthZ(t);
     // dikey ekranda küre dardır; aynı yakınlığa varmak için biraz daha hızlı büyür
@@ -387,7 +416,7 @@ export class Film {
     const oh = (wall.h - 2 * (turn ? 0.084 : 0.0834) * unit) * zf;
     const cx = W / 2;
     const cy = lerp(wall.cy, H / 2, ramp(t, 0, 1.2));
-    const glow = this.opt.reduced ? 1 : ramp(this.now - this.born, 0, 1600);
+    const glow = this.opt.reduced || shut ? 1 : ramp(this.now - this.born, 0, 1600);
     const framed = ow < W * 1.01 || cy - oh / 2 > -0.01 * H || cy + oh / 2 < H * 1.01;
 
     if (framed) {
@@ -398,20 +427,23 @@ export class Film {
       gl.uniform2f(m.u('uHalf'), wall.w / 2, wall.h / 2);
       gl.uniform1f(m.u('uZoom'), zf);
       gl.uniform1f(m.u('uUnit'), H);
-      gl.uniform1f(m.u('uGlow'), glow);
+      gl.uniform1f(m.u('uGlow'), glow * (shut?.lamp ?? 1));
+      gl.uniform4f(m.u('uPool'), cx, cy + (wall.py + wall.ph - wall.cy) * zf, wall.ph * 4.4 * zf, shut?.pool ?? 0);
       this.fill();
     }
 
     const p = this.use('earth');
-    const h = (tall ? 1.05 * W : Math.min(0.99 * H, 0.86 * W)) * SMALL * near * z * (1 + 0.1 * ramp(t, 0.6, 2.1));
+    const h = (tall ? 1.05 * W : Math.min(0.99 * H, 0.86 * W)) * SMALL * g * near * z * (1 + 0.1 * ramp(t, 0.6, 2.1));
     this.plane(p, 'earth', null, { fx: T.earthX(t), fy: T.earthY(t), ax: cx, ay: cy, h });
-    const skyH = tall ? oh * 1.12 * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
+    // kapanışta tablo daha basıktır; gökyüzü, resimdeki küre kadraja girmeyecek kadar büyür
+    const skyH = tall ? Math.max(oh * 1.12, shut ? ow * 2.6 : 0) * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
     gl.uniform2f(p.u('uSkyFocus'), tall ? 0.862 : T.earthX(t), tall ? 0.46 : T.earthY(t));
     gl.uniform2f(p.u('uSkySize'), skyH * ASPECT, skyH);
     gl.uniform4f(p.u('uClip'), cx - ow / 2 - 2, cy - oh / 2 - 2, cx + ow / 2 + 2, cy + oh / 2 + 2);
     gl.uniform1f(p.u('uFrame'), 1 - ramp(t, 0.6, 1.1));
     gl.uniform1f(p.u('uHaze'), T.haze(t));
     gl.uniform1f(p.u('uAlpha'), glow);
+    gl.uniform1f(p.u('uOff'), shut ? (1 - shut.paint) * (1 - ramp(t, 0.35, 1.7)) : 0);
     this.fill();
 
     if (!framed) return;
@@ -423,7 +455,7 @@ export class Film {
     gl.uniform1f(f.u('uZoom'), zf);
     gl.uniform1f(f.u('uTurn'), turn ? 1 : 0);
     gl.uniform1f(f.u('uSweep'), T.sweep(t));
-    gl.uniform1f(f.u('uGlow'), glow);
+    gl.uniform1f(f.u('uGlow'), glow * (shut?.paint ?? 1));
     gl.uniform1f(f.u('uSpot'), 1 - ramp(t, 0.35, 0.95));
     this.fill();
 
@@ -437,12 +469,13 @@ export class Film {
       this.bind(q, 'uStrokes', this.tex.strokes, 2);
       gl.uniform2f(q.u('uAt'), cx, py);
       gl.uniform2f(q.u('uSize'), pw, ph);
-      gl.uniform1f(q.u('uGlow'), glow);
-      this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());
+      gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
+      gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
+      this.box(cx, py + ph * 0.1, pw + ph, ph * (shut ? 3.6 : 2), () => this.fill());
     }
   }
 
-  private clouds(t: number) {
+  clouds(t: number) {
     const { gl, W, H } = this;
     const D = T.cloudZ(t);
     const night = T.night(t);
@@ -487,6 +520,8 @@ export class Film {
 
   // ---------------------------------------------------------------- Newton
 
+  /** Kapanışta kameranın Newton'a fazladan yakınlığı (0..1). */
+  lean = 0;
   private newtonCam(t: number) {
     const { W, H, tall } = this;
     const k = this.opt.reduced ? 1e9 : (this.now - this.shakeAt) / 1000;
@@ -497,12 +532,45 @@ export class Film {
     const c = tall ? { x: T.newtonXTall(t), y: T.newtonYTall(t) } : this.hold(T.newtonX(t), T.newtonY(t), h, dolly, 0.6);
     const ax = W / 2 + Math.sin(k * 61) * amp * 0.65;
     const ay = H / 2 + Math.cos(k * 53) * amp;
+    if (this.lean > 0) {
+      const mid = [FRUIT[0] + 0.02, 0.548];
+      const big = h * (1 + 0.42 * this.lean);
+      const sx = lerp(ax + (mid[0] - c.x) * h * ASPECT, W * 0.5, this.lean);
+      const sy = lerp(ay + (mid[1] - c.y) * h, H * 0.5, this.lean);
+      const bx = sx - (mid[0] - c.x) * big * ASPECT;
+      const by = sy - (mid[1] - c.y) * big;
+      return { fx: c.x, fy: c.y, ax: bx, ay: by, h: big, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: bx + (x - c.x) * big * ASPECT, y: by + (y - c.y) * big }) };
+    }
     return { fx: c.x, fy: c.y, ax, ay, h, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: ax + (x - c.x) * h * ASPECT, y: ay + (y - c.y) * h }) };
   }
 
-  private newton(t: number) {
+  /** Dalındaki ya da düşmekte olan elma. */
+  fruit(t: number) {
+    const cam = this.newtonCam(t);
+    const f = T.fall(t);
+    // kopmadan önce sapında titrer, sonra hızlanarak düşer
+    const wob = ramp(t, 3.2, 3.5) * (1 - range(f, 0, 0.1));
+    return {
+      at: cam.at(FRUIT[0] + Math.sin(t * 46) * 0.0006 * wob, lerp(FRUIT[1], FRUIT[2], f * f)),
+      px: FRUIT_SIZE * cam.h,
+      rot: Math.sin(t * 46) * 0.1 * wob + f * f * 0.1,
+    };
+  }
+  /** Çayırdaki bir yerin ekrandaki konumu. */
+  meadowAt(t: number, x: number, y: number) {
+    return this.newtonCam(t).at(x, y);
+  }
+
+  /** zoom ve to: kapanışta elma öndeyken çayırın büyüklüğü; bare: elmasız; echo: elmanın geride bıraktığı iz. */
+  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; echo?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
+    if (o.zoom && o.to) {
+      const y = lerp(FRUIT[1], FRUIT[2], T.fall(t) ** 2);
+      cam.h *= o.zoom;
+      cam.ax = o.to.x - (FRUIT[0] - cam.fx) * cam.h * ASPECT;
+      cam.ay = o.to.y - (y - cam.fy) * cam.h;
+    }
     const p = this.use('newton');
     this.plane(p, 'newton', 'newtonDepth', cam);
     this.bind(p, 'uIdeaTex', this.tex.idea, 3);
@@ -512,13 +580,15 @@ export class Film {
     gl.uniform1f(p.u('uTall'), this.tall ? 1 : 0);
     this.fill();
 
-    if (t < HIT) {
-      const f = T.fall(t);
-      // kopmadan önce sapında titrer, sonra hızlanarak düşer
-      const wob = ramp(t, 3.2, 3.5) * (1 - range(f, 0, 0.1));
-      const at = cam.at(FRUIT[0] + Math.sin(t * 46) * 0.0006 * wob, lerp(FRUIT[1], FRUIT[2], f * f));
-      this.apple(at, FRUIT_SIZE * cam.h, Math.sin(t * 46) * 0.1 * wob + f * f * 0.1, 0, 0, 1);
+    if (t >= HIT || o.bare) return;
+    if (o.echo) {
+      for (let i = 6; i > 0; i--) {
+        const g = this.fruit(Math.min(HIT - 0.01, t + i * 0.04));
+        this.apple(g.at, g.px * (1 - i * 0.02), g.rot, 0, 0, o.echo * 0.42 * (1 - i / 7));
+      }
     }
+    const a = this.fruit(t);
+    this.apple(a.at, a.px, a.rot, 0, 0, 1);
   }
 
   apple(at: Pt, px: number, rot: number, light: number, gloom: number, alpha: number, moon = 0) {
@@ -574,19 +644,58 @@ export class Film {
 
   // ---------------------------------------------------------------- atölye
 
-  /** Atölye kamerası: ışığın ucuyla birlikte soldan sağa yürür, tuvale yaklaşmaz. */
+  /**
+   * Üç durağın ortak yolu. Kamera duraklar boyunca sabit hızla yürür; yazılar duvara bağlıdır.
+   * Böylece üçü de ekranın aynı yerinde belirir, aynı hızla kayar, aynı yerde söner.
+   */
+  private walk() {
+    const { W, H, tall, scale } = this;
+    const cover = Math.max(H, W / SHOP_ASPECT / 1.25);
+    const z = (tall ? T.shopZTall : T.shopZ)(STOPS[0][0]);
+    const span = W / (cover * z * SHOP_ASPECT); // ekranın eni, resmin enine oran
+    const from = Math.min(STOP_FROM, 0.965 - (Math.max(0, ...this.widths) * scale) / W);
+    const speed = (GLIDE * span) / (STOPS[0][1] - STOPS[0][0]);
+    // ilk yazı Newton'un sağındaki boş duvarda başlar; kamera resmin sol kenarını da göstermez
+    const first = Math.max(0.34 - 0.12 * span, span / 2 - 0.03 + (from - 0.5) * span);
+    const x0 = first - (from - 0.5) * span;
+    const camX = (t: number) => x0 + speed * (t - STOPS[0][0]);
+    const at = (i: number) => first + speed * (STOPS[i][0] - STOPS[0][0]);
+    // kamera huzmenin eğimini izler: üç yazı da aynı yükseklikte durur
+    const half = H / (cover * z) / 2;
+    const slope = (beamTop(at(2)) - beamTop(at(0))) / (at(2) - at(0));
+    const y0 = Math.max(half + 0.002, beamTop(first) - CLEAR + (0.5 - STOP_Y) * 2 * half);
+    const camY = (t: number) => y0 + slope * (camX(t) - x0);
+    const s = (x: number) => (x - LIGHT_A[0]) / (LIGHT_B[0] - LIGHT_A[0]);
+    const end = STOPS[2][1];
+    const reach = tall ? 0.4 : 0.24;
+    const light = track([
+      [4.98, 0],
+      [5.35, 0.4 * s(x0 + reach * span)],
+      [STOPS[0][0], s(x0 + reach * span)],
+      [end, Math.min(0.94, s(camX(end) + reach * span))],
+      [PRISM, 1],
+    ]);
+    return { camX, camY, at, light };
+  }
+  private path?: ReturnType<Film['walk']>;
+  private get stops() {
+    return (this.path ??= this.walk());
+  }
+
+  /** Atölye kamerası: ışıkla birlikte soldan sağa yürür, tuvale yaklaşmaz. */
   private shopCam(t: number) {
     const { W, H, tall } = this;
     const cover = Math.max(H, W / SHOP_ASPECT / 1.25);
     const h = cover * (tall ? T.shopZTall(t) : T.shopZ(t));
-    const s = T.light(t);
-    const go = ramp(t, 5.0, 5.75);
-    // ışığın ucunu biraz geriden izler; prizmadan sonra renklerle birlikte sağa kayar
-    let x = lerp(LIGHT_A[0], LIGHT_B[0], s) + (tall ? T.leadTall(t) : -0.045 * go * s ** 0.3) + 0.075 * ramp(t, PRISM - 0.3, ROOM + 0.2);
-    let y = lerp(LIGHT_A[1], 0.46, ramp(t, 4.95, 5.6)) + 0.15 * range(s, 0.2, 1);
+    const { camX, camY } = this.stops;
+    const into = ramp(t, 5.0, STOPS[0][0]);
+    const out = ramp(t, STOPS[2][1], PRISM);
+    // delikten durakların yoluna girer, sonra prizmaya ve renklerle birlikte sağa kayar
+    let x = lerp(lerp(LIGHT_A[0], camX(t), into), LIGHT_B[0] - (tall ? 0.028 : 0.045) + 0.075 * ramp(t, PRISM - 0.3, ROOM + 0.2), out);
+    let y = lerp(lerp(LIGHT_A[1], camY(t), into), 0.61, out);
     const mx = Math.min(0.5, W / (h * SHOP_ASPECT) / 2 - 0.03);
     const my = Math.min(0.5, H / h / 2);
-    x = lerp(x, Math.max(x, mx), ramp(t, 5.0, 5.6));
+    x = lerp(x, Math.max(x, mx - 0.002), ramp(t, 5.0, 5.6));
     y = clamp(y, my, 1 - my);
     const dolly = 0.08 * ramp(t, 5.0, 5.8);
     const sx = this.ptr.x * 0.014;
@@ -608,7 +717,7 @@ export class Film {
     const p = this.use('workshop');
     this.plane(p, 'workshop', 'workshopDepth', cam);
     this.bind(p, 'uStrokes', this.tex.strokes, 3);
-    const s = T.light(t);
+    const s = this.stops.light(t);
     const a = this.along(cam, 0);
     const b = this.along(cam, 1);
     const tip = this.along(cam, s);
@@ -773,36 +882,13 @@ export class Film {
       const at = room ? this.spotAt(room, this.spot(i)) : { x: 0, y: 0 };
       out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) * (1 - ramp(t, DIVE, DIVE + 0.24)) : 0, s: T.dive(t) });
     });
-    return out.concat(this.after.marks(t, k));
+    return out.concat(this.after.marks(t, k), this.end.marks(t, k));
   }
 
-  /** Durak yazısının sol alt köşesi: huzmenin üstündeki ya da ucunun sağındaki karanlık duvar. */
+  /** Durak yazısının sol alt köşesi: huzmenin hemen üstündeki karanlık duvara bağlıdır. */
   private stopAt(t: number, i: number): Pt {
-    const { W, H, tall } = this;
-    const above = (x: number) => {
-      const s = clamp((x - LIGHT_A[0]) / (LIGHT_B[0] - LIGHT_A[0]));
-      return lerp(LIGHT_A[1], LIGHT_B[1], s) - 1.3 * lerp(WIDE[0], WIDE[1], s) - 0.03;
-    };
-    const cam = this.shopCam(t);
-    const [a, b] = STOPS[i];
-    if (!tall && i === AHEAD) {
-      // ışığın ucundan önde, teleskobun üstünde; pencere darsa sola ve huzmenin üstüne çekilir
-      const x = Math.min(W * lerp(0.635, 0.61, range(t, a, b)), W * 0.93 - (this.widths[i] ?? 0) * this.scale);
-      const u = cam.fx + (x - W / 2) / (cam.h * SHOP_ASPECT);
-      const ahead = ramp(x - this.along(cam, T.light(t)).x, 0, W * 0.05);
-      return { x, y: cam.at(0, lerp(Math.min(OVER_SCOPE, above(u)), OVER_SCOPE, ahead), 0.5).y };
-    }
-    if (!tall) {
-      // yazı sahneyle birlikte kayar ama pencerenin dışına taşmaz
-      const edge = W * 0.965 - (this.widths[i] ?? 0) * this.scale;
-      const x = Math.min(cam.at(STOP_X[i], 0, 0.5).x, edge);
-      const u = cam.fx + (x - W / 2) / (cam.h * SHOP_ASPECT);
-      return { x, y: cam.at(0, above(u), 0.5).y };
-    }
-    // dar ekranda yazı duvarla birlikte akıp gitmez, kenarda hafifçe süzülür
-    const x = W * (lerp(0.085, 0.055, range(t, a, b)) + (i === AHEAD ? 0.045 : 0));
-    const left = this.shopCam(a).fx - W / 2 / (cam.h * SHOP_ASPECT);
-    return { x, y: Math.max(H * 0.3, cam.at(0, above(left), 0.5).y) };
+    const x = this.stops.at(i);
+    return this.shopCam(t).at(x, beamTop(x) - CLEAR, 0.5);
   }
 
   /** Işığın içinde yüzen tozlar. */
@@ -817,7 +903,7 @@ export class Film {
       const cam = this.shopCam(t);
       const a = this.along(cam, 0);
       const b = this.along(cam, 1);
-      const front = T.light(t);
+      const front = this.stops.light(t);
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const dx = (b.x - a.x) / len;
       const dy = (b.y - a.y) / len;

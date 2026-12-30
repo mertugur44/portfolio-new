@@ -20,8 +20,8 @@ const start = await page.evaluate(() => {
 });
 await page.mouse.move(width / 2, height / 2);
 const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-const step = max / 170;
-for (const dir of [1, -1]) for (let i = 0; i < 176; i++) { await page.mouse.wheel(0, dir * step); await page.waitForTimeout(45); }
+const step = max / 190;
+for (const dir of [1, -1]) for (let i = 0; i < 196; i++) { await page.mouse.wheel(0, dir * step); await page.waitForTimeout(45); }
 const r = await page.evaluate(() => {
   const all = window.__f.slice(5);
   const f = all.map((x) => x[0]).sort((a, b) => a - b);

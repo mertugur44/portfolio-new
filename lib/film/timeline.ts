@@ -15,13 +15,23 @@ import { track, zoomTrack } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 17.2  gözlemevi görünür, başlık, renkler gezegenlere toplanır
+ * 15.7 – 17.2  gözlemevi görünür, renkler gezegenlere toplanır
  * 16.7 – 18.7  eşyalar uçar, altı yetenek sırayla belirir ve birlikte okunur
- * 18.7 – 19.45 elmanın içine giriş (TOTAL'de ekran elmanın kırmızı kabuğudur)
- *
- * Sonraki bölüm buradan devam eder: TOTAL'i ve CLOCK'u uzat, Film.scene'e yeni dalı ekle.
+ * 18.7 – 19.45 elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 19.45 – 19.9 kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
+ * 19.9 – 20.3  elma yukarı çıkar, dalına takılır; Newton kitabına döner
+ * 20.3 – 20.94 açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
+ * 20.8 – 21.35 kapanmış sergi: örtü iner, plaka tek vidada sallanır
+ * 21.3 – 21.95 iletişim belirir, ışık kısılır, site biter
  */
-export const TOTAL = 19.45;
+export const TOTAL = 21.95;
+/** Gözlemevi bölümünün bittiği an. */
+export const APPLE_END = 19.45;
+/** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
+export const HANG = 19.9;
+export const DRAPE = [20.8, 21.3];
+export const CONTACT_AT = [21.32, 21.42, 21.52];
+export const DIM = [21.5, 21.93];
 /** Tuval sahnesinin bittiği an. */
 export const ROOM_END = 14.6;
 /** Kaydırılan ekran sayısından filmin saatine. */
@@ -41,7 +51,6 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-export const TITLE = [15.93, 16.62];
 /** Her rengin gezegenine toplanmaya başladığı ve gezegenin oluştuğu an. */
 export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [16.1 + 0.06 * i, 16.68 + 0.09 * i]);
 /** Yetenek yazılarının belirdiği anlar. */
@@ -49,12 +58,15 @@ export const SKILL_AT = [0, 1, 2, 3, 4, 5].map((i) => 16.72 + 0.09 * i);
 /** Elmaya girişin başladığı an. */
 export const FALL_IN = 18.67;
 
-/** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Hiçbiri öbürüyle çakışmaz. */
-export const STOPS: [number, number][] = [[5.9, 7.42], [7.45, 8.97], [9, 10.52]];
-export const STOP_FADE = 0.11;
+/** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
+export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
+export const STOP_FADE = 0.12;
+/** Yazı ekranda bu paydan belirir ve durağı boyunca GLIDE kadar sola kayar (ekran enine oran). */
+export const STOP_FROM = 0.52;
+export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.7, 8.25, 9.8, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.03, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, 16.27, 18.3, APPLE_END, HANG, 20.33, TOTAL];
 
 export const T = {
   // çerçeve + Dünya
@@ -88,12 +100,8 @@ export const T = {
   appleRot: track([[HIT, 0.1], [4.15, -0.5], [4.5, -0.16], [4.8, 0.0]]),
 
   // atölye (1 = resmin boyu ekranı kaplar)
-  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [5.75, 1.5], [7.3, 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
-  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [5.75, 1.14], [7.3, 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
-  /** Dar ekranda kameranın ışığın ucuna göre yeri: ilk durakta önden bekler, ışık ekranı geçer. */
-  leadTall: track([[5.0, 0], [5.92, 0.043], [6.7, 0.002], [7.43, -0.026], [ROOM, -0.028]]),
-  /** Işığın ucu: 0 delik, 1 prizma. Hızı duraklarda düşer ama hiç sıfırlanmaz. */
-  light: track([[4.98, 0], [5.35, 0.11], [5.92, 0.31], [7.43, 0.545], [8.98, 0.785], [PRISM, 1]]),
+  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [STOPS[0][0], 1.4], [STOPS[2][1], 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
+  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [STOPS[0][0], 1.07], [STOPS[2][1], 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
 
   // tuval
   roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05]]),
@@ -101,5 +109,10 @@ export const T = {
 
   // patlama ve gözlemevi
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),
-  obsZ: zoomTrack([[BURST, 1], [16.4, 1.025], [FALL_IN, 1.1], [FALL_IN + 0.3, 2.1], [FALL_IN + 0.55, 9.5], [TOTAL, 50]]),
+  obsZ: zoomTrack([[BURST, 1], [16.4, 1.025], [FALL_IN, 1.1], [FALL_IN + 0.3, 2.1], [FALL_IN + 0.55, 9.5], [APPLE_END, 50]]),
+
+  /** Elma yükselirken kamera Newton'la dala yakın durur; geri sarma başlayınca bırakır. */
+  lean: track([[APPLE_END, 1], [20.16, 1], [20.36, 0]]),
+  /** Son bölümde filmin okunduğu eski an: elmanın başa değdiği yerden açılışa kadar geriye. */
+  back: track([[APPLE_END, 3.935], [HANG, 3.928], [20.0, 3.82], [20.11, 3.66], [20.23, 3.5], [20.33, 3.25], [20.46, 2.5], [20.6, 1.75], [20.76, 0.85], [20.86, 0.22], [20.94, 0]]),
 };

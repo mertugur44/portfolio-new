@@ -3,7 +3,7 @@ import { BANDS } from './bands';
 import { PLANETS, THINGS } from './bodies';
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { BURST, DIVE, FALL_IN, GATHER, SKILL_AT, T, TITLE, TOTAL } from './timeline';
+import { BURST, DIVE, FALL_IN, GATHER, SKILL_AT, T, APPLE_END } from './timeline';
 
 const ASPECT = 16 / 9;
 /** Elma: gözlemevi resminde ortası, masaya değdiği y ve boyu; dokusunda gövdenin altı ve girilen kabuk noktası. */
@@ -36,7 +36,7 @@ export class Weightless {
 
   /** Bir önceki kareden bu yana geçen sürede itilenler yavaşça yerine döner. */
   step(t: number, dt: number) {
-    if (t < BURST || t > TOTAL) return;
+    if (t < BURST || t > APPLE_END) return;
     const { H } = this.f;
     const { push, hand } = this;
     const s = Math.min(0.05, dt / 1000);
@@ -192,20 +192,23 @@ export class Weightless {
   private shown(t: number, i: number) {
     return ramp(t, SKILL_AT[i], SKILL_AT[i] + 0.13) * (1 - ramp(t, FALL_IN - 0.1, FALL_IN + 0.05));
   }
-  private asked(t: number) {
-    return ramp(t, TITLE[0], TITLE[0] + 0.14) * (1 - ramp(t, TITLE[1] - 0.14, TITLE[1]));
-  }
 
-  /** Başlık, sonra altı yetenek yazısı. */
+  /** Altı yetenek yazısı. */
   marks(t: number, k: number): Mark[] {
     const { W, H, scale, tall } = this.f;
-    const out: Mark[] = [{ x: W / 2 / scale, y: (H * (tall ? 0.36 : 0.47)) / scale, a: k * this.asked(t), s: lerp(0.96, 1.04, range(t, TITLE[0], TITLE[1])) }];
+    const out: Mark[] = [];
     PLANETS.forEach((_, i) => {
       const a = k * this.shown(t, i);
       const p = a > 0 ? this.label(t, i) : { x: 0, y: 0 };
       out.push({ x: p.x / scale, y: p.y / scale, a });
     });
     return out;
+  }
+
+  /** Bölümün son karesinde elmanın yeri ve boyu; sonraki bölüm buradan geri çekilir. */
+  last() {
+    const cam = this.cam(APPLE_END);
+    return { at: cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size), px: APPLE.size * cam.h };
   }
 
   // ---------------------------------------------------------------- çizim
@@ -249,8 +252,6 @@ export class Weightless {
       gl.uniform4f(p.u(`uNote[${i}]`), at.x + (w * scale) / 2, at.y, (w * scale) / 2, (h * scale) / 2);
       gl.uniform1f(p.u(`uShade[${i}]`), a);
     });
-    gl.uniform4f(p.u('uNote[6]'), W / 2, H * (f.tall ? 0.36 : 0.47), Math.min(W * 0.42, H * 0.36), H * 0.05);
-    gl.uniform1f(p.u('uShade[6]'), this.asked(t));
     f.fill();
   }
 
@@ -259,7 +260,7 @@ export class Weightless {
     const { f } = this;
     const cam = this.cam(t);
     const at = cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size);
-    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 1 - 0.75 * ramp(t, FALL_IN + 0.3, TOTAL - 0.1));
+    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 1 - 0.75 * ramp(t, FALL_IN + 0.3, APPLE_END - 0.1));
   }
 
   private drawThing(t: number, i: number) {
@@ -370,7 +371,7 @@ export class Weightless {
     const a = rnd(2) * 6.283;
     const wide = Math.sqrt(W * H) * (tall ? 1.15 : 1);
     const out = 1 + 0.45 * clear;
-    // başlığın durduğu orta açık kalsın diye her küme merkezden uzağa itilir
+    // oda görünsün diye orta açık kalsın, her küme merkezden uzağa itilir
     const mid = Math.abs(s.x - W / 2) < W * 0.15 ? Math.sign(PLANETS[i].float[0] - 0.5) * 0.22 : 0;
     const ox = (s.x - W / 2) / W + Math.cos(a) * 0.12 + mid;
     const oy = (s.y - H / 2) / H + Math.sin(a) * 0.12;

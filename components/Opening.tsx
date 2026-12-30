@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Film } from '@/lib/film/film';
 import { SCREENS } from '@/lib/film/clock';
 import { clock } from '@/lib/film/timeline';
-import type { Tier } from '@/lib/film/assets';
+import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { PLAQUE, QUESTION, SKILLS, STATIONS } from '@/lib/content';
+import { CONTACT, PLAQUE, SKILLS, STATIONS } from '@/lib/content';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -18,10 +18,17 @@ const STEPS = [1, 0.82, 0.66, 0.52];
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
 
+/** Klavyeyle iletişime gelen kişi, bağlantının göründüğü yere, sayfanın sonuna götürülür. */
+const toEnd = () => {
+  const end = document.documentElement.scrollHeight - innerHeight;
+  if (scrollY < end - innerHeight * 0.4) scrollTo(0, end);
+};
+
 export default function Opening() {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLUListElement>(null);
+  const contact = useRef<HTMLElement>(null);
   const open = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'film' | 'stills'>('film');
   const [life, setLife] = useState(0);
@@ -47,9 +54,14 @@ export default function Opening() {
       return Math.max(w, (h * 16) / 9) * Math.min(devicePixelRatio, 2) > 1950 ? 'l' : 'm';
     };
 
+    /** Sayfanın kaydığı yerin film saati. */
+    const wanted = (box: DOMRect) => clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * SCREENS);
+
     let film: Film;
     try {
-      film = new Film(el, { tier: tierFor(), reduced });
+      const start = wanted(sec.getBoundingClientRect());
+      prefetch(tierFor(), start);
+      film = new Film(el, { tier: tierFor(), reduced, start });
     } catch (e) {
       console.warn('WebGL2 filmi açılamadı, durağan resimlere geçiliyor:', e);
       setMode('stills');
@@ -58,13 +70,16 @@ export default function Opening() {
 
     // Yazılar resmin üstünde gerçek metindir; film yalnız yerlerini söyler.
     const tags = [...(labels.current?.children ?? [])] as HTMLElement[];
+    const links = [...(contact.current?.children ?? [])] as HTMLElement[];
     const place = () =>
       film.marks().forEach((m, i) => {
-        const tag = tags[i];
+        const link = links[i - tags.length];
+        const tag = tags[i] ?? link;
         if (!tag) return;
         const a = Math.max(m.a, REST).toFixed(3);
         if (tag.style.opacity !== a) tag.style.opacity = a;
-        if (m.a <= 0) return;
+        if (link) link.style.pointerEvents = m.a > 0.3 ? 'auto' : 'none';
+        if (link || m.a <= 0) return;
         tag.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
         const s = (m.s ?? 1).toFixed(4);
         if (tag.style.scale !== s) tag.style.scale = s;
@@ -79,6 +94,7 @@ export default function Opening() {
       film.resize(w, h, s, open.current?.clientHeight || h);
       labels.current?.style.setProperty('--cloth', `${film.cloth.toFixed(1)}px`);
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
+      contact.current?.style.setProperty('top', `${film.end.contactTop.toFixed(1)}px`);
       const first = tags.length - SKILLS.length;
       film.after.boxes = SKILLS.map((_, i) => {
         const note = tags[first + i]?.firstElementChild as HTMLElement | null;
@@ -109,8 +125,9 @@ export default function Opening() {
       last = ms;
       const box = sec.getBoundingClientRect();
       if (box.bottom < 0) return;
-      const want = clock(Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - el.clientHeight))) * SCREENS);
-      if (t < 0 || reduced) t = want;
+      const want = wanted(box);
+      // uzağa atlanınca (bağlantı, klavye, yenileme) aradaki film gösterilmez
+      if (t < 0 || reduced || Math.abs(want - t) > 4) t = want;
       else t += (want - t) * (1 - Math.exp(-dt / 95));
       if (Math.abs(want - t) < 0.0004) t = want;
 
@@ -197,7 +214,7 @@ export default function Opening() {
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar, ay ışığındaki bir gözlemevinde altı gezegene dönüşür. Eşyalar yerçekimsiz süzülürken masadaki elma hiç kıpırdamaz; kamera sonunda onun içine girer."
+          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar, ay ışığındaki bir gözlemevinde altı gezegene dönüşür. Eşyalar yerçekimsiz süzülürken masadaki elma hiç kıpırdamaz; kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Sergi kapanmıştır; beyaz bir örtü tablonun yarısını kapatır, isim plakası tek vidada eğik sarkar, altında iletişim bilgileri durur."
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
@@ -211,15 +228,19 @@ export default function Opening() {
               <ProjectNote project={b.project} ink={b.ink} />
             </li>
           ))}
-          <li className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-            <p className="question">{QUESTION}</p>
-          </li>
           {SKILLS.map((s) => (
             <li key={s.field} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
               <SkillNote skill={s} />
             </li>
           ))}
         </ul>
+        <nav ref={contact} aria-label="İletişim" className="contact pointer-events-none">
+          {CONTACT.map((c) => (
+            <a key={c.href} href={c.href} onFocus={toEnd} className="opacity-[0.001] will-change-[opacity]" {...(c.href.startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}>
+              <span>{c.label}</span>
+            </a>
+          ))}
+        </nav>
       </div>
     </section>
   );
