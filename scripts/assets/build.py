@@ -520,12 +520,69 @@ def job_sheet():
     save(out, 'sheet-s', (760, 572), 84)
 
 
+def keyed(name, floor=14, inner=5):
+    """Yesil zemini saydama cevirir. Kenardaki yesil karisim ve yansima, iceriden gelen renkle degisir."""
+    a = load(name).astype(np.float32)
+    green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
+    alpha = 1 - np.clip((green - floor) / (190 - floor), 0, 1)
+    body = (green < floor).astype(np.uint8)
+    solid = cv2.erode(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (inner, inner)))
+    _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.where(solid > 0)
+    look = np.zeros((idx.max() + 1, 3), np.float32)
+    look[idx[ys, xs]] = a[ys, xs]
+    c = np.where(solid[..., None] > 0, a, look[idx])
+    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
+    # kenar yarim piksel iceri alinir: yesille karisan son halka da gider
+    alpha = np.clip((cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 0.7) - 0.35) / 0.65, 0, 1)
+    alpha[alpha < 0.03] = 0
+    c[alpha <= 0] = 0
+    return np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)
+
+
+def job_rope():
+    """Kordon (17) ve cozulmus hali (18). Ikisi ayni kesimdir ki ayaklar ust uste gelsin: film.ts ROPE."""
+    for n, name in (('17-kordon.jpeg', 'rope'), ('18-kordon-acik.jpeg', 'loose')):
+        c = keyed(n)[180:1440, 140:2448]
+        save(c, name + '-l', (1920, 1048), 88)
+        save(c, name + '-m', (1300, 710), 86)
+        save(c, name + '-s', (900, 491), 86)
+
+
+def job_cover():
+    """Yan tablolarin tam ortusu (19): film.ts COVER."""
+    c = keyed('19-ortu-tam.jpeg', inner=9)[200:1380, 312:2400]
+    save(c, 'cover', (1300, 735), 84)
+
+
+def job_sides():
+    """Yan tablolarin gorunen parcalari. Isik: 6'dan prizma ve tuval; resim dar dilime sigsin diye
+    tavanin ve dosemenin karanligi yukari ve asagi surer. Yercekimi: 3'ten agacin dallari ve Newton."""
+    a = load('6-atolye-genis.jpeg').astype(np.float32)[:, 1560:2950]
+    h, w = a.shape[:2]
+    up, down = round(h * .62), round(h * .42)
+    out = cv2.copyMakeBorder(a, up, down, 0, 0, cv2.BORDER_REPLICATE)
+    row = lambda r: cv2.GaussianBlur(np.repeat(r.mean(0, keepdims=True), 9, 0), (0, 0), 70)[4:5]
+    soft = np.concatenate([np.repeat(row(a[:60]), up + h // 2, 0), np.repeat(row(a[-60:]), h - h // 2 + down, 0)])
+    wall = a[240:600, 190:540]
+    grain = np.tile(np.concatenate([np.concatenate([wall, wall[:, ::-1]], 1), np.concatenate([wall, wall[:, ::-1]], 1)[::-1]]), (4, 2, 1))[:out.shape[0], :w]
+    grain = grain - cv2.GaussianBlur(grain, (0, 0), 25)
+    y = np.arange(out.shape[0], dtype=np.float32)[:, None, None]
+    over = np.maximum(np.maximum(up - y, y - (up + h)), 0) / h
+    k = np.clip(np.minimum(y - up, up + h - 1 - y) / (h * .05), 0, 1)
+    k = 1 - k * k * (3 - 2 * k)
+    out = (out * (1 - k) + (soft * .8 + grain * .8) * k) * np.exp(-over * 1.8)
+    save(out.clip(0, 255).astype(np.uint8), 'side-light', (round(w * .46), round(out.shape[0] * .46)), 86)
+    b = load('3-newton-uzak.jpeg')[40:1500, 640:1560]
+    save(b, 'side-fall', (round(920 * .62), round(1460 * .62)), 86)
+
+
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2']:
-        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'rope', 'loose', 'cover', 'side-light', 'side-fall']:
+        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'cover', 'side-light', 'side-fall') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))
         b = io.BytesIO()

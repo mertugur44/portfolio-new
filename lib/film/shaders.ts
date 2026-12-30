@@ -142,6 +142,7 @@ uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büy
 uniform float uZoom, uUnit, uGlow;
 uniform float uShut;           // müze kapalı: lamba sönük, geriye loş ve soğuk bir aydınlık kalır
 uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarıçap, güç
+uniform vec3 uSide;            // yan tablolar: ortadan uzaklık, yarı en, yarı boy (büyütülmemiş)
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
@@ -158,6 +159,11 @@ void main(){
   float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
   c *= 1.-.80*exp(-max(d,0.)*70.);
   c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
+  if(uSide.y>0.){
+    vec2 k = vec2(abs(q.x)-uSide.x/uUnit, q.y), hs = uSide.yz/uUnit;
+    c *= 1.-.75*exp(-max(box(k-vec2(0.,.012),hs),0.)*80.);
+    c *= 1.-.45*exp(-pow(max(box(k-vec2(0.,.038),hs-.015),0.)*22.,2.));
+  }
   c *= uGlow;
   if(uPool.w>0.){
     vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.05);
@@ -166,13 +172,56 @@ void main(){
   o = vec4(c,1.);
 }`;
 
-/** Pirinç isim plakası: eskimiş metal, kazınmış yazı, iki vida ve duvara düşen gölge. */
+/** Yan tablonun resmi: çerçevenin içinde, loş. */
+export const SIDE = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uBox, uClip;   // resmin ve çerçeve içinin yeri: sol üst köşe ve ölçü, piksel
+uniform float uUnit, uGlow;
+void main(){
+  vec2 p = P(), a = p-uClip.xy, b = uClip.xy+uClip.zw-p;
+  float in_ = min(min(a.x,a.y),min(b.x,b.y));
+  if(in_<0.) discard;
+  vec3 c = texture(uTex,(p-uBox.xy)/uBox.zw).rgb;
+  c = mix(vec3(luma(c)),c,.92);
+  // çerçevenin resme düşen gölgesi, üstte daha koyu
+  c *= (1.-.75*exp(-max(in_,0.)/uUnit*70.))*(1.-.45*exp(-a.y/uUnit*26.));
+  o = vec4(c*uGlow,1.);
+}`;
+
+/** Duvarın önündeki kordon. Kamera üstünden geçerken yaklaşır ve netliğini yitirir. */
+export const ROPE = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uBox;          // sol üst köşe ve ölçü, piksel
+uniform float uBlur, uShade; // uBlur: bulanıklık yarıçapı, piksel. uShade: duvara düşen gölge
+uniform vec3 uGlow;
+uniform vec4 uLamp;         // logoların ışığı: yer, yarıçap, güç
+vec4 at(vec2 p, float lod){
+  vec2 u = (p-uBox.xy)/uBox.zw, e = max(-u,u-1.);
+  return textureLod(uTex,clamp(u,0.,1.),lod)*(1.-smoothstep(0.,.004,max(e.x,e.y)));
+}
+void main(){
+  vec2 p = P();
+  float lod = max(0.,log2(float(textureSize(uTex,0).y)/uBox.w)-.25), l = lod+log2(max(uBlur*.45,1.));
+  vec4 t = at(p,max(l,0.));
+  if(uBlur>1.){
+    for(int i=0;i<8;i++){ float a = float(i)*.7854; t += at(p+vec2(cos(a),sin(a))*uBlur*(i%2==0?1.:.55),l); }
+    t /= 9.;
+  }
+  if(uShade>0.){ o = vec4(0.,0.,0.,t.a*uShade); return; }
+  if(t.a<=0.) discard;
+  float L = luma(t.rgb);
+  vec2 k = (p-uLamp.xy)/uLamp.z;
+  o = vec4(t.rgb*uGlow*(.86+.5*L)+t.rgb*vec3(1.,.72,.40)*uLamp.w*exp(-dot(k,k)),t.a);
+}`;
+
+/** Pirinç isim plakası: girişte tertemiz ve parlak (uAge 0), kapanışta eskimiş (uAge 1); kazınmış yazı, iki vida ve duvara düşen gölge. */
 export const PLAQUE = HEAD + `
 uniform sampler2D uText, uDabs, uStrokes;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
 uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
 uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
 uniform float uLit;        // sağındaki logoların sıcak ışığı
+uniform float uAge;
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
   float H = uSize.y;
@@ -191,13 +240,17 @@ void main(){
   float sheen = .30*exp(-pow((uv.x-.40+uv.y*.16)*3.6,2.))+.12*exp(-pow((uv.x-.86+uv.y*.1)*7.,2.));
   float lum = mix(1.06,.80,uv.y)+sheen+grain*.26+n1*.30;
   vec3 c = vec3(.70,.525,.255)*lum;
+  // yeni plaka: ince fırça izleri, üstünden geçen iki yumuşak parıltı
+  float gloss = .46*exp(-pow((uv.x-.30+uv.y*.10)*4.2,2.))+.22*exp(-pow((uv.x-.80+uv.y*.08)*6.5,2.));
+  vec3 fresh = vec3(.80,.605,.305)*(mix(1.10,.84,uv.y)+gloss+grain*.20)+vec3(.10,.09,.06)*gloss;
+  c = mix(fresh, c, uAge);
   // yılların kararması: kenarlarda ve vida diplerinde birikir
   float edge = exp(d*9.);
   vec2 s = vec2(abs(p.x)-hs.x+.20, p.y);
   float rs = length(s);
   float pat = sat(edge*.95+exp(-max(rs-.06,0.)*22.)*.55+n1*1.5+n2*.7-.02);
-  c = mix(c, vec3(.150,.105,.050), pat*.72);
-  c = mix(c, vec3(.20,.29,.22), smoothstep(.12,.40,n1+edge*.22)*.25);
+  c = mix(c, vec3(.150,.105,.050), pat*.72*uAge);
+  c = mix(c, vec3(.20,.29,.22), smoothstep(.12,.40,n1+edge*.22)*.25*uAge);
   // kenara çekilmiş ince oyuk çizgi
   float line = box(p,hs-.095,.03);
   c *= 1.-.55*exp(-pow(line/.010,2.));
@@ -209,7 +262,7 @@ void main(){
   // vidalar
   float disc = 1.-smoothstep(.052-px,.052+px,rs);
   vec2 sn = s/.052;
-  vec3 screw = vec3(.58,.43,.21)*(1.-sn.y*.45);
+  vec3 screw = mix(vec3(.82,.63,.33),vec3(.58,.43,.21),uAge)*(1.-sn.y*.45);
   vec2 slot = mat2(.82,-.57,.57,.82)*vec2(p.x<0.?s.x:-s.x,s.y);
   screw *= 1.-.8*(1.-smoothstep(.007,.007+px*1.5,abs(slot.y)));
   c *= 1.-.6*(1.-disc)*exp(-pow(max(length(s-vec2(0.,.012))-.05,0.)*45.,2.));

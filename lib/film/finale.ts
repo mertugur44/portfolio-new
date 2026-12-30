@@ -14,9 +14,6 @@ const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
 
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
-  wall: { w: number; h: number; cy: number; ph: number; py: number };
-  /** Tablonun girişteki boyuna oranı. */
-  g: number;
   /** Duvarın, tablonun, çerçevenin ve plakanın aydınlığı; girişte hepsi 1. */
   lamp: number;
   paint: number;
@@ -39,18 +36,9 @@ export class Finale {
     return T.back(t) > 3.9;
   }
 
-  /**
-   * Son karenin yerleşimi: girişteki tablo, ona olabildiğince yakın boyda. Üstte örtünün çerçeveden kıvrıldığı yer görünür;
-   * altta dik sarkan plakanın yalnız boş ucu kadrajdan taşar, isim ve logolar içeride kalır.
-   */
+  /** Son kare, girişteki duvarın ta kendisidir. */
   private wall() {
-    const { open } = this.f;
-    const base = this.f.hanging();
-    const g = 0.925;
-    const h = base.h * g;
-    const ph = base.ph * g;
-    const top = open * 0.02;
-    return { g, w: base.w * g, h, cy: top + h / 2, ph, py: top + h + open * 0.006 + ph * 0.5 };
+    return this.f.hanging();
   }
 
   /** Logoların durduğu yer: plakanın boşalttığı alan, sarkan plakanın sağı. CSS pikseli. */
@@ -81,12 +69,9 @@ export class Finale {
 
   private shut(t: number): Shut {
     const { reduced } = this.f;
-    const { g, ...wall } = this.wall();
     const down = t >= DROP;
     const fell = reduced ? (down ? 9 : 0) : this.swing.since;
     return {
-      wall,
-      g,
       lamp: 0.42,
       paint: 0.4,
       gold: 0.34,
@@ -137,7 +122,7 @@ export class Finale {
   private sheet(u: number, s: Shut) {
     const { f } = this;
     const { gl, W, H, tall } = f;
-    const { wall } = s;
+    const wall = this.wall();
     const sy0 = wall.h / FRAMED.h;
     // dar ekranda kumaş ezilmesin: dikeyde tablonun üst yarısını örter
     const sx = tall ? (0.93 * wall.w) / (SHEET.right - FRAMED.x) : Math.max(wall.w / FRAMED.w, 0.92 * sy0);

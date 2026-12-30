@@ -4,7 +4,7 @@ import { track, zoomTrack, type Track } from './math';
 /**
  * Filmin saati. Kaydırmanın bu saate nasıl çevrildiği clock.ts'tedir.
  *
- *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, plaka ve çerçeve ekrandan çıkar
+ *  0.0 –  0.9  müze duvarındaki tablo büyür; kordonun üstünden geçilir, yan tablolar, plaka ve çerçeve ekrandan çıkar
  *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
  *  2.1 –  3.2  manzaranın tamamı
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
@@ -25,7 +25,7 @@ import { track, zoomTrack, type Track } from './math';
  * 23.7 – 24.1  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
  * 24.1 – 24.6  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
  * 24.6 – 25.4  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 25.4 – 26.1  müze kapalıdır: karanlık, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
+ * 25.4 – 26.1  aynı duvar, müze kapalıdır: karanlık, örtülü tablolar, çözülmüş kordon; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
  */
 export { TOTAL };
 /** Tuval sahnesinin bittiği an. */
@@ -105,7 +105,7 @@ export const T = {
   earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),
   earthY: track([[0, 0.5], [0.5, 0.497], [1.4, 0.47], [2.3, 0.469]]),
   earthX: track([[0, 0.5], [0.5, 0.5005], [1.4, 0.5035], [2.3, 0.5045]]),
-  /** Tablo duvarda ekranın %85'i kadardır; kamera yaklaşınca eski boyuna gelir. */
+  /** Kamera duvardan biraz geridedir; yaklaşınca tablo tam boyuna gelir. */
   hang: track([[0, 0], [0.45, 0.4], [1.25, 1]]),
   sweep: track([[0, -0.5], [0.95, 0.8]]),
   haze: track([[1.5, 0], [2.15, 0.75]]),
