@@ -8,14 +8,19 @@ const HOOK: Pt = { x: 0.3325, y: 0.4812 };
 const HALF = 1.75;
 const PIN = 0.2;
 
+/** Örtünün kesimi ve 15 numaralı görselde altındaki çerçeve; o görselin pikseli. sheet-*.webp bu kesimdir (build.py). */
+const SHEET = { x: 300, y: 185, w: 1432, h: 1077, right: 1703 };
+const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
+
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
   wall: { w: number; h: number; cy: number; ph: number; py: number };
   /** Tablonun girişteki boyuna oranı. */
   g: number;
-  /** Duvarın, tablonun ve plakanın aydınlığı; girişte hepsi 1. */
+  /** Duvarın, tablonun, çerçevenin ve plakanın aydınlığı; girişte hepsi 1. */
   lamp: number;
   paint: number;
+  gold: number;
   plate: number;
   /** Plakanın açısı (radyan); a = 90 derece, tam aşağı. */
   tilt: number;
@@ -35,17 +40,17 @@ export class Finale {
   }
 
   /**
-   * Son karenin yerleşimi: girişteki tablo, neredeyse aynı boyda. Dik sarkan plakaya yer kalsın diye
-   * kamera uzaklaşmaz, biraz aşağı kayar; çerçevenin üstü kadrajdan taşar.
+   * Son karenin yerleşimi: girişteki tablo, ona olabildiğince yakın boyda. Üstte örtünün çerçeveden kıvrıldığı yer görünür;
+   * altta dik sarkan plakanın yalnız boş ucu kadrajdan taşar, isim ve logolar içeride kalır.
    */
   private wall() {
     const { open } = this.f;
     const base = this.f.hanging();
-    const g = 0.91;
+    const g = 0.925;
     const h = base.h * g;
     const ph = base.ph * g;
-    const py = open * 0.982 - ph * (2 * HALF - PIN);
-    return { g, w: base.w * g, h, cy: py - ph * 0.5 - open * 0.016 - h / 2, ph, py };
+    const top = open * 0.02;
+    return { g, w: base.w * g, h, cy: top + h / 2, ph, py: top + h + open * 0.006 + ph * 0.5 };
   }
 
   /** Logoların durduğu yer: plakanın boşalttığı alan, sarkan plakanın sağı. CSS pikseli. */
@@ -82,9 +87,10 @@ export class Finale {
     return {
       wall,
       g,
-      lamp: 0.6,
-      paint: 0.8,
-      plate: 0.86,
+      lamp: 0.42,
+      paint: 0.4,
+      gold: 0.34,
+      plate: 0.4,
       tilt: reduced ? (down ? Math.PI / 2 : 0) : this.swing.a,
       lit: reduced ? (down ? 1 : 0) : this.swing.lit,
       screw: { x: 0.35 * fell, y: 9.5 * fell * fell - 0.4 * fell, turn: fell * 9 },
@@ -118,34 +124,39 @@ export class Finale {
     if (u >= SWAP) this.meadow(t, u);
     else {
       const s = this.shut(t);
-      f.earth(u, s, () => this.drape(u, s));
+      f.earth(u, s, () => this.sheet(u, s));
       if (u < 0.3) this.dust(t);
     }
     if (u > 1.25 && u < 3.3) f.clouds(u);
   }
 
   /**
-   * Tablonun sol yarısına atılmış toz örtüsü. Üstü ve solu kadrajın dışında kalır, kesik kenarı hiç görünmez.
-   * Tablonun önündedir: kamera çekilirken çerçeveden önce, soldan kadraja girer.
+   * Çerçevenin üstüne atılmış toz örtüsü, 15 numaralı görseldeki yerinde: üst kenardan kıvrılır, çapraz iner,
+   * sol alt köşe altından görünür. Kamera tablodan çıkarken örtü önünden sola çekilmiş gibi kadraja girer.
    */
-  private drape(u: number, s: Shut) {
+  private sheet(u: number, s: Shut) {
     const { f } = this;
-    const { gl, W, tall } = f;
+    const { gl, W, H, tall } = f;
     const { wall } = s;
-    const near = 1 + 0.9 * ramp(u, 0, 1.1);
-    const zoom = f.zoomOf(u) * near;
-    const cy = lerp(wall.cy, f.H / 2, ramp(u, 0, 1.2));
-    const w = Math.max(wall.h * (tall ? 2.7 : 2.35), W * 1.12) * zoom;
-    const x = W / 2 - (wall.w * (tall ? 0.03 : 0.035) + W * 0.24 * range(u, 0.04, 1) ** 1.3) * zoom;
-    const turn = tall ? 0.66 : 0.35;
-    const p = f.use('drape');
-    f.bind(p, 'uTex', f.tex.drape, 0);
-    f.bind(p, 'uDabs', f.tex.dabs, 1);
-    gl.uniform2f(p.u('uAt'), x, cy + (tall ? 0 : 0.03 * wall.h) * zoom);
-    gl.uniform2f(p.u('uSize'), w, (w * 9) / 16);
-    gl.uniform2f(p.u('uTurn'), Math.cos(turn), Math.sin(turn));
-    gl.uniform4f(p.u('uFrame'), W / 2, cy, (wall.w / 2) * f.zoomOf(u), (wall.h / 2) * f.zoomOf(u));
-    gl.uniform1f(p.u('uUnit'), wall.h * f.zoomOf(u));
+    const sy0 = wall.h / FRAMED.h;
+    // dar ekranda kumaş ezilmesin: dikeyde tablonun üst yarısını örter
+    const sx = tall ? (0.93 * wall.w) / (SHEET.right - FRAMED.x) : Math.max(wall.w / FRAMED.w, 0.92 * sy0);
+    const sy = tall ? Math.min(sy0, sx * 1.55) : sy0;
+    const zoom = f.zoomOf(u);
+    const near = zoom * (1 + 0.8 * ramp(u, 0.35, 1.2));
+    const cx = W / 2 - W * 0.42 * range(u, 0.35, 1) ** 1.3 * near;
+    const cy = lerp(wall.cy, H / 2, ramp(u, 0, 1.2));
+    const p = f.use('sheet');
+    f.bind(p, 'uTex', f.tex.sheet, 0);
+    const x = cx + (-wall.w / 2 + (SHEET.x - FRAMED.x) * sx) * near;
+    const y = cy + (-wall.h / 2 + (SHEET.y - FRAMED.y) * sy) * near;
+    const w = SHEET.w * sx * near;
+    const h = SHEET.h * sy * near;
+    if (x + w * 1.1 < 0) return;
+    gl.uniform4f(p.u('uBox'), x, y, w, h);
+    gl.uniform1f(p.u('uUnit'), wall.h * near);
+    gl.uniform1f(p.u('uGlow'), 0.25);
+    gl.uniform4f(p.u('uLamp'), W / 2 + wall.ph * 0.4 * zoom, cy + (wall.py - wall.cy) * zoom, wall.ph * 3.2 * zoom, 0.16 * s.lit);
     f.fill();
   }
 

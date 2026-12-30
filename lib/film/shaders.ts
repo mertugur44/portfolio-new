@@ -98,6 +98,7 @@ uniform vec2 uCenter;      // çerçevenin ekrandaki ortası
 uniform vec2 uHalf;        // çerçevenin yarı ölçüsü (piksel, büyütülmemiş)
 uniform float uUnit;       // resim yüksekliğinin ekrandaki karşılığı
 uniform float uZoom, uTurn, uSweep, uGlow, uSpot;
+uniform vec4 uLamp;        // kapanışta logoların alttan vuran ışığı: yer, yarıçap, güç
 const float A = 16./9., C = .2205;   // C: köşe süsünün boyu
 float slice(float x, float size, float full){
   // x: 0..size (ekran), dönüş: 0..full (resim)
@@ -126,7 +127,12 @@ void main(){
   // yukarıdaki sergi lambası: üst kenar parlar, alt kenar gölgede kalır
   float down = p.y/uHalf.y*.5+.5, side = p.x/uHalf.x;
   gold *= mix(1., mix(1.42,.70,smoothstep(0.,.95,down))*(1.-.22*side*side), uSpot);
-  o = vec4(gold*uGlow,t.a);
+  gold *= uGlow;
+  if(uLamp.w>0.){
+    vec2 k = (P()-uLamp.xy)/uLamp.z;
+    gold += t.rgb*vec3(1.,.74,.42)*uLamp.w*exp(-dot(k,k))*smoothstep(-.10,.0,rim.y/uUnit);
+  }
+  o = vec4(gold,t.a);
 }`;
 
 /** Müze duvarı: koyu sıva, yukarıdan sergi ışığı, çerçevenin gölgesi. */
@@ -134,7 +140,7 @@ export const MUSEUM = HEAD + `
 uniform sampler2D uDabs, uStrokes;
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
-uniform float uShut;           // müze kapalı: duvarın yanları karanlık
+uniform float uShut;           // müze kapalı: lamba sönük, geriye loş ve soğuk bir aydınlık kalır
 uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarıçap, güç
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
@@ -147,17 +153,15 @@ void main(){
   vec2 l = (q-vec2(0.,-hf.y-.10))/vec2(hf.x*.95,1.);
   float fan = exp(-dot(l,l)*1.15);
   float hot = exp(-dot(l*vec2(1.5,3.2),l*vec2(1.5,3.2)));
-  vec3 c = wall*(vec3(.40,.43,.46)+vec3(1.,.77,.53)*(1.45*fan+1.5*hot));
+  vec3 c = wall*mix(vec3(.40,.43,.46)+vec3(1.,.77,.53)*(1.45*fan+1.5*hot), vec3(.62,.68,.76)*(1.-.45*dot(q,q)), uShut);
   // çerçeve duvardan ayrı durur: ışık yukarıda, gölge aşağıda
   float d = box(q-vec2(0.,.016), hf), d2 = box(q-vec2(0.,.05), hf-.02);
   c *= 1.-.80*exp(-max(d,0.)*70.);
   c *= 1.-.55*exp(-pow(max(d2,0.)*19.,2.));
-  float out_ = smoothstep(.10,.62,abs(q.x)/hf.x);
-  c *= mix(1., .30, out_*uShut);
   c *= uGlow;
   if(uPool.w>0.){
     vec2 k = (P()-uPool.xy)/uPool.z*vec2(.72,1.05);
-    c += wall*vec3(1.,.80,.56)*uPool.w*exp(-dot(k,k)*1.6);
+    c += wall*vec3(1.,.74,.44)*uPool.w*(exp(-dot(k,k)*2.4)+.30*exp(-dot(k,k)*.45));
   }
   o = vec4(c,1.);
 }`;
@@ -168,6 +172,7 @@ uniform sampler2D uText, uDabs, uStrokes;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
 uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
 uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
+uniform float uLit;        // sağındaki logoların sıcak ışığı
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
   float H = uSize.y;
@@ -218,7 +223,10 @@ void main(){
   c += vec3(1.,.84,.54)*.42*sat(above-t);
   c *= 1.-.25*sat(below-t);
   c = mix(c, vec3(.070,.042,.016)*(1.+.8*sat(t-above)*0.+.6*sat(t-below)), t*.95);
-  o = vec4(c*on*uGlow, max(on, shade*(1.-on)));
+  // ışık logolardan gelir: plakanın onlara bakan üst yanı aydınlıktır, aşağısı loşluğa iner
+  vec2 lk = (p0-vec2(.45,.10))*vec2(.42,.36);
+  vec3 light = vec3(uGlow)*mix(vec3(1.),vec3(.92,.97,1.06),step(uGlow,.9))+vec3(1.,.80,.52)*uLit*1.05*exp(-dot(lk,lk)*1.5);
+  o = vec4(c*on*light, max(on, shade*(1.-on)));
   if(gone){
     // plakanın yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
     float d0 = box(p0,hs,.05), rest = 1.-on;
@@ -237,51 +245,36 @@ void main(){
   }
 }`;
 
-/** Tablonun üstüne atılmış toz örtüsü: kendi kıvrımları, altındaki çerçevenin kabartısı ve düşürdüğü gölge. */
-export const DRAPE = HEAD + `
-uniform sampler2D uTex, uDabs;
-uniform vec2 uAt, uSize, uTurn;   // kumaşın kenarındaki sabit noktanın yeri, ölçüsü ve eğimi
-uniform vec4 uFrame;              // altındaki çerçevenin ortası ve yarı ölçüsü
-uniform float uUnit;
-const vec2 A = vec2(.56,.652);    // kumaşın eteğinin ortası, dokuda
-float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
+/** Çerçevenin üstünden atılmış toz örtüsü: kumaşın kendi kıvrımları, çerçeveye, tabloya ve duvara düşen gölgesi. */
+export const SHEET = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uBox;        // sol üst köşe ve ölçü, piksel
+uniform float uUnit, uGlow;
+uniform vec4 uLamp;       // logoların ışığı: yer, yarıçap, güç
 vec2 at(vec2 p){
-  vec2 d = p-uAt;
-  // ağır kumaş: yalnız eteği, belli belirsiz soluk alır
-  float hem = smoothstep(-.5,.1,(d.x*.6+d.y)/uUnit);
-  d += vec2(sin(uTime*.55+d.y/uUnit*5.),cos(uTime*.43+d.x/uUnit*4.))*uUnit*.0016*hem;
-  return A+vec2(uTurn.x*d.x-uTurn.y*d.y, uTurn.y*d.x+uTurn.x*d.y)/uSize;
+  vec2 u = (p-uBox.xy)/uBox.zw;
+  // ağır kumaş: yalnız sarkan eteği belli belirsiz soluk alır
+  float hem = smoothstep(.15,1.,u.y);
+  return u+vec2(sin(uTime*.55+u.y*4.),.5*cos(uTime*.43+u.x*5.))*.0011*hem;
 }
 float cover(vec2 u, float lod){
-  float n = textureLod(uDabs, vec2(u.x*1.7,.3), 2.).r-.45;
-  float low = 1.-smoothstep(-.004,.004,u.y-.985-n*.03);
-  return textureLod(uTex,clamp(u,0.,1.),lod).a*low*step(u.x,1.);
+  vec2 e = max(-u,u-1.);
+  return textureLod(uTex,clamp(u,0.,1.),lod).a*(1.-smoothstep(0.,.03,max(e.x,e.y)));
 }
 void main(){
   vec2 p = P(), u = at(p);
-  vec4 t = texture(uTex,clamp(u,0.,1.));
-  float a = t.a*cover(u,0.)/max(textureLod(uTex,clamp(u,0.,1.),0.).a,.01);
-  vec3 c = t.rgb/max(t.a,.01);
-  // loş oda: kıvrımların arası iyice koyulur, sırtları sıcak ışığı tutar
-  float l = luma(c);
-  c *= mix(.40,1.10,smoothstep(.34,.86,l));
-  vec2 q = (p-uFrame.xy)/uUnit;
-  float lamp = exp(-dot((q-vec2(.10,-.62))*vec2(.80,.92),(q-vec2(.10,-.62))*vec2(.80,.92)));
-  c *= vec3(1.,.885,.715)*(.115+.50*lamp);
-  // altındaki çerçeve kumaşı kaldırır: kenarının sırtı ışık alır, dışında kumaş duvara doğru düşer
-  // kabartı cetvelle çizilmiş gibi durmaz, kıvrımların arasında kaybolur
-  float w = textureLod(uDabs, q*.42+.3, 2.5).r-.45;
-  float d = box(p-uFrame.xy,uFrame.zw)/uUnit+w*.055+(l-.70)*.05;
-  float seen = smoothstep(.45,.80,l)*(.55+w*1.6);
-  c *= 1.+seen*(.24*exp(-pow((d+.030)/.030,2.))-.26*exp(-pow((d+.105)/.040,2.)));
-  c *= 1.-.50*smoothstep(-.025,.060,d);
-  // eteğin kıvrıldığı kenar kararır
-  float inner = cover(at(p+vec2(.012,.016)*uUnit),2.5);
-  c *= mix(.55,1.,inner);
-  // gölgesi çerçeveye ve tabloya düşer: dibinde koyu, uzakta yumuşak
-  float sh = cover(at(p-vec2(.010,.014)*uUnit),3.2)*.62;
-  sh = max(sh, cover(at(p-vec2(.024,.034)*uUnit),5.0)*.55);
-  sh = max(sh, cover(at(p-vec2(.044,.060)*uUnit),6.2)*.42);
+  vec4 t = max(abs(u.x-.5),abs(u.y-.5))<.5 ? texture(uTex,u) : vec4(0.);
+  float a = t.a;
+  vec3 c = t.rgb/max(a,.01);
+  // kıvrımların arası loşlukta biraz daha koyulur
+  c *= mix(.26,1.10,smoothstep(.40,.86,luma(c)))*mix(.86,1.06,sat(u.x*.7+u.y*.5));
+  vec2 k = (p-uLamp.xy)/uLamp.z;
+  c *= vec3(1.,.97,.93)*uGlow+vec3(1.,.72,.40)*uLamp.w*exp(-dot(k,k));
+  // gölge: dibinde koyu ve dar, uzakta yumuşak ve geniş
+  float l = log2(float(textureSize(uTex,0).y)/uBox.w*uUnit/900.);
+  float sh = cover(at(p-vec2(.004,.007)*uUnit),l+3.0)*.66;
+  sh = max(sh, cover(at(p-vec2(.009,.017)*uUnit),l+4.6)*.56);
+  sh = max(sh, cover(at(p-vec2(.016,.032)*uUnit),l+5.8)*.42);
   o = vec4(c*a, a+(1.-a)*sh);
 }`;
 

@@ -496,37 +496,35 @@ def job_sky():
     save(a[:, int(0.22 * W):int(0.78 * W)], 'sky-s', (round(0.56 * 16 / 9 * 1350), 1350), 78)
 
 
-def job_drape():
-    """Sergi ortusu: yesil zemin saydama doner, kenardaki yesil yansima iceriden gelen kumas rengiyle degisir."""
-    a = load('11-ortu.jpeg').astype(np.float32)
-    bg = np.median(a[-200:, -400:].reshape(-1, 3), 0)
+def job_sheet():
+    """Sergi ortusu (16): yesil zemin saydama doner. Kenardaki yesil ve koyu cizgi, iceriden gelen kumas rengiyle degisir.
+    Kesim, 15 numaradaki cerceveye gore yerini bilir: finale.ts SHEET ayni sayilari kullanir."""
+    a = load('16-ortu-yesil.jpeg').astype(np.float32)
     green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
-    alpha = 1 - np.clip((green - 6) / (bg[1] - max(bg[0], bg[2]) - 30), 0, 1)
-    # yalniz sag alttaki tek yesil bolge kesilir, kumasin icindeki renkler dokunulmaz
-    q, lab = cv2.connectedComponents((alpha < 0.6).astype(np.uint8))
-    near = cv2.dilate((lab == lab[-5, -5]).astype(np.uint8), np.ones((15, 15), np.uint8))
-    alpha = np.where(near > 0, alpha, 1)
-    # sikistirmanin yesile buladigi son iki piksel de gider
-    alpha = cv2.erode(alpha.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    alpha = np.clip(cv2.GaussianBlur(alpha, (0, 0), 1.0), 0, 1)
-    solid = (cv2.erode((alpha > 0.995).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0).astype(np.uint8)
+    body = (green < 14).astype(np.uint8)
+    _, lab, st, _ = cv2.connectedComponentsWithStats(body)
+    body = (lab == 1 + np.argmax(st[1:, cv2.CC_STAT_AREA])).astype(np.uint8)
+    body = cv2.morphologyEx(body, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    alpha = np.clip(cv2.GaussianBlur(cv2.erode(body, disc).astype(np.float32), (0, 0), 0.9), 0, 1)
+    solid = cv2.erode(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
     _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
     ys, xs = np.where(solid > 0)
     look = np.zeros((idx.max() + 1, 3), np.float32)
     look[idx[ys, xs]] = a[ys, xs]
     c = np.where(solid[..., None] > 0, a, look[idx])
     c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
-    out = np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)
-    save(out, 'drape-l', (2560, 1440), 84)
-    save(out, 'drape-m', (1792, 1008), 83)
-    save(out, 'drape-s', (1280, 720), 80)
+    out = np.dstack([c, alpha * 255]).clip(0, 255).astype(np.uint8)[185:1262, 300:1732]
+    save(out, 'sheet-l', None, 90)
+    save(out, 'sheet-m', (1100, 827), 86)
+    save(out, 'sheet-s', (760, 572), 84)
 
 
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'drape', 'observatory', 'planets', 'objects', 'objects2']:
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2']:
         p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))

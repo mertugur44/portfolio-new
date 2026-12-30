@@ -145,7 +145,7 @@ export class Film {
       frame: program(gl, S.FRAME),
       museum: program(gl, S.MUSEUM),
       plaque: program(gl, S.PLAQUE),
-      drape: program(gl, S.DRAPE),
+      sheet: program(gl, S.SHEET),
       newton: program(gl, S.NEWTON),
       cloud: program(gl, S.CLOUD),
       wall: program(gl, S.WALL),
@@ -409,7 +409,7 @@ export class Film {
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
     const cy = open * 0.045 + h / 2;
-    const ph = Math.min(open * (tall ? 0.082 : 0.083), W * 0.2);
+    const ph = Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.85;
     return { w, h, cy, ph, py: (cy + h / 2 + open) / 2 - ph * 0.02 };
   }
 
@@ -451,7 +451,7 @@ export class Film {
       gl.uniform1f(m.u('uGlow'), glow * (shut?.lamp ?? 1));
       gl.uniform1f(m.u('uShut'), shut ? 1 : 0);
       // logoların duvara düşen ışığı
-      gl.uniform4f(m.u('uPool'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 1.9 * zf, shut ? 0.95 * shut.lit : 0);
+      gl.uniform4f(m.u('uPool'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 2.1 * zf, shut ? 1.5 * shut.lit : 0);
       this.fill();
     }
 
@@ -477,8 +477,9 @@ export class Film {
     gl.uniform1f(f.u('uZoom'), zf);
     gl.uniform1f(f.u('uTurn'), turn ? 1 : 0);
     gl.uniform1f(f.u('uSweep'), T.sweep(t));
-    gl.uniform1f(f.u('uGlow'), glow * (shut?.paint ?? 1));
-    gl.uniform1f(f.u('uSpot'), 1 - ramp(t, 0.35, 0.95));
+    gl.uniform1f(f.u('uGlow'), glow * (shut?.gold ?? 1));
+    gl.uniform1f(f.u('uSpot'), shut ? 0 : 1 - ramp(t, 0.35, 0.95));
+    gl.uniform4f(f.u('uLamp'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 2.6 * zf, shut ? 0.75 * shut.lit : 0);
     this.fill();
 
     over?.();
@@ -494,6 +495,7 @@ export class Film {
       gl.uniform2f(q.u('uSize'), pw, ph);
       gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
       gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
+      gl.uniform1f(q.u('uLit'), shut?.lit ?? 0);
       gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
       if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 2.9, H - py + ph * 1.2, () => this.fill());
       else this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());

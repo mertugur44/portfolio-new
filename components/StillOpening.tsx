@@ -85,8 +85,16 @@ export default function StillOpening() {
         {STILLS.map(({ id, file, back, shut, note }, i) => (
           <div key={id} className="absolute inset-0 transition-opacity duration-700" inert={i !== at} style={{ opacity: i <= at ? 1 : 0 }}>
             {back && <img src={`/film/${back}-m.webp`} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
-            <img src={`/film/${file}-m.webp`} alt="" className={`relative h-full w-full object-cover ${shut ? 'brightness-75' : ''}`} />
-            {shut && <img src="/film/drape-m.webp" alt="" className="still-drape" />}
+            <img src={`/film/${file}-m.webp`} alt="" className={`relative h-full w-full object-cover`} />
+            {shut && (
+              <div className="still-wall">
+                <div className="still-frame">
+                  <img src="/film/earth-m.webp" alt="" className="still-earth" />
+                  <img src="/film/frame-m.webp" alt="" className="still-gold" />
+                  <img src="/film/sheet-m.webp" alt="" className="still-sheet" />
+                </div>
+              </div>
+            )}
             {note && <div className="still-note">{note}</div>}
           </div>
         ))}
