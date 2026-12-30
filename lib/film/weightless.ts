@@ -285,9 +285,10 @@ export class Weightless {
     return { x: Math.min(b.x + off, W * 0.985 - w), y: b.y };
   }
 
-  /** Durakta yazı büyük gezegenin yanında biraz iridir. */
+  /** Durakta yazı büyük gezegenin yanında biraz iridir; dar pencerede daha az, arkadaki gezegene değmesin. */
   private big(t: number) {
-    return t < TOUR_END ? (this.f.tall ? 1.15 : 1.3) : 1;
+    const { W, H, tall } = this.f;
+    return t < TOUR_END ? (tall ? 1.15 : lerp(1.12, 1.3, range(W / H, 1.33, 1.6))) : 1;
   }
 
   /** Yazının görünürlüğü: turda yalnız kendi durağında, sonra altısı birlikte. */

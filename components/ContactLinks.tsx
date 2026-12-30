@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { CONTACT, type Contact } from '@/lib/content';
+import { CONTACT, SECTIONS, say, type Contact, type Lang } from '@/lib/content';
 
 /** Üçü de 16 birimlik aynı kutuyu doldurur. */
 const SHAPES: Record<Contact['id'], string> = {
@@ -12,14 +12,14 @@ const SHAPES: Record<Contact['id'], string> = {
 };
 
 /** Kapanıştaki üç bağlantı: yıllarca isim plakasının arkasında kaldığı için hiç tozlanmamış, parlak pirinç logolar. */
-export default function ContactLinks({ ref, onFocus, hidden }: { ref?: Ref<HTMLElement>; onFocus?: () => void; hidden?: boolean }) {
+export default function ContactLinks({ ref, lang, onFocus, hidden }: { ref?: Ref<HTMLElement>; lang: Lang; onFocus?: () => void; hidden?: boolean }) {
   return (
-    <nav ref={ref} aria-label="İletişim" className={hidden ? 'contact contact-behind pointer-events-none' : 'contact'}>
+    <nav ref={ref} aria-label={say(SECTIONS[3].name, lang)} className={hidden ? 'contact contact-behind pointer-events-none' : 'contact'}>
       {CONTACT.map((c) => (
         <a
           key={c.id}
           href={c.href}
-          aria-label={c.name}
+          aria-label={say(c.name, lang)}
           onFocus={onFocus}
           className={hidden ? 'opacity-[0.001] will-change-[opacity]' : undefined}
           {...(c.href.startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}

@@ -64,7 +64,7 @@ export const SPREAD = 0.4;
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
 export const BURST = 15.72;
-/** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Altı durak eşittir. Sınırları clock.ts'te PACED'de de yazar. */
+/** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Yazısı uzun olanda daha çok kaydırılır; sınırları clock.ts'te PACED'de de yazar. */
 export const TOUR = BURST + 0.28;
 export const STEP = 0.5;
 export const TOUR_END = TOUR + 6 * STEP;

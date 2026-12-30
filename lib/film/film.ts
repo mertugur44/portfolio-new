@@ -6,7 +6,7 @@ import { Finale, type Shut } from './finale';
 import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
-import { PLAQUE } from '../content';
+import { PLAQUE, say } from '../content';
 import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
@@ -291,7 +291,7 @@ export class Film {
     const { ph } = this.hanging();
     if (ph === this.etched || !this.gate) return;
     this.etched = ph;
-    void drawPlaque(PLAQUE, ph * PLAQUE_ASPECT, ph).then((c) => {
+    void drawPlaque({ name: PLAQUE.name, role: say(PLAQUE.role, 'tr') }, ph * PLAQUE_ASPECT, ph).then((c) => {
       if (ph !== this.etched || this.abort.signal.aborted || gl.isContextLost()) return;
       upload(gl, this.plate, c, false);
       this.version++;

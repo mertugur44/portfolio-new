@@ -30,13 +30,19 @@ const BURST_AT = 12.156;
  * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Dışındakiler buradadır.
  * slope: okuma süresi kaydırılan piksele bağlıdır; 1230 piksel ve üstü boyda bir birim bir ekrandır, daha kısa ekranda
  * yolu uzar, slope ekran kısaldıkça kaç kat fazla uzadığıdır. Tur (16 – 19), sonra toplu görünüm (19 – 20.12).
+ * more: yazısı uzun olan yer bu kadar kat uzun sürer.
  * rate: bir birimin kaç ekran sürdüğü. Az şey değişen yer kısalır, çok şey değişen yer uzar.
  */
 const FULL = 1230;
 const MOST = 2.2;
-const PACED: { from: number; to: number; slope?: number; rate?: number }[] = [
-  { from: 16, to: 19, slope: 0.9 },
-  { from: 19, to: 20.12, slope: 0 },
+const PACED: { from: number; to: number; slope?: number; more?: number; rate?: number }[] = [
+  { from: 16, to: 16.5, slope: 0.9, more: 1.25 },
+  { from: 16.5, to: 17, slope: 0.9, more: 1.2 },
+  { from: 17, to: 17.5, slope: 0.9, more: 1.4 },
+  { from: 17.5, to: 18, slope: 0.9 },
+  { from: 18, to: 18.5, slope: 0.9, more: 1.1 },
+  { from: 18.5, to: 19, slope: 0.9, more: 1.25 },
+  { from: 19, to: 20.12, slope: 0, more: 1.35 },
   // kubbenin dibinden odaya geri çekiliş
   { from: 20.12, to: 20.85, rate: 1.16 },
   // oda yerinde, eşyalar henüz kalkmamış
@@ -50,14 +56,14 @@ type Zone = (typeof PACED)[number];
 const span = (z: Zone) => z.to - z.from;
 const FREE = TOTAL - 15.72 + PACED.reduce((sum, z) => sum + span(z) * ((z.rate ?? 0) - 1), 0);
 const TIED = PACED.filter((z) => z.slope !== undefined);
-const stretch = (h: number, { rate, slope = 0 }: Zone) => rate ?? Math.max(1, Math.min(MOST, (FULL * (1 + slope)) / h - slope));
+const stretch = (h: number, { rate, slope = 0, more = 1 }: Zone) => rate ?? more * Math.max(1, Math.min(MOST, (FULL * (1 + slope)) / h - slope));
 
 /** Ekranın boyuna göre kaydırılan ekran sayısı. */
 export const screens = (h: number) => BURST_AT + FREE + TIED.reduce((sum, z) => sum + span(z) * stretch(h, z), 0);
 
 /** Aynı uzunluk CSS olarak: sayfa, screens + 1 ekran boyundadır. */
 export const HEIGHT = `calc(${((BURST_AT + FREE + 1) * 100).toFixed(2)}lvh + ${TIED.map(
-  (z) => `${span(z).toFixed(2)} * max(100lvh, min(${MOST * 100}lvh, ${FULL * (1 + z.slope!)}px - ${z.slope! * 100}lvh))`,
+  (z) => `${(span(z) * (z.more ?? 1)).toFixed(4)} * max(100lvh, min(${MOST * 100}lvh, ${FULL * (1 + z.slope!)}px - ${z.slope! * 100}lvh))`,
 ).join(' + ')})`;
 
 /** Kaydırma -> saat noktaları. Hızın değiştiği yerler kısa tutulur ki durakların süresi eşit kalsın. */

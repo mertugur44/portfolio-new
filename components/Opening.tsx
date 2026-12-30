@@ -7,7 +7,7 @@ import { clock, ROOM_END, shareAt, TOTAL } from '@/lib/film/timeline';
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { PLAQUE, SKILLS, STATIONS } from '@/lib/content';
+import { PLAQUE, say, SKILLS, STATIONS, UI, type Lang } from '@/lib/content';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
@@ -44,7 +44,7 @@ const toCanvas = (e: { currentTarget: HTMLElement }) => {
   scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
-export default function Opening() {
+export default function Opening({ lang }: { lang: Lang }) {
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLUListElement>(null);
@@ -333,7 +333,7 @@ export default function Opening() {
     };
   }, [reduced, life, mode]);
 
-  if (mode === 'stills') return <StillOpening />;
+  if (mode === 'stills') return <StillOpening lang={lang} />;
 
   return (
     <section ref={section} className="relative" style={{ height: HEIGHT }}>
@@ -341,32 +341,32 @@ export default function Opening() {
         <div ref={open} aria-hidden className="invisible absolute h-svh" />
         <div className="sr-only">
           <h1>{PLAQUE.name}</h1>
-          <p>{PLAQUE.role}</p>
+          <p>{say(PLAQUE.role, lang)}</p>
         </div>
         <canvas
           ref={canvas}
           role="img"
-          aria-label="Loş bir müze duvarında, altında isim plakası olan altın çerçeveli Dünya tablosunun içine girilir; İngiltere'de ağacın altında okuyan Newton'un başına elma düşer. Elmanın parlak noktası karanlık bir atölyenin kepengindeki deliğe dönüşür; oradan giren beyaz ışık açılarak odada ilerler, prizmada altı renge ayrılır. Renkler karanlıktaki tuvale sırayla vurur ve odayı aydınlatır. Sonra kamera tuvalin içine dalar: renkler patlar ve kendimizi uzayda buluruz. Kamera hep geriye giderek altı gezegeni tek tek dolaşır: her birinin yanında bir yetenek alanı yazar, sıradaki yanımızdan geçip öne yerleşir. Sonunda altısı bir arada görünür. Sonra bu gökyüzüne, açık kubbeli bir gözlem odasından bakıldığı anlaşılır. Yerçekimi kalkar: önce kâğıtlar ve tüy, sonra kitaplar, şişe, kum saati ve fener, en son tabure, dolap ve halkalı küre havalanır. Oda loşlaşır, yıldız ışığı masada tek başına kalan elmada toplanır; o hiç kıpırdamaz. Kamera onun içine girer. Kabuktan geri çekilince elma Newton'un başından dalına döner, her şey hızla geri sarar: bulutlar, Dünya, çerçeve, duvar. Girişteki duvara dönülür: müze kapanmış, ışıklar sönmüş, tablonun sol yarısına örtü atılmıştır. İsim plakasının bir vidası düşer, plaka tek vidadan dik sarkar; arkasında saklı duran üç parlak pirinç logo ortaya çıkar."
+          aria-label={say(UI.film, lang)}
           className="block h-full w-full"
         />
         <ul ref={labels} className="pointer-events-none absolute inset-0 select-none">
           {STATIONS.map((s) => (
-            <li key={s.place} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <StationNote station={s} />
+            <li key={say(s.place, 'tr')} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <StationNote station={s} lang={lang} />
             </li>
           ))}
           {BANDS.map((b) => (
             <li key={b.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <ProjectNote project={b.project} ink={b.ink} onFocus={toCanvas} />
+              <ProjectNote project={b.project} lang={lang} ink={b.ink} onFocus={toCanvas} />
             </li>
           ))}
           {SKILLS.map((s) => (
-            <li key={s.field} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
-              <SkillNote skill={s} />
+            <li key={say(s.field, 'tr')} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] will-change-[translate,opacity]">
+              <SkillNote skill={s} lang={lang} />
             </li>
           ))}
         </ul>
-        <ContactLinks ref={contact} onFocus={toEnd} hidden />
+        <ContactLinks ref={contact} lang={lang} onFocus={toEnd} hidden />
       </div>
     </section>
   );
