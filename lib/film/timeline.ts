@@ -1,6 +1,6 @@
 import type { Section } from '../content';
 import { clockPoints, screens, TOTAL } from './clock';
-import { track, zoomTrack, type Track } from './math';
+import { range, track, zoomTrack, type Track } from './math';
 
 /**
  * Filmin saati. Kaydırmanın bu saate nasıl çevrildiği clock.ts'tedir.
@@ -57,10 +57,16 @@ export const HOLE = 4.92;
 export const PRISM = 10.5;
 export const ROOM = 11.2;
 
-/** Altı ışığın tuvale değdiği anlar ve her birinin yolda geçirdiği süre. */
-export const HITS = [11.88, 12.3, 12.72, 13.14, 13.56, 13.98];
-export const FLIGHT = 0.32;
-export const SPREAD = 0.4;
+/**
+ * Altı ışığın tuvale değdiği anlar. Biri değerken sıradaki yola çıkar; her leke iki aralık boyunca yayılır,
+ * yani hep iki renk birden açılır ve tuvalin dolma hızı baştan sona aynı kalır.
+ */
+const BEAT = 0.38;
+export const HITS = [0, 1, 2, 3, 4, 5].map((i) => 11.86 + BEAT * i);
+export const FLIGHT = BEAT;
+export const SPREAD = 2 * BEAT;
+/** Rengin yazısı bu paydan sonra bütünüyle okunur. */
+export const READ = 0.42;
 
 /** Tuvale dalışın başladığı ve ekranın tamamen boya olduğu an. */
 export const DIVE = 15.1;
@@ -99,12 +105,12 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + 0.32), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
 
 /** Menünün götürdüğü anlar: bölümün yazısının okunmaya başladığı ilk kare. */
 export const TARGETS: Record<Section, number> = {
   deneyim: STOPS[0][0] + STOP_FADE + 0.04,
-  projeler: HITS[0] + 0.32,
+  projeler: HITS[0] + READ + 0.02,
   yetenekler: TOUR + STEP / 2,
   iletisim: TOTAL,
 };
@@ -152,8 +158,9 @@ export const T = {
   shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [STOPS[0][0], 1.07], [STOPS[2][1], 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
 
   // tuval
-  roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05]]),
-  dive: zoomTrack([[ROOM_END, 1], [DIVE, 1.06], [DIVE + 0.3, 1.5], [BURST, 4.2]]),
+  roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05], [BURST, 1.081]]),
+  // hız sıfırdan başlayıp hep artar: hiçbir yerde birden hızlanmaz
+  dive: (t: number) => 4.2 ** (range(t, ROOM_END - 0.12, BURST) ** 3),
 
   // patlama, uzay ve gözlem odası
   rush: track([[DIVE, 0], [DIVE + 0.35, 0.35], [BURST, 1.05], [BURST + 0.65, 1.55]]),

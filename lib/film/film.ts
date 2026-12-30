@@ -7,7 +7,7 @@ import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -492,10 +492,11 @@ export class Film {
 
   /**
    * Kameranın kaydırmayı ne kadar geriden izlediği (ms). coarse: kaydırma kesik adımlarla geliyor (tekerlek), 0..1.
-   * Elma düşerken artar: adımlar düşüşe geçmez.
+   * Elma düşerken ve renkler tuvalde açılırken artar: tekerleğin adımları görüntüye geçmez.
    */
   lag(t: number, coarse: number) {
-    return lerp(lerp(80, 130, coarse), 165, ramp(t, 3.2, DROP_AT) * (1 - ramp(t, 4.1, 4.6)));
+    const paint = ramp(t, 11, 11.5) * (1 - ramp(t, BURST, BURST + 0.3));
+    return lerp(lerp(80, lerp(130, 190, paint), coarse), 165, ramp(t, 3.2, DROP_AT) * (1 - ramp(t, 4.1, 4.6)));
   }
 
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
@@ -1047,10 +1048,14 @@ export class Film {
   }
 
   private hit(t: number, i: number) {
-    return ramp(t, HITS[i] - 0.015, HITS[i] + 0.07);
+    return ramp(t, HITS[i] - 0.02, HITS[i] + 0.12);
+  }
+  /** Rengin odaya verdiği ışık: lekesiyle birlikte, sabit hızla artar. */
+  private lit(t: number, i: number) {
+    return range(t, HITS[i] - 0.04, HITS[i] + SPREAD);
   }
   private flash(t: number, i: number) {
-    return this.hit(t, i) * (1 - ramp(t, HITS[i] + 0.04, HITS[i] + 0.3));
+    return this.hit(t, i) * (1 - ramp(t, HITS[i] + 0.06, HITS[i] + SPREAD));
   }
   private shine(t: number) {
     return ramp(t, HITS[5] + 0.2, ROOM_END - 0.06);
@@ -1077,9 +1082,10 @@ export class Film {
       gl.uniform2f(p.u(`uTurn[${i}]`), Math.cos(s[4]), Math.sin(s[4]));
       gl.uniform1f(p.u(`uGain[${i}]`), b.room);
       gl.uniform1f(p.u(`uHit[${i}]`), this.hit(t, i));
+      gl.uniform1f(p.u(`uLit[${i}]`), this.lit(t, i));
       gl.uniform1f(p.u(`uFlash[${i}]`), this.flash(t, i));
-      const open = range(t, HITS[i], HITS[i] + SPREAD);
-      gl.uniform1f(p.u(`uOpen[${i}]`), 1 - (1 - open) ** 3);
+      // alan sabit hızla büyür
+      gl.uniform1f(p.u(`uOpen[${i}]`), Math.sqrt(lerp(0.012, 1, range(t, HITS[i], HITS[i] + SPREAD))));
     });
     this.fill();
   }
@@ -1131,8 +1137,8 @@ export class Film {
     BANDS.forEach((_, i) => {
       const to = this.spotAt(cam, this.spot(i));
       const fly = range(t, HITS[i] - FLIGHT, HITS[i]);
-      const rest = ramp(t, HITS[i] + 0.04, HITS[i] + 0.34);
-      draw(i, o, to, H * 0.006, size, fly * fly * (1.7 - 0.7 * fly), 0.95 * (1 - 0.6 * rest) * (1 - ramp(t, ROOM_END + 0.15, DIVE + 0.15)), rest, H);
+      const rest = ramp(t, HITS[i] + 0.06, HITS[i] + 0.56);
+      draw(i, o, to, H * 0.006, size, fly, 0.95 * (1 - 0.6 * rest) * (1 - ramp(t, ROOM_END + 0.15, DIVE + 0.15)), rest, H);
     });
   }
 
@@ -1160,7 +1166,7 @@ export class Film {
       const [x, y] = this.spot(i);
       const { noteX = x, noteY = y } = this.tall ? {} : BANDS[i];
       const at = room ? this.spotAt(room, [noteX, noteY]) : { x: 0, y: 0 };
-      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + 0.1, HITS[i] + 0.24) * (1 - ramp(t, DIVE, DIVE + 0.24)) : 0, s: T.dive(t) });
+      out.push({ x: at.x / scale, y: at.y / scale, a: room ? k * ramp(t, HITS[i] + READ - 0.2, HITS[i] + READ) * (1 - ramp(t, DIVE - 0.12, DIVE + 0.08)) : 0, s: T.dive(t) });
     });
     return out.concat(this.after.marks(t, k), this.end.marks(t, k));
   }

@@ -18,8 +18,7 @@ const START: [number, number][] = [
   [7.668, 10.5],
   [8.348, 11.2],
   [8.528, 11.56],
-  // altı ışık eşit aralıkla vurur
-  [8.66, 11.715],
+  // altı ışık eşit aralıkla vurur, saat bu bölümde hiç hız değiştirmez
   [11.0, 14.457],
   [11.122, 14.6],
   [12.156, 15.72],

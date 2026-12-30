@@ -508,7 +508,7 @@ uniform float uStretch;           // dikey ekranda tuval yukarı ve aşağı uza
 uniform vec3 uLightC[6], uToneA[6], uToneB[6];
 uniform vec4 uSpot[6];            // merkez ve yarı ölçüler; birim tuvalin boyu
 uniform vec2 uTurn[6];
-uniform float uHit[6], uOpen[6], uFlash[6], uGain[6];
+uniform float uHit[6], uOpen[6], uLit[6], uFlash[6], uGain[6];
 void main(){
   float ASP = uAsp;
   vec2 f = flatUv(P());
@@ -543,7 +543,7 @@ void main(){
     if(uHit[i]<=0.) continue;
     vec2 v = kk-uSpot[i].xy;
     float near = exp(-length(v)*1.15);
-    room += mix(vec3(.72),uLightC[i],.62)*uGain[i]*uHit[i]*(.62+1.5*near)*(1.+1.3*uFlash[i]+.12*uShine);
+    room += mix(vec3(.72),uLightC[i],.62)*uGain[i]*uLit[i]*(.62+1.5*near)*(1.+.12*uShine);
   }
   vec3 c = raw*room*dark*(1.-.62*rim);
 
@@ -574,7 +574,7 @@ void main(){
       vec2 v = kk-o_;
       v += (bend-at0)*mix(1.,.4,uTall)*smoothstep(.25,1.1,length(v/uSpot[i].zw));
       v = vec2(uTurn[i].x*v.x+uTurn[i].y*v.y, -uTurn[i].y*v.x+uTurn[i].x*v.y);
-      float e = length(v/uSpot[i].zw)/mix(.16,1.,uOpen[i]);
+      float e = length(v/uSpot[i].zw)/uOpen[i];
       // ışığın cam içinden taşıdığı ince damarlar
       float st = textureLod(uStrokes, vec2(v.y*.62+float(i)*.37, v.x*.16+.2), 3.).r;
       e += ((n-.45)*.42+(st-.55)*.16)*smoothstep(.3,.9,e);
@@ -583,7 +583,7 @@ void main(){
       float core = exp(-e*e*1.1);
       vec3 col = mix(uToneA[i], uToneB[i], sat(core*1.12+(st-.55)*.60+(n-.45)*.40));
       col *= 1.+.22*(st-.55);
-      col += uLightC[i]*(.02*core+uFlash[i]*(.22+.6*core));
+      col += uLightC[i]*(.02*core+uFlash[i]*(.14+.40*core));
       // her yerde en yakın renk ağır basar, yalnız sınırlarda karışırlar
       float g = m*exp(-e*e*2.6)+1e-5*m;
       sum += col*g; w += g; heart = max(heart, core*uHit[i]); bare *= 1.-m;
@@ -617,7 +617,7 @@ void main(){
   if(f.x<=0.) discard;
   float v = f.x*mix(1.5,.62,sat(f.y))*uPow;
   // tuvale varınca huzmenin ucu lekenin içinde erir; duran huzme yazının önünü örtmez
-  v *= 1.-smoothstep(.80,1.,f.y)*step(.999,uFront)*.8;
+  v *= 1.-smoothstep(.80,1.,f.y)*(uCloth.w>0. ? smoothstep(.80,1.,uFront) : step(.999,uFront))*.8;
   vec2 c0 = min(p-uCloth.xy,uCloth.zw-p);
   v *= 1.-uRest*.93*smoothstep(-.10,.10,min(c0.x,c0.y)/max(1.,uCloth.w-uCloth.y));
   vec3 c = uColor*v + mix(uColor,vec3(1.),.6)*pow(v,2.4)*.22;
