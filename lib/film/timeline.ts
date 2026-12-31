@@ -121,9 +121,6 @@ export const TARGETS: Record<Section, number> = {
 export const sectionAt = (t: number): Section | null =>
   t < HOLE ? null : t < ROOM ? 'deneyim' : t < BURST ? 'projeler' : t < APPLE_END ? 'yetenekler' : t < WALL_AT ? null : 'iletisim';
 
-/** Üstteki iki yazının arkasında aydınlık duvar mı var? Öbür her yer koyudur. */
-export const onWall = (t: number) => t < 0.24;
-
 export const T = {
   // çerçeve + Dünya
   earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),

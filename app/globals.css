@@ -6,14 +6,8 @@ body {
   overflow-x: clip;
 }
 
-/*
- * Üstteki iki yazı: girişte çerçevenin iki yanındaki duvar boşluğunun ortasındadır.
- * Aydınlık duvarda koyu, öbür her yerde kırık beyazdır (data-dark, Opening.tsx). Soluk durur, üstüne gelince belirginleşir.
- */
+/* Üstteki iki düğme: koyu, yarı saydam, hap biçiminde. Her sahnede aynı yerde ve aynı renktedir. */
 .bar {
-  --ink: 58 48 40;
-  --rest: 0.42;
-  --ground: 224 216 201;
   position: fixed;
   z-index: 10;
   inset: 0 0 auto;
@@ -21,83 +15,62 @@ body {
   pointer-events: none;
   font-family: var(--font-caslon), Georgia, serif;
   line-height: 1;
-  /* baştan çizilir, yalnız görünmez: belirirken ilk kez çizilseydi ekran kartı 0,1 saniye takılırdı. Daha küçük değeri tarayıcı hiç çizmez. */
-  opacity: 0.01;
-  will-change: opacity;
-  transition: opacity 0.9s;
-}
-.bar[data-dark] {
-  --ink: 244 236 222;
-  --ground: 14 12 11;
-}
-/* parmakla kullanılan ekranda üstüne gelinemez, yazı biraz daha belirgin durur */
-@media (hover: none) {
-  .bar {
-    --rest: 0.5;
-  }
-}
-.bar[data-on],
-.bar:focus-within {
-  opacity: 0.998;
 }
 .bar:not([data-on]) * {
   pointer-events: none;
 }
 .bar > * {
-  /* çerçeve duvarda %7 içeride ve 4,5svh aşağıda başlar (Film.hanging) */
-  --gap: 7cqw;
-  --mid: calc(var(--gap) / 2);
-  /* yazının dış ucunun ekran kenarına uzaklığı */
-  --edge: calc(var(--mid) - 50%);
   position: absolute;
-  top: 4.5svh;
-  font-size: clamp(11.5px, 6px + 0.46cqw, 18px);
+  top: 20px;
+  /* 38 piksel boy, 15 piksel yazı; yandaki duvara (%7) sığmayan ekranda orantılı küçülür */
+  font-size: clamp(12px, (7cqw - 26px) / 6.2, 15px);
 }
 .bar > .lang {
-  left: var(--mid);
-  translate: -50% 0;
+  left: 24px;
 }
 .bar > .menu {
-  right: var(--mid);
-  translate: 50% 0;
+  right: 24px;
 }
-/* dikey ve dar ekranda yandaki duvara yazı sığmaz: çerçevenin üstündeki boşlukta, iki köşesinin hizasında dururlar */
 @media (max-aspect-ratio: 4/5), (max-width: 600px) {
   .bar > * {
-    --edge: var(--gap);
-    top: 2.25svh;
-    font-size: 13.5px;
-  }
-  .bar > .lang {
-    left: var(--gap);
-    translate: 0 -50%;
-  }
-  .bar > .menu {
-    right: var(--gap);
-    translate: 0 -50%;
+    font-size: 13px;
   }
 }
 .tab {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  height: calc(1em * 38 / 15);
+  padding: 0 0.66em;
+  border-radius: 999px;
+  white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  /* kutunun üstü harfin üstüdür; çerçeveyle öyle hizalanır */
-  text-box: trim-both cap alphabetic;
-  color: rgb(var(--ink) / var(--rest));
-  transition: color 0.6s;
+  color: rgb(240 234 220 / 0.85);
+  background-color: rgb(38 36 32 / 0.5);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+  /* baştan çizilir, yalnız görünmez: belirirken ilk kez çizilseydi ekran kartı takılırdı. Daha küçük değeri tarayıcı hiç çizmez. */
+  opacity: 0.01;
+  transition: opacity 0.9s, background-color 0.25s, color 0.25s;
 }
-.tab:focus-visible,
-.tab[aria-expanded='true'] {
-  --rest: 1;
-  transition-duration: 0.25s;
+@media (min-width: 1950px) {
+  .tab {
+    padding: 0 1.05em;
+  }
+}
+.bar[data-on] .tab,
+.bar:focus-within .tab {
+  opacity: 0.998;
+}
+.tab:focus-visible {
+  color: rgb(240 234 220);
+  background-color: rgb(38 36 32 / 0.72);
 }
 @media (hover: hover) {
   .tab:hover {
-    --rest: 1;
-    transition-duration: 0.25s;
+    color: rgb(240 234 220);
+    background-color: rgb(38 36 32 / 0.72);
   }
 }
 /* parmak ve yaklaşan fare için pay */
@@ -106,69 +79,77 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(100% + 28px, 48px);
-  height: max(100% + 28px, 48px);
+  width: max(100% + 12px, 48px);
+  height: max(100% + 12px, 48px);
   translate: -50% -50%;
 }
+.tab svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab .lines {
+  width: 0.92em;
+  margin-right: 0.38em;
+}
+.tab .arrow {
+  width: 0.6em;
+  margin-left: 0.34em;
+  transition: rotate 0.25s;
+}
+.tab[aria-expanded='true'] .arrow {
+  rotate: 180deg;
+}
 .bar button:focus-visible {
-  outline: 1px solid currentcolor;
-  outline-offset: 7px;
-  border-radius: 1px;
+  outline: 2px solid rgb(240 234 220);
+  outline-offset: 2px;
 }
 
-/* Menü: yazının altında beliren dört ad; zemini yumuşak kenarlı, yarı saydamdır. */
+/* Menü: düğmenin hemen altında, sağ kenarı düğmeyle hizalı. */
 .menu .drop {
-  --wide: 11em;
   position: absolute;
-  top: calc(100% - 4px);
-  /* yazının altında ortalanır, ekranın kenarını aşmaz */
-  right: max(50% - var(--wide) / 2, 1px - var(--edge));
-  width: var(--wide);
-  padding: 24px 0;
-  font-size: max(15px, 1.05em);
+  top: calc(100% + 6px);
+  right: 0;
+  width: 158px;
+  padding: 6px 0;
+  border-radius: 16px;
+  font-size: 15px;
   visibility: hidden;
-  transition: visibility 0s 0.25s;
-}
-.menu .drop::before {
-  content: '';
-  position: absolute;
-  inset: 0;
   /* saydamlık değil renk değişir: saydam katman ilk çizilişinde ekran kartını 0,2 saniye durduruyordu */
-  background-color: rgb(var(--ground) / 0);
-  transition: background-color 0.25s;
-  mask:
-    linear-gradient(90deg, transparent, rgb(0 0 0 / 0.75) 14%, #000 28%, #000 72%, rgb(0 0 0 / 0.75) 86%, transparent),
-    linear-gradient(transparent, rgb(0 0 0 / 0.75) 9%, #000 18%, #000 82%, rgb(0 0 0 / 0.75) 91%, transparent);
-  mask-composite: intersect;
+  background-color: rgb(30 28 25 / 0);
+  transition: background-color 0.2s, visibility 0s 0.2s;
 }
 .menu .drop[data-open] {
   visibility: visible;
-  transition: none;
-}
-.menu .drop[data-open]::before {
-  background-color: rgb(var(--ground) / 0.9);
+  background-color: rgb(30 28 25 / 0.82);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+  transition: background-color 0.2s;
 }
 .menu li button {
-  position: relative;
   display: block;
   width: 100%;
   height: 44px;
+  border-radius: 12px;
   text-align: center;
   cursor: pointer;
-  color: rgb(var(--ink) / 0);
-  transition: color 0.25s;
+  color: rgb(240 234 220 / 0);
+  transition: color 0.2s;
 }
 .menu .drop[data-open] button {
-  color: rgb(var(--ink) / 0.88);
   pointer-events: auto;
+  color: rgb(240 234 220 / 0.85);
 }
 .menu .drop[data-open] button[aria-current],
 .menu .drop[data-open] button:focus-visible {
-  color: rgb(var(--ink));
+  color: rgb(240 234 220);
 }
 @media (hover: hover) {
   .menu .drop[data-open] button:hover {
-    color: rgb(var(--ink));
+    color: rgb(240 234 220);
   }
 }
 /* bulunulan bölümün altı çizilidir */
@@ -177,17 +158,18 @@ body {
   text-underline-offset: 0.35em;
 }
 .menu li button:focus-visible {
-  outline-offset: -8px;
+  outline-offset: -6px;
 }
 /* liste de sayfa açılırken bir kez görünmeden çizilir, film başlamadan kapanır (Site.tsx) */
 .bar[data-warm] .drop {
   visibility: visible;
-}
-.bar[data-warm] .drop::before {
-  background-color: rgb(var(--ground) / 0.9);
+  opacity: 0.01;
+  background-color: rgb(30 28 25 / 0.82);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
 }
 .bar[data-warm] .drop button {
-  color: rgb(var(--ink));
+  color: rgb(240 234 220);
 }
 
 /* Dil değişirken yazılar söner, öbür dilde yeniden belirir (Site.tsx FADE). */

@@ -12,7 +12,7 @@ interface Props {
   onGo: (to: Section) => void;
 }
 
-/** Sağ üstteki yazı; basınca altında dört bölümün adı belirir. */
+/** Sağ üstteki düğme; basınca altında dört bölümün adı açılır. */
 export default function Menu({ lang, here, onOpen, onGo }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLElement>(null);
@@ -61,7 +61,13 @@ export default function Menu({ lang, here, onOpen, onGo }: Props) {
   return (
     <nav ref={box} aria-label={say(UI.menu, lang)} className="menu" onKeyDown={step}>
       <button ref={button} type="button" className="tab" aria-expanded={open} aria-controls="bolumler" onClick={show}>
+        <svg aria-hidden viewBox="0 0 14 12" className="lines">
+          <path d="M1 1.5h12M1 6h12M1 10.5h12" />
+        </svg>
         <span className="words">{say(UI.menu, lang)}</span>
+        <svg aria-hidden viewBox="0 0 10 6" className="arrow">
+          <path d="m1 1 4 4 4-4" />
+        </svg>
       </button>
       <div className="drop" inert={!open} data-open={open || undefined}>
         <ul id="bolumler">

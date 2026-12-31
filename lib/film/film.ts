@@ -643,7 +643,7 @@ export class Film {
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
     const cy = open * 0.045 + h / 2;
-    const ph = 2 * Math.round((Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.85) / 2);
+    const ph = 2 * Math.round((Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.765) / 2);
     return { w, h, cy, ph, py: Math.round((cy + h / 2 + open) / 2 - ph * 0.02) };
   }
 

@@ -171,7 +171,7 @@ void main(){
   o = vec4(c,1.);
 }`;
 
-/** Müze etiketi: mat, kırık beyaz, baskı yazılı. Girişte temiz (uAge 0), kapanışta sararmış ve lekeli (uAge 1); iki küçük vida ve duvara düşen gölge. */
+/** Müze etiketi: koyu, mat, eskitilmiş bronz; yazısı soluk altın. Girişte temiz (uAge 0), kapanışta daha koyu ve lekeli (uAge 1); iki küçük vida ve duvara düşen gölge. */
 export const PLAQUE = HEAD + `
 uniform sampler2D uText, uWorn, uDabs;   // uWorn: dil değişirken silinen eski yazı
 uniform float uOld;
@@ -180,7 +180,7 @@ uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma
 uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
 uniform float uLit;        // sağındaki logoların sıcak ışığı
 uniform float uAge;
-const float HEAD_R = .030, ROUND = .014;
+const float HEAD_R = .026, ROUND = .014;
 float ink(vec2 u){ return mix(texture(uText,u).r, texture(uWorn,u).r, uOld); }
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 void main(){
@@ -192,42 +192,40 @@ void main(){
   float d = box(p,hs,ROUND);
   // ince levha duvara yakın durur: dibinde dar, altında küçük ve yumuşak bir gölge
   float sh = max(box(p-dn*.022,hs,ROUND),0.), far = max(box(p-dn*.060,hs-.01,.04),0.);
-  float shade = 1.-(1.-.46*exp(-sh*sh*1500.))*(1.-.26*exp(-far*far*130.));
+  float shade = 1.-(1.-.76*exp(-sh*sh*1500.))*(1.-.26*exp(-far*far*130.));
   float on = 1.-smoothstep(-px*.7,px*.7,d);
   vec2 uv = p/(2.*hs)+.5;
-  // mat fildişi: yalnız kâğıt gibi belli belirsiz bir doku
+  // mat bronz: ortası #4A3A26, kenarlara doğru #3A2D1D; yalnız belli belirsiz bir metal dokusu
   float n1 = textureLod(uDabs, p*.23+.17, 4.5).r-.45, n2 = textureLod(uDabs, p.yx*.9+.4, 2.5).r-.45;
   float tooth = texture(uDabs, p*2.3+.1).r-.45;
-  vec3 c = vec3(.905,.884,.832)*(mix(1.012,.985,uv.y)+n1*.035+tooth*.022);
-  // yıllar: sararma, kenardan içeri yürüyen kir, birkaç soluk rutubet lekesi ve vida diplerinde pas
+  vec2 near = smoothstep(hs-.45,hs,abs(p));
+  float edge = 1.-(1.-near.x)*(1.-near.y);
+  vec3 c = mix(vec3(.290,.227,.149), vec3(.227,.176,.114), edge)*(1.+n1*.07+n2*.05+tooth*.05);
+  // yıllar: kararma, kenardan içeri yürüyen kir, birkaç koyu leke
   vec2 s = vec2(abs(p.x)-hs.x+.20, p.y);
   float rs = length(s);
-  float edge = exp(d*11.);
   float blot = sat(n1*3.2+n2*1.3-.22);
-  float rim = blot*(1.-blot)*4.;
-  vec3 old = c*vec3(.86,.80,.67)*(1.+n2*.16+n1*.20);
-  old *= 1.-.42*sat(edge*(.75+n2*2.4));
-  old *= mix(vec3(1.), vec3(.80,.71,.56), sat(blot*.7+rim*.25));
-  old *= mix(vec3(1.), vec3(.66,.46,.30), .75*exp(-max(rs-HEAD_R,0.)*30.)*step(-.02,p.y+n2*.05));
+  vec3 old = c*.86*(1.+n1*.35+n2*.30);
+  old *= 1.-.40*sat(exp(d*11.)*(.75+n2*2.4));
+  old *= 1.-.38*blot;
   c = mix(c, old, uAge);
-  // levhanın kalınlığı: üst kenar ışığı alır, alt kenar gölgede kalır
-  float lip = 1.-smoothstep(px*.8,px*1.8,-d);
-  c *= 1.+lip*(step(hs.y-px*2.,-p.y)*.06-step(hs.y-px*2.,p.y)*.28);
-  // vidalar: etiketin tonunda, mat, ancak bakınca seçilir
+  // vidalar: etiketin tonunda, mat, zar zor seçilir
   float disc = 1.-smoothstep(HEAD_R-px*.7,HEAD_R+px*.7,rs);
-  vec3 metal = c*mix(vec3(.80,.79,.77), vec3(.62,.55,.47), uAge);
+  vec3 metal = c*1.10;
   vec2 slot = mat2(.82,-.57,.57,.82)*vec2(p.x<0.?s.x:-s.x,s.y);
-  metal *= 1.-.38*(1.-smoothstep(.004,.004+px*1.2,abs(slot.y)));
-  c *= 1.-.22*(1.-disc)*exp(-pow(max(length(s-vec2(0.,.006))-HEAD_R,0.)*90.,2.));
+  metal *= 1.-.32*(1.-smoothstep(.004,.004+px*1.2,abs(slot.y)));
+  c *= 1.-.30*(1.-disc)*exp(-pow(max(rs-HEAD_R,0.)*90.,2.));
   bool gone = uScrew.y!=0. || uTilt!=0.;
-  if(gone && p.x>0.){ metal = vec3(.045,.036,.028); disc = 1.-smoothstep(.019-px*.7,.019+px*.7,rs); }
+  if(gone && p.x>0.){ metal = vec3(.030,.024,.018); disc = 1.-smoothstep(.017-px*.7,.017+px*.7,rs); }
   c = mix(c,metal,disc);
-  // baskı yazı: koyu antrasit kahve, dümdüz
-  c = mix(c, mix(vec3(.150,.126,.108), vec3(.125,.098,.078), uAge), ink(uv)*mix(.96,.93-.25*sat(n2*2.),uAge));
+  // ekranın kenar loşluğu rengini koyultmasın
+  c *= 1.075;
+  // yazı: soluk eski altın #C9B07C, dümdüz
+  c = mix(c, vec3(.788,.690,.486), ink(uv)*mix(1.,.94-.35*blot,uAge));
   // ışık logolardan gelir: etiketin onlara bakan üst yanı aydınlıktır, aşağısı loşluğa iner
   vec2 lk = (p0-vec2(.45,.10))*vec2(.42,.36);
   vec3 light = vec3(uGlow)*mix(vec3(1.),vec3(.92,.97,1.06),step(uGlow,.9)*uAge)+vec3(1.,.80,.52)*uLit*.42*exp(-dot(lk,lk)*1.5);
-  o = vec4(c*on*light, max(on, shade*(1.-on)));
+  o = vec4(c*on*light, on+shade*(1.-on));
   if(gone){
     // etiketin yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
     float d0 = box(p0,hs,ROUND), rest = 1.-on;
@@ -240,7 +238,7 @@ void main(){
     v = vec2(cv*v.x+sv*v.y, -sv*v.x+cv*v.y);
     float cap = 1.-smoothstep(HEAD_R-px,HEAD_R+px,length(v*vec2(1.,1.35)));
     float shank = (1.-smoothstep(.010,.010+px*2.,abs(v.x)))*step(0.,v.y)*step(v.y,.095)*smoothstep(.05,.3,length(uScrew.xy));
-    vec3 steel = vec3(.62,.57,.49)*(1.-v.y*6.);
+    vec3 steel = vec3(.40,.32,.21)*(1.-v.y*6.);
     float sc = max(cap,shank*.9);
     o = mix(o, vec4(steel*mix(.6,1.,cap)*uGlow,1.), sc);
   }
