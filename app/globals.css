@@ -90,9 +90,14 @@ body {
   will-change: filter;
   transition: filter 0.35s;
 }
-.plate:hover,
 .plate:focus-visible {
   --shine: 1;
+}
+/* dokunmatikte parmak çekilince parlak kalmasın */
+@media (hover: hover) {
+  .plate:hover {
+    --shine: 1;
+  }
 }
 /* açık menü okunaklıdır ama karanlık sahnede parlamaz */
 .plate[aria-expanded='true'],
@@ -196,8 +201,10 @@ body {
   background-color: rgb(255 238 190 / 0);
   transition: background-color 0.2s;
 }
-.menu li button:hover::before {
-  background-color: rgb(255 238 190 / 0.32);
+@media (hover: hover) {
+  .menu li button:hover::before {
+    background-color: rgb(255 238 190 / 0.32);
+  }
 }
 /* bulunulan bölüm: levhaya basılmış yuva; ilk görünüşü takılmasın diye açılışta bir satırda önceden çizilir */
 .menu li button[aria-current]::before,
