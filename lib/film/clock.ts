@@ -57,8 +57,11 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   { from: 21.08, to: 21.5, rate: 0.72 },
   // beş sertifika karşımızda durur ve okunur (certificates.ts HOLD)
   { from: 22.94, to: 23.92, slope: 0, more: 1.1 },
-  // elmanın içine giriş, sonra elmadan duvara geri sarma: hız hep aynı, eğrisini timeline.ts verir
-  { from: 24.35, to: 26.9, rate: 1.36 },
+  // elmanın içine giriş, sonra elmadan duvara geri sarma; eğrisini timeline.ts verir
+  // elma dalına kalkarken ve ağaçtan uzaklaşırken yumuşakça ağırlaşır (toplam 0,4 ekran), bulutlara gelince eski hızındadır
+  { from: 24.35, to: 25.56, rate: 1.36 },
+  ...[0.25, 0.75, 1.15, 1.35, 1.35, 1.15, 0.75, 0.25].map((k, i) => ({ from: 25.56 + 0.08 * i, to: 25.64 + 0.08 * i, rate: 1.36 + 0.714 * k })),
+  { from: 26.2, to: 26.9, rate: 1.36 },
   // plaka düştükten sonra kaydıracak bir şey kalmaz
   { from: 27.06, to: TOTAL, rate: 0.6 },
 ];
