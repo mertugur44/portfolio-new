@@ -335,13 +335,31 @@ body {
 .contact-behind {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template: 100% / repeat(3, 1fr);
   gap: 0;
   container-type: size;
 }
 .contact-behind a {
-  --logo: min(74cqh, 25cqw);
+  --logo: 68.5cqh;
   min-width: 0;
+  /* sıradan yüksek olsa da ortası plakanın ortasındadır */
+  align-self: center;
+  height: max(100%, 48px);
+  /* dokunma alanı 48 pikselden daralmaz; dar yerde yandaki iki logo kendi alanının içinde ortaya yanaşır */
+  --in: 0px;
+}
+.contact-behind a:first-child {
+  --in: clamp(0px, 100cqw / 3 - 91.33cqh, 100cqw / 6 - 29cqh);
+}
+.contact-behind a:last-child {
+  --in: calc(-1 * clamp(0px, 100cqw / 3 - 91.33cqh, 100cqw / 6 - 29cqh));
+}
+.contact-behind a::before,
+.contact-behind svg {
+  translate: var(--in);
+}
+.contact-behind span {
+  margin-left: var(--in);
 }
 /* ışık yanarken yeniden boyanmasınlar: takılma olmaz */
 .contact-behind a::before,

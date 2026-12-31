@@ -5,6 +5,8 @@ import { DROP, HANG, HOVER, rewind, SWAP, WALL_AT } from './timeline';
 /** Plakanın enine göre yarısı ve sol vidasının kenardan payı (plaka boyu cinsinden; gölgelendiriciyle aynı). */
 const HALF = 1.75;
 const PIN = 0.2;
+/** Bir logonun en küçük dokunma alanı, CSS pikseli. */
+const TOUCH = 48;
 
 /** Örtünün kesimi ve 15 numaralı görselde altındaki çerçeve; o görselin pikseli. sheet-*.webp bu kesimdir (build.py). */
 const SHEET = { x: 300, y: 185, w: 1432, h: 1077, right: 1703 };
@@ -74,8 +76,8 @@ export class Finale {
   }
 
   /**
-   * Son karenin yerleşimi: girişteki tablo, ona olabildiğince yakın boyda. Üstte örtünün çerçeveden kıvrıldığı yer görünür;
-   * altta dik sarkan plakanın yalnız boş ucu kadrajdan taşar, isim ve logolar içeride kalır.
+   * Son karenin yerleşimi: girişteki duvarın aynısı, tek oranla küçülmüş; plakanın çerçeveye uzaklığı da aynı orandadır.
+   * Üstte örtünün çerçeveden kıvrıldığı yer görünür, altta dik sarkan plaka kadrajın içinde kalır.
    */
   private wall() {
     const { open } = this.f;
@@ -84,14 +86,24 @@ export class Finale {
     const h = base.h * g;
     const ph = base.ph * g;
     const top = open * 0.02;
-    return { g, w: base.w * g, h, cy: top + h / 2, ph, py: top + h + open * 0.006 + ph * 0.5 };
+    return { g, w: base.w * g, h, cy: top + h / 2, ph, py: top + h / 2 + (base.py - base.cy) * g };
   }
 
-  /** Logoların durduğu yer: plakanın boşalttığı alan, sarkan plakanın sağı. CSS pikseli. */
+  /**
+   * Logoların durduğu yer: plakanın boşalttığı alanın ortası, sarkan plakanın sağı. CSS pikseli.
+   * Küçük ekranda her logoya 48 piksel düşsün diye alan genişler; logolar yine ortada sıkı durur (globals.css, --in).
+   */
   get shelf() {
     const { ph, py } = this.wall();
     const { W, scale } = this.f;
-    return { x: (W / 2 + ph * (PIN + 0.56 - HALF)) / scale, y: py / scale, w: (ph * (2 * HALF - PIN - 0.56)) / scale, h: ph / scale };
+    const h = ph / scale;
+    const mid = W / 2 / scale;
+    const w = Math.max(h * (2 * HALF - PIN - 0.56), 3 * TOUCH);
+    const inward = clamp(w / 3 - h * 0.9133, 0, w / 6 - h * 0.29);
+    const first = w / 6 + inward - h * 0.29;
+    // çok basık ekranda logolar sarkan plakaya değmesin
+    const x = Math.max(mid + (h * (PIN + 0.56)) / 2 - w / 2, mid + h * (PIN + 0.5 - HALF + 0.15) - first);
+    return { x, y: py / scale, w, h };
   }
 
   /** Plaka gerçek zamanda savrulur: vida düşünce ağırlığıyla iner, tek vidada sallanıp dik durulur. */
@@ -145,6 +157,8 @@ export class Finale {
   get mask() {
     const { x, y, h: ph } = this.shelf;
     const a = this.f.reduced ? Math.PI / 2 : this.swing.a;
+    // dik sarkarken logolara değmez; kesim kalkar ki dokunma alanları tam kalsın
+    if (Math.abs(a - Math.PI / 2) < 0.04) return 'none';
     const c = Math.cos(a) * ph;
     const s = Math.sin(a) * ph;
     const px = this.f.W / 2 / this.f.scale + ph * (PIN - HALF) - x;
