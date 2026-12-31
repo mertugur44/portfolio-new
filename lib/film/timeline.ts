@@ -23,8 +23,9 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  * 21.2 – 23.0  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır;
  *              beş çerçeveli sertifika ekranın altından onlarla birlikte yükselir (certificates.ts)
  * 22.9 – 23.9  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
- * 24.0 – 24.3  (ALONE) masada yalnız elma kalır, oda iyice loşlaşır, yıldız ışığı onda toplanır
- * 24.3 – 25.1  elmanın içine giriş: yavaş başlar, aynı oranda büyür, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 23.8 – 24.6  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
+ * 24.0 – 24.5  (ALONE) oda iyice loşlaşır, yıldız ışığı kıpırdamayan elmada toplanır
+ * 24.3 – 25.1  elmanın içine giriş: yavaş başlar, girmeden oda boşalmıştır, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
  * 25.1 – 26.9  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
  *              çayır, bulutlar, Dünya, çerçeve, duvar aynı oranda küçülür; duvarda uzun ve yumuşak bir duruş
  * 27.0 – 27.5  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
@@ -86,7 +87,7 @@ export const REVEAL = SKILL_END - 0.14;
 /** Sessizliğin bitip eşyaların titremeye başladığı an. Önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar kalkar. */
 export const LIFT = REVEAL + 1.3;
 /** Masada yalnız elmanın kaldığı, odanın loşlaşıp ışığın onda toplandığı aralık. */
-export const ALONE: [number, number] = [LIFT + 2.7, LIFT + 3.02];
+export const ALONE: [number, number] = [LIFT + 2.75, LIFT + 3.2];
 /** Elmaya girişin başladığı an. */
 export const FALL_IN = LIFT + 3.07;
 /** Gözlem odası bölümünün bittiği an. */
@@ -110,7 +111,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, LIFT + 3.31, APPLE_END, HANG, E + 0.88, TOTAL];
 
 /** Menünün götürdüğü anlar: bölümün yazısının okunduğu ilk kare; projelerde altı rengin de açıldığı ve yazılarının okunduğu an. */
 export const TARGETS: Record<Section, number> = {

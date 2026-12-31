@@ -35,6 +35,11 @@ const leaving = (u: number) => 0.13 * u + 0.8 * ramp(u, -0.25, 1.05) - 0.8 * ram
 const CLOSEST = 0.16;
 /** Eşyaların kendi saati: sertifikalar okunurken havada ağırlaşır, sonra aynı süzülüşü sürdürürler. */
 const own = (t: number) => t - glide(range(t, LIFT + 1.45, LIFT + 2.95), 0.3, 0.3);
+/** Sertifikalar göğe yükselirken eşyalar da kalkar: hafifler önce ve hızlı, ağırlar arkalarından. LIFT'ten başlangıç ve bitiş. */
+const parting = (lift: number): [number, number] => {
+  const heavy = range(lift, 0.1, 1.08);
+  return [lerp(2.5, 2.56, heavy), lerp(3.1, 3.3, heavy)];
+};
 /** Göğe çıkan sertifikanın son boyu, karşımızda durduğu boyuna oranla. */
 const GONE = 0.075;
 /** Üstteki düğmelerin altı, CSS pikseli: geniş ve dikey ekranda. */
@@ -231,7 +236,12 @@ export class Weightless {
     const s = own(t);
     const a = LIFT + g.lift[0];
     const b = LIFT + g.lift[1];
-    const grow = this.near(t, g.depth);
+    // odadan çıkış: sıfırdan kalkar, hep hızlanır, gözden kaybolana kadar durmaz
+    const out0 = range(t - LIFT, ...parting(g.lift[0]));
+    if (out0 >= 1) return null;
+    const go = out0 ** 2 * (1.6 - 0.6 * out0);
+    // yükselen geride kalmaz: elmaya yaklaşan kamera onun içinden geçmez
+    const grow = this.near(t, lerp(g.depth, 1.1, go));
     if (grow <= 0) return null;
     const e = range(s, a, b);
     // havada da durmaz: kaydırdıkça ortadan uzağa süzülmeyi sürdürür
@@ -247,10 +257,26 @@ export class Weightless {
       fy = lerp(fy, sy, away);
       fs = lerp(fs, ss, away);
     }
+    const [lane, skyX, skyY] = g.exit[tall ? 1 : 0];
+    if (go > 0) {
+      fx = lerp(fx, lane, ramp(out0, 0, 0.58));
+      // kubbeye gitmeyen önümüzden geçer, tavanın önünde küçülmez
+      if (skyX === undefined) {
+        fs *= 1 + 0.15 * go;
+        fy = lerp(fy, -0.16 - fs * 0.75, go);
+      }
+    }
     // boşta salınma: kalkmadan yoktur, kaydırma dursa da sürer
     const live = ramp(e, 0.05, 0.6);
     const bob = H * 0.018 * live * (1 - 0.6 * away);
     const to = this.through(t, { x: fx * W + Math.cos(time * g.sway * 1.3 + i) * bob, y: fy * H + Math.sin(time * g.sway * 1.7 + i * 1.9) * bob }, grow);
+    let small = 1;
+    if (go > 0 && skyX !== undefined && skyY !== undefined) {
+      const sky = cam.at(skyX, skyY);
+      to.x = lerp(to.x, sky.x, ramp(go, 0.25, 1));
+      to.y = lerp(to.y, sky.y, 1 - (1 - go) ** 1.3);
+      small = 0.12 ** ramp(go, 0.2, 1.1);
+    }
     // yavaş kopar, önce dikine yükselir, sonra yana açılır
     const up = e ** 1.5 * (2.2 - 1.2 * e);
     const side = ramp(e, 0.18, 1);
@@ -266,12 +292,12 @@ export class Weightless {
     return {
       x: lerp(from.x, to.x, side) + shake * H * 0.0016 + this.push[q],
       y: y - Math.abs(shake) * H * 0.0022 + this.push[q + 1],
-      size: lerp(s0, fs * H * grow, side),
-      alpha: (1 - ramp(grow, 4, 8)) * (g.extra ? this.crowd : 1),
-      angle: g.tilt + g.spin * (ramp(e, 0.12, 1) * 0.55 + on * 0.55) + Math.sin(time * g.sway + i * 2.4) * 0.3 * live + shake * 0.035 + this.push[q] / H,
+      size: lerp(s0, fs * H * grow * small, side),
+      alpha: (1 - ramp(grow, 4, 8)) * (g.extra ? this.crowd : 1) * (skyX === undefined ? 1 : 1 - ramp(go, 0.8, 1)),
+      angle: g.tilt + g.spin * (ramp(e, 0.12, 1) * 0.55 + on * 0.55 + go * 0.9) + Math.sin(time * g.sway + i * 2.4) * 0.3 * live + shake * 0.035 + this.push[q] / H,
       e,
       flat,
-      high: away,
+      high: Math.max(away, skyX === undefined ? 0 : go),
       foot: { x: lerp(foot.x, to.x, side * 0.3), y: foot.y, w: (s0 * g.rect[2] * ASPECT) / g.rect[3] },
     };
   }
@@ -439,11 +465,9 @@ export class Weightless {
         const all = THINGS.map((_, i) => i).sort((a, b) => THINGS[b].depth - THINGS[a].depth);
         all.forEach((i) => this.shadow(t, i));
         this.apple(t);
-        // sertifikalar en öndedir; göğe çıkarken eşyaların arkasında kalır
-        const certs = CERTS.map((c, i) => ({ i, far: (this.certificate(t, i)?.away ?? 0) > 0.6 }));
-        certs.forEach((c) => c.far && this.drawCertificate(t, c.i));
         all.forEach((i) => this.drawThing(t, i));
-        certs.forEach((c) => c.far || this.drawCertificate(t, c.i));
+        // sertifikalar en öndedir; göğe eşyalarla birlikte küçülerek çıkarlar, sıra değişmez
+        CERTS.forEach((_, i) => this.drawCertificate(t, i));
       }
     }
     if (t < BURST + 0.8)
