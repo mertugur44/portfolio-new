@@ -6,7 +6,7 @@ const FINE = 4;
  * w, h: etiketin ölçüsü, piksel. size, role: iki satırın harf boyu, etiket boyunun yüzdesi.
  */
 export async function drawPlaque(text: { name: string; role: string }, w: number, h: number, size = 40, role = 20.5) {
-  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-caslon') || 'Georgia, serif';
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-plaque') || 'Georgia, serif';
   const c = document.createElement('canvas');
   c.width = w * FINE;
   c.height = h * FINE;

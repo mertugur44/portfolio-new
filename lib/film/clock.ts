@@ -1,12 +1,12 @@
-/** Hikâye yazısı okunsun diye filme eklenen süreler: renkler dağılınca uzayda ve gözlem odasında elma yalnız kalınca. */
-export const SPACE = 1.38;
-export const LONE = 1.55;
+/** Filme sonradan eklenen süreler: renkler dağılınca gezegenler gelmeden boş gök (hikâye yazısı oradadır) ve gözlem odasında elmaya yaklaşma başlamadan önceki kısacık duruş. */
+export const SPACE = 1.27;
+export const LONE = 0.13;
 const BOTH = SPACE + LONE;
 /** Filmin son anı. */
 export const TOTAL = 27.56 + BOTH;
 /**
  * Kaydırma -> film saati. Soldaki kaydırılan ekran sayısı, sağdaki filmin o anki saati.
- * Işık yolculuğu (5.0 – 10.5) baştan sona aynı hızda akar ki üç durak eşit okunsun.
+ * Işık yolculuğu (5.82 – 10.1) baştan sona aynı hızda akar ki üç durak eşit okunsun.
  * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar yaklaşık 1,6 ekran geçer: sahne tanınır, sağdaki gökte yazı okunur.
  * Hikâye yazılarının durduğu yerlerde (timeline.ts, TALES) saat ağırlaşır: her yazı en az 0,7 ekran kıpırdamadan durur.
  * Kopmadan hemen önceki nokta (3.289), düşüşün saatini uzatmadan önceki hızıyla başlatır.
@@ -34,25 +34,24 @@ export const START: [number, number][] = [
   [6.075, 4.43],
   [6.825, 4.915],
   [6.934, 5],
-  // ışık odaya girer, Newton'un sağındaki duvar açılınca kamera ağırlaşır
-  [7.19, 5.35],
-  [7.41, 5.5],
-  [8.15, 5.655],
-  [8.4, 5.715],
-  [8.48, 5.82],
-  [11.573, 10.1],
-  [11.862, 10.5],
-  // prizma: renkler ağır ağır açılır
-  [11.912, 10.56],
-  [12.16, 10.68],
-  [12.9, 10.86],
-  [13.17, 10.97],
-  [13.39, 11.2],
-  [13.57, 11.56],
+  // ışık delikten girer girmez kamera ağırlaşır: yazı orada okunur, tozu ışığa karışınca kamera odaya açılır
+  [7.16, 5.035],
+  [7.89, 5.095],
+  [8.17, 5.3],
+  [8.45, 5.72],
+  [8.52, 5.82],
+  [11.613, 10.1],
+  [11.902, 10.5],
+  // prizma: yazı tamamlandığı anda renkler çıkar, okunurken ağır ağır açılır
+  [11.952, 10.56],
+  [12.68, 10.84],
+  [12.94, 10.97],
+  [13.16, 11.2],
+  [13.34, 11.56],
   // altı ışık eşit aralıkla vurur, saat bu bölümde hiç hız değiştirmez
-  [16.042, 14.457],
-  [16.164, 14.6],
-  [17.198, 15.72],
+  [15.812, 14.457],
+  [15.934, 14.6],
+  [16.968, 15.72],
 ];
 const BURST_AT = START[START.length - 1][0];
 
@@ -63,7 +62,7 @@ const BURST_AT = START[START.length - 1][0];
  * more: yazısı uzun olan yer bu kadar kat uzun sürer.
  * rate: bir birimin kaç ekran sürdüğü. Az şey değişen yer kısalır, çok şey değişen yer uzar.
  */
-const FULL = 1230;
+export const FULL = 1230;
 const MOST = 2.2;
 const PACED: { from: number; to: number; slope?: number; more?: number; rate?: number }[] = [
   { from: 16 + SPACE, to: 16.5 + SPACE, slope: 0.9, more: 1.25 },
@@ -79,8 +78,11 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   { from: 21.08 + SPACE, to: 21.5 + SPACE, rate: 0.72 },
   // beş sertifika karşımızda durur ve okunur (certificates.ts HOLD)
   { from: 22.94 + SPACE, to: 23.92 + SPACE, slope: 0, more: 1.1 },
-  // elmanın içine giriş
-  { from: 24.35 + BOTH, to: 25.15 + BOTH, rate: 1.36 },
+  // elmanın içine giriş: tek hareket, hep hızlanır; başı ağırdır ki yaklaşırken yazı okunsun
+  { from: 24.35 + BOTH, to: 24.535 + BOTH, rate: 2 },
+  { from: 24.535 + BOTH, to: 24.668 + BOTH, rate: 5.45 },
+  { from: 24.668 + BOTH, to: 24.8 + BOTH, rate: 2.4 },
+  { from: 24.8 + BOTH, to: 25.15 + BOTH, rate: 1.4 },
   // elmadan duvara geri sarma; eğrisini timeline.ts verir. Sahneler geriye giderken seçilsin diye ağırdır;
   // elma dalına kalkarken ve ağaçtan uzaklaşırken yumuşakça biraz daha ağırlaşır
   { from: 25.15 + BOTH, to: 25.56 + BOTH, rate: 2.72 },

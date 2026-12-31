@@ -1,5 +1,5 @@
 import type { Section, Tale } from '../content';
-import { clockPoints, LONE, screens, SPACE, START, TOTAL } from './clock';
+import { clockPoints, FULL, LONE, screens, SPACE, TOTAL } from './clock';
 import { glide, range, track, zoomTrack, type Track } from './math';
 
 /**
@@ -11,26 +11,27 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  *  2.7 –  3.2  (STAY) bir ekran boyunca çok yavaş yaklaşma; bulutlar çekilir, yapraklar kıpırdar, sağdaki gökte yazı okunur
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
  *  4.0 –  4.9  elma kameraya gelir, parlak noktası kepenkteki deliğe dönüşür (HOLE)
- *  5.0 – 10.5  beyaz ışık odada yelpaze gibi açılarak ilerler, üç durak
+ *  5.0 –  5.3  ışık delikten girer; karanlık kepenkte hikâye yazısı okunur
+ *  5.3 – 10.5  beyaz ışık odada yelpaze gibi açılarak ilerler, üç durak
  * 10.5 – 11.2  prizma parlar, renkler çıkar, ekran kararır (ROOM'da zifiri karanlık)
  * 11.2 – 11.6  karanlıkta tuvalin silueti
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 17.4  uzay: renkler dağılır, ilk gezegenin yanı başındayız; kamera çok ağır geri çekilirken hikâye yazısı okunur
- * 17.4 – 20.4  gezegen turu: kamera hep geri gider; altı durak, her birinde tek gezegen ve tek yazı
- * 20.4 – 21.5  altısı birlikte, yazılarıyla
- * 21.4 – 22.5  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
- * 22.6 – 24.4  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır;
+ * 15.7 – 17.2  uzay: renkler dağılıp göğe karanlık çökerken hikâye yazısı okunur; gidince ilk gezegen görünür
+ * 17.3 – 20.3  gezegen turu: kamera hep geri gider; altı durak, her birinde tek gezegen ve tek yazı
+ * 20.3 – 21.4  altısı birlikte, yazılarıyla
+ * 21.3 – 22.4  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
+ * 22.5 – 24.3  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır;
  *              beş çerçeveli sertifika ekranın altından onlarla birlikte yükselir (certificates.ts)
- * 24.3 – 25.3  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
- * 25.2 – 26.0  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
- * 25.4 – 25.9  (ALONE) oda iyice loşlaşır, yıldız ışığı kıpırdamayan elmada toplanır
- * 25.8 – 27.3  masada yalnız elma: son hikâye yazısı okunur, tozu elmaya gider
- * 27.3 – 28.1  elmanın içine giriş: yavaş başlar, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
- * 28.1 – 29.8  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
+ * 24.2 – 25.2  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
+ * 25.1 – 25.9  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
+ * 25.3 – 25.8  (ALONE) oda iyice loşlaşır, yıldız ışığı kıpırdamayan elmada toplanır
+ * 25.8 – 26.5  elmanın içine giriş, tek hareket: yaklaşırken son hikâye yazısı oluşur, okunur, tozu elmaya akar
+ *              (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 26.5 – 28.3  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
  *              çayır, bulutlar, Dünya, çerçeve, duvar aynı oranda küçülür; duvarda uzun ve yumuşak bir duruş
- * 29.9 – 30.5  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
+ * 28.4 – 29.0  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
  *
  * Yedi hikâye yazısının anları TALES'tedir; nasıl çizildikleri story.ts'te.
  */
@@ -59,7 +60,7 @@ export const SWAP = 2.15;
 /** Elmanın daldan koptuğu ve başa değdiği an. */
 export const DROP_AT = 3.45;
 export const HIT = 3.95;
-/** Çayırın sakin sakin seyredildiği aralık. Ekranın soldan %55 – 95, üstten %20 – 65 arası boş göktür: yazı oradadır. */
+/** Çayırın sakin sakin seyredildiği aralık. Yazı ağacın sağındaki boş göktedir; yerini Film.sky ölçer. */
 export const STAY: [number, number] = [2.7, 3.2];
 export const HOLE = 4.92;
 export const PRISM = 10.5;
@@ -83,8 +84,8 @@ export const BURST = 15.72;
 export const TOUR = BURST + 0.28 + SPACE;
 export const STEP = 0.5;
 export const TOUR_END = TOUR + 6 * STEP;
-/** Renk tozunun her gezegene toplandığı aralık: ilki patlamanın içinden, ötekiler durağına gelirken. */
-export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => (i ? [TOUR + STEP * (i - 0.35), TOUR + STEP * (i + 0.45)] : [BURST + 0.02, BURST + 0.5]));
+/** Renk tozunun her gezegene toplandığı aralık: durağına gelirken. */
+export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => [TOUR + STEP * (i - 0.35), TOUR + STEP * (i + 0.45)]);
 /** Turdan sonra altı yazının birlikte yeniden belirdiği ve söndüğü an. */
 export const ALL_AT = TOUR_END + 0.04;
 export const SKILL_END = BURST + 4.4 + SPACE;
@@ -117,10 +118,14 @@ export const TALES: Record<Tale, [number, number, number, number]> = {
   bulut: [1.64, 1.92, 2.25, 2.55],
   merak: [2.72, 2.9, 3.134, 3.24],
   an: [HIT, 4.09, 4.3, 4.43],
-  isik: [5.33, 5.49, 5.655, 5.715],
-  renk: [10.54, 10.68, 10.86, 10.98],
-  uzay: [BURST + 0.44, BURST + 0.7, BURST + 1.43, TOUR + 0.02],
-  elma: [LIFT + 3.18, LIFT + 3.46, LIFT + 4.3, FALL_IN],
+  // ışık delikten girerken başlar, ilk duraktan (5.72) önce bütünüyle gitmiştir
+  isik: [4.96, 5.035, 5.095, 5.3],
+  // ışık prizmaya varmadan başlar; tam olduğu an renklerin çıktığı andır (Film.beams)
+  renk: [10.16, PRISM + 0.06, 10.84, 10.965],
+  // renk bulutu dağılıp göğe karanlık çökerken gelir; gittikten sonra ilk gezegen görünür
+  uzay: [BURST + 0.33, BURST + 0.57, BURST + 1.285, TOUR - 0.06],
+  // kamera elmaya yaklaşırken: oluşur, okunur, elma büyüdükçe tozu ona akar
+  elma: [FALL_IN + 0.02, FALL_IN + 0.185, FALL_IN + 0.318, FALL_IN + 0.45],
 };
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
@@ -130,7 +135,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.12, 3, 4.13, 5.58, 6.45, 7.87, 9.29, 10.78, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, BURST + 1, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, LIFT + 3.9, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.12, 3, 4.13, 5.08, 6.45, 7.87, 9.29, 10.78, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, BURST + 1, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, FALL_IN + 0.24, APPLE_END, HANG, E + 0.88, TOTAL];
 
 /** Menünün götürdüğü anlar: bölümün yazısının okunduğu ilk kare; projelerde altı rengin de açıldığı ve yazılarının okunduğu an. */
 export const TARGETS: Record<Section, number> = {
@@ -143,16 +148,14 @@ export const TARGETS: Record<Section, number> = {
 export const sectionAt = (t: number): Section | null =>
   t < HOLE ? null : t < ROOM ? 'deneyim' : t < BURST ? 'projeler' : t < APPLE_END ? 'yetenekler' : t < WALL_AT ? null : 'iletisim';
 
-const opening = track(START);
-/** Saatin t'yi gösterdiği kaydırma (ekran). Kamerası ya da yazısı saate değil kaydırmaya bağlı olan yerler içindir. */
+const whole = track(clockPoints(FULL));
+const LENGTH = screens(FULL);
+/** Saatin t'yi gösterdiği kaydırma (ekran). Kamerası ya da yazısı saate değil kaydırmaya bağlı olan yerler içindir; oralarda ekranın boyu fark etmez. */
 export const scrolledAt = (t: number) => {
-  const [end, last] = START[START.length - 1];
-  // sonrasında yazıların olduğu yerlerde bir birim bir ekrandır (clock.ts)
-  if (t >= last) return end + t - last;
-  let [a, b] = [0, end];
+  let [a, b] = [0, LENGTH];
   for (let i = 0; i < 30; i++) {
     const m = (a + b) / 2;
-    if (opening(m) < t) a = m;
+    if (whole(m) < t) a = m;
     else b = m;
   }
   return b;

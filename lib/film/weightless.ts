@@ -11,9 +11,8 @@ const ASPECT = 16 / 9;
 const APPLE = { x: 0.5, base: 0.709, size: 0.082, foot: 0.966, skin: [0.5, 0.58] as const };
 /** Kubbenin açıklığının oda resmindeki ortası; gök buraya ortalanır. */
 const DOME: Pt = { x: 0.5, y: 0.2 };
-/** Renk bulutları: her renkten kaç küme ve kırmızının kaçı ilk gezegene toplanır. */
+/** Renk bulutları: her renkten kaç küme. */
 const PUFFS = 5;
-const KEPT = 3;
 const BODIES = PLANETS.length + THINGS.length;
 const SPARKS = 320;
 /** Her gezegene toplanan renkli yıldız tozu. */
@@ -22,11 +21,8 @@ const STARS = 260;
 /** Turda kameranın yolu, durak cinsinden: her durakta ağırlaşır ama hiç durmaz, sonunda sönümlenir. */
 const EASE = 0.7;
 const REST = 0.6;
-/** Patlamadan ilk durağa: hikâye yazısı okunurken gezegen çok ağır uzaklaşır, durağın hızına yumuşakça bağlanır. */
-const DRIFT = 0.1;
 const travel = (t: number) => {
   const x = (t - TOUR) / STEP;
-  if (x < 0.5) return 0.5 - (DRIFT * (0.5 - x) + (1 - EASE - DRIFT) * 0.6 * (1 - Math.exp((x - 0.5) / 0.6)));
   if (x < 6) return x + (EASE * Math.sin(2 * Math.PI * x)) / (2 * Math.PI);
   return 6 + REST * (1 - Math.exp((-(x - 6) * (1 + EASE)) / REST));
 };
@@ -201,13 +197,13 @@ export class Weightless {
     const [hx, hy, hr] = this.home(t, i);
     const end = hr / PLANETS[i].stop[tall ? 1 : 0][2];
     const gone = u < 0 ? 0 : leaving(u) / leaving(5.5 + REST - i);
-    const d = u >= 0 ? 1 + (1 / end - 1) * gone : i ? coming(u) : Math.max(0.36, 1 + 0.5 * u);
+    const d = u >= 0 ? 1 + (1 / end - 1) * gone : coming(u);
     const q = 1 / Math.max(d, CLOSEST);
     let x = at.x - W / 2;
     let y = at.y - H / 2;
     if (u < 0) {
       // gelirken kadrajın dışından, kendi yanından girer
-      x = x * q + (i ? Math.sign(x) * W * (tall ? 0.75 : 0.5) * ramp(-u, 0.16, 0.75) : 0);
+      x = x * q + Math.sign(x) * W * (tall ? 0.75 : 0.5) * ramp(-u, 0.16, 0.75);
       y *= q;
     } else {
       const k = (q - end) / (1 - end);
@@ -623,8 +619,6 @@ export class Weightless {
     gl.uniform1f(p.u('uRing'), pl.reach > 1 ? 1 : 0);
     gl.uniform1f(p.u('uSpin'), Math.sin(f.time * pl.spin * 1.6 + i) * (i ? 0.42 : 0.12));
     gl.uniform1f(p.u('uRoll'), pl.roll * Math.sin(f.time * 0.35 + i) * 2 + (this.push[i * 4] / f.H) * 1.2);
-    // ilki kendi renginde bir boya bulutundan doğar, yüzeyi giderek netleşir
-    gl.uniform1f(p.u('uForm'), i ? 1 : lerp(0.5, 1, ramp(t, BURST + 0.04, GATHER[0][1])));
     gl.uniform1f(p.u('uFar'), b.far ?? 0);
     gl.uniform3fv(p.u('uGlow'), BANDS[i].light);
     const s = b.size * 2.4 * pl.reach;
@@ -661,7 +655,7 @@ export class Weightless {
     f.fill();
   }
 
-  /** Bir renk kümesinin yeri: tuvalden fırlar, üstümüze gelir; kırmızılar ilk gezegene toplanır, ötekiler yıldız tozuna dağılır. */
+  /** Bir renk kümesinin yeri: tuvalden fırlar, üstümüze gelir, yıldız tozuna dağılır. */
   private puff(t: number, i: number, j: number) {
     const { f } = this;
     const { W, H, tall } = f;
@@ -671,9 +665,7 @@ export class Weightless {
       return s - Math.floor(s);
     };
     const u = range(t, DIVE + 0.04 + 0.13 * rnd(1), BURST + 0.02);
-    const [g0, g1] = GATHER[i];
-    const kept = i === 0 && j < KEPT;
-    if (u <= 0 || t > (kept ? g1 + 0.06 : BURST + 0.75)) return null;
+    if (u <= 0 || t > BURST + 0.75) return null;
     const s = f.spotAt(f.roomCam(DIVE + 0.1), f.spot(i));
     // uzaktan yüze: 1/z ile büyür
     const k = 1 / lerp(2.9, 0.42, u ** 0.85);
@@ -695,27 +687,20 @@ export class Weightless {
     from.x = lerp(from.x, W / 2 + clamp(from.x - W / 2, -0.47 * W, 0.47 * W), clear);
     from.y = lerp(from.y, H / 2 + clamp(from.y - H / 2, -0.44 * H, 0.44 * H), clear);
     const big = wide * (0.3 + 0.24 * rnd(3)) * k * lerp(1, 0.66, clear);
-    const e = kept ? ramp(t, g0 + 0.05 * rnd(4), g1 - 0.06 * rnd(5)) : 0;
     // dağılan bulut incelirken büyür, geriye tozu kalır
-    const loose = kept ? 0 : ramp(t, BURST + 0.05, BURST + 0.7);
-    const to = this.planet(t, i);
-    const left = (1 - e) ** 1.25;
-    const w = e * (1.1 + rnd(6) * 0.7) * (i % 2 ? -1 : 1);
-    const vx = (from.x - to.x) * left;
-    const vy = (from.y - to.y) * left;
-    const x = to.x + vx * Math.cos(w) - vy * Math.sin(w);
-    const y = to.y + vx * Math.sin(w) + vy * Math.cos(w);
+    const loose = ramp(t, BURST + 0.05, BURST + 0.7);
+    const { x, y } = from;
     const far = Math.hypot(x - W / 2, y - H / 2) || 1;
     return {
       x,
       y,
       dx: (x - W / 2) / far,
       dy: (y - H / 2) / far,
-      size: lerp(big, to.size * (2.4 + 0.8 * rnd(7)), 1 - (1 - e) ** 1.8) * (1 + 0.7 * loose),
-      angle: rnd(8) * 6.283 + (t - DIVE) * (0.35 + 0.7 * rnd(9)) * (j % 2 ? 1 : -1) + e * 2.4,
-      alpha: ramp(u, 0, 0.2) * (kept ? 1 - ramp(t, g1 - 0.24, g1 + 0.02) : 1 - loose),
+      size: big * (1 + 0.7 * loose),
+      angle: rnd(8) * 6.283 + (t - DIVE) * (0.35 + 0.7 * rnd(9)) * (j % 2 ? 1 : -1),
+      alpha: ramp(u, 0, 0.2) * (1 - loose),
       // başta tuvaldeki boyadan buğu gibi kopar, sonunda dağılıp incelir
-      thin: Math.max(0.62 * (1 - ramp(u, 0, 0.5)), 0.46 * clear * (1 - e), 0.95 * loose),
+      thin: Math.max(0.62 * (1 - ramp(u, 0, 0.5)), 0.46 * clear, 0.95 * loose),
       blur: 0.026 * ramp(u, 0.1, 0.6) * (1 - ramp(t, BURST, BURST + 0.3)),
       hot: ramp(u, 0, 0.35) * (1 - 0.75 * clear),
       tex: (n * 3 + j) % 5,

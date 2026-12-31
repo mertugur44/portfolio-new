@@ -5,6 +5,17 @@ body {
   background: #050404;
   overflow-x: clip;
 }
+/* Başlıklar IM Fell English, gerisi EB Garamond (components/Root.tsx) */
+body {
+  font-family: var(--font-garamond), Georgia, serif;
+}
+h1,
+h2,
+.certificate p:first-child,
+.still-tale,
+.still-again {
+  font-family: var(--font-fell), Georgia, serif;
+}
 
 /* Üstteki iki düğme: koyu, yarı saydam, hap biçiminde. Her sahnede aynı yerde ve aynı renktedir. */
 .bar {
@@ -13,7 +24,6 @@ body {
   inset: 0 0 auto;
   container-type: inline-size;
   pointer-events: none;
-  font-family: var(--font-caslon), Georgia, serif;
   line-height: 1;
 }
 .bar:not([data-on]) * {
@@ -188,7 +198,6 @@ body {
   left: 0;
   width: max-content;
   max-width: min(27em, 88vw);
-  font-family: var(--font-caslon), Georgia, serif;
   font-size: clamp(0.8125rem, 0.5rem + 0.434vw, 1.225rem);
   line-height: 1.4;
   color: #f6ecdb;
@@ -196,12 +205,12 @@ body {
 }
 @media (max-aspect-ratio: 4/5) {
   .station {
-    max-width: 74vw;
+    max-width: 77vw;
   }
 }
 .station h2 {
-  font-size: 1.9em;
-  line-height: 1.12;
+  font-size: 2.15em;
+  line-height: 0.99;
   text-wrap: balance;
 }
 .station p {
@@ -217,6 +226,7 @@ body {
   text-wrap: pretty;
 }
 .station li::marker {
+  font-size: 0.8em;
   color: #b08d5c;
 }
 
@@ -228,14 +238,13 @@ body {
   max-width: min(18.5em, calc(var(--cloth, 100vw) * 0.45));
   text-align: center;
   text-wrap: balance;
-  font-family: var(--font-caslon), Georgia, serif;
   font-size: max(0.75rem, calc(var(--cloth, 0px) * 0.0138));
   line-height: 1.38;
 }
 .project h2 {
-  font-size: 1.62em;
-  line-height: 1.12;
-  margin-bottom: 0.3em;
+  font-size: 1.85em;
+  line-height: 0.98;
+  margin-bottom: 0.26em;
 }
 .project .tech {
   margin-top: 0.4em;
@@ -298,7 +307,6 @@ body {
   position: absolute;
   transform: translateY(-50%);
   width: max-content;
-  font-family: var(--font-caslon), Georgia, serif;
   font-size: clamp(0.9rem, 0.5rem + 0.78vw, 1.7rem);
   line-height: 1.4;
   color: #f6ecdb;
@@ -311,9 +319,9 @@ body {
 }
 .skill h2 {
   width: fit-content;
-  font-size: 1.55em;
-  line-height: 1.12;
-  margin-bottom: 0.22em;
+  font-size: 1.77em;
+  line-height: 0.98;
+  margin-bottom: 0.19em;
 }
 .skill span {
   display: block;
@@ -327,13 +335,16 @@ body {
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(var(--w, 20rem) * 1.08);
-  font-family: var(--font-caslon), Georgia, serif;
   font-size: clamp(0.78rem, 0.44rem + 0.48vw, 1.2rem);
   line-height: 1.18;
   text-align: center;
   text-wrap: balance;
   color: #f6ecdb;
   text-shadow: 0 0 0.9em rgb(0 0 0 / 0.95), 0 0 0.5em rgb(0 0 0 / 0.85), 0 1px 0.15em rgb(0 0 0 / 0.7);
+}
+.certificate p:first-child {
+  font-size: 1.14em;
+  line-height: 1.03;
 }
 .certificate p:nth-child(2) {
   margin-top: 0.16em;
@@ -354,7 +365,6 @@ body {
   display: flex;
   justify-content: center;
   gap: calc(var(--logo) * 0.5);
-  font-family: var(--font-caslon), Georgia, serif;
   color: #f3dfb8;
 }
 /* Filmde plakanın boşalttığı yeri doldururlar; yerini ve ölçüsünü film verir. */
@@ -543,14 +553,12 @@ body {
 }
 .still-name {
   text-align: center;
-  font-family: var(--font-caslon), Georgia, serif;
   color: #f6ecdb;
 }
 .still-tale {
   text-align: center;
   text-wrap: balance;
-  font-family: var(--font-fell), Georgia, serif;
-  font-size: clamp(2rem, 5.4vw, 4.6rem);
+  font-size: clamp(1.85rem, 4.25vw, 3.8rem);
   line-height: 1.12;
   color: #f4e3b9;
 }

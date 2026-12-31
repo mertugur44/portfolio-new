@@ -24,12 +24,14 @@ const HURRY = 8;
 /** Bir seferde okunan satır. */
 const ROWS = 32;
 
-/** Ekranın enine ve boyuna oran: yazının ortası, en çok eni, harf boyu (geniş ekranda boya, dikeyde ene oran). */
+/** Yedi yazının ortak harf boyu: geniş ekranda boya, dikeyde ene oran. En dar yere sığmayan dilde yedisi birden küçülür. */
+const SIZE = [0.068, 0.076];
+
+/** Ekranın enine ve boyuna oran: yazının ortası ve en çok eni. */
 interface Seat {
   x: number;
   y: number;
   w: number;
-  size: number;
 }
 /** Tozun yolu, ekran boyuna oran. out: ortadan iki yana açılır. */
 interface Flow {
@@ -45,7 +47,8 @@ interface Sweep {
 }
 
 interface Scene {
-  wide: Seat;
+  /** 'sky': ağacın sağındaki boş göğün ortası, resimden ölçülür (Film.sky). */
+  wide: Seat | 'sky';
   tall: Seat;
   come: Flow;
   /** Gidişi; to verilirse toz o sahnedeki yere akar. */
@@ -58,18 +61,22 @@ interface Scene {
 
 const SCENES: Record<Tale, Scene> = {
   // bulutlar iki yana açılır, toz da onlarla
-  bulut: { wide: { x: 0.5, y: 0.5, w: 0.74, size: 0.118 }, tall: { x: 0.5, y: 0.47, w: 0.86, size: 0.15 }, come: { x: 0.2, y: 0.02, out: true }, go: { x: 0.5, y: 0.05, out: true }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.62 },
+  bulut: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.47, w: 0.86 }, come: { x: 0.2, y: 0.02, out: true }, go: { x: 0.5, y: 0.05, out: true }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.62 },
   // hafif rüzgâr soldan eser
-  merak: { wide: { x: 0.782, y: 0.27, w: 0.37, size: 0.088 }, tall: { x: 0.52, y: 0.152, w: 0.84, size: 0.13 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
+  merak: { wide: 'sky', tall: { x: 0.5, y: 0.19, w: 0.84 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
   // elma gibi aşağı düşer
-  an: { wide: { x: 0.772, y: 0.615, w: 0.38, size: 0.085 }, tall: { x: 0.765, y: 0.615, w: 0.41, size: 0.09 }, come: { x: 0, y: 0.17 }, go: { x: 0.015, y: 0.3 }, form: { x: 0.7, y: -0.3 }, fade: { x: 0.45, y: -0.55 }, shade: 0.34 },
-  // delikten giren ışıkla gelir, huzmenin içindeki tozlara karışır
-  isik: { wide: { x: 0.77, y: 0.25, w: 0.4, size: 0.085 }, tall: { x: 0.5, y: 0.2, w: 0.86, size: 0.13 }, come: { x: 0.3, y: 0.07 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: 0.6, y: -0.4 }, shade: 0.2 },
-  renk: { wide: { x: 0.35, y: 0.17, w: 0.45, size: 0.1 }, tall: { x: 0.5, y: 0.2, w: 0.86, size: 0.145 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
-  uzay: { wide: { x: 0.752, y: 0.5, w: 0.43, size: 0.1 }, tall: { x: 0.5, y: 0.66, w: 0.86, size: 0.13 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.24 },
-  elma: { wide: { x: 0.5, y: 0.885, w: 0.72, size: 0.1 }, tall: { x: 0.5, y: 0.86, w: 0.86, size: 0.13 }, come: { x: 0, y: -0.1 }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: 1 }, shade: 0.4 },
+  an: { wide: { x: 0.772, y: 0.615, w: 0.38 }, tall: { x: 0.768, y: 0.615, w: 0.372 }, come: { x: 0, y: 0.17 }, go: { x: 0.015, y: 0.3 }, form: { x: 0.7, y: -0.3 }, fade: { x: 0.45, y: -0.55 }, shade: 0.34 },
+  // delikten giren ışıkla gelir: kepengin altındaki karanlıkta durur, tozu huzmenin içindekilere karışır
+  isik: { wide: { x: 0.226, y: 0.815, w: 0.38 }, tall: { x: 0.62, y: 0.21, w: 0.64 }, come: { x: 0.12, y: -0.12 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: -0.6, y: -0.4 }, shade: 0.2 },
+  renk: { wide: { x: 0.35, y: 0.17, w: 0.45 }, tall: { x: 0.5, y: 0.2, w: 0.86 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
+  // gökte henüz hiçbir şey yokken, ortada
+  uzay: { wide: { x: 0.5, y: 0.47, w: 0.74 }, tall: { x: 0.5, y: 0.46, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.24 },
+  // elmanın üstünde: kamera yaklaştıkça elma yazıya doğru büyür
+  elma: { wide: { x: 0.5, y: 0.412, w: 0.72 }, tall: { x: 0.5, y: 0.4, w: 0.86 }, come: { x: 0, y: -0.1 }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: 1 }, shade: 0.55 },
 };
 const IDS = Object.keys(SCENES) as Tale[];
+/** Yazıların anları, kaydırılan ekran cinsinden: toz saate değil kaydırmaya bağlıdır. */
+const SPANS = Object.fromEntries(IDS.map((id) => [id, TALES[id].map(scrolledAt)])) as Record<Tale, number[]>;
 
 /** Bir yazının o ekrana göre çizilmiş hali. */
 interface Set {
@@ -137,11 +144,11 @@ export class Story {
   /** O an ekranda olan yazı, kurulmasının ve çözülmesinin payı. */
   private at(t: number) {
     for (const id of IDS) {
-      const [a, b, c, d] = TALES[id];
-      if (t <= a || t >= d) continue;
+      if (t <= TALES[id][0] || t >= TALES[id][3]) continue;
       if (this.f.reduced) return { id, p: 1, q: 0 };
+      const [a, b, c, d] = SPANS[id];
       const s = scrolledAt(t);
-      return { id, p: range(s, scrolledAt(a), scrolledAt(b)), q: range(s, scrolledAt(c), scrolledAt(d)) };
+      return { id, p: range(s, a, b), q: range(s, c, d) };
     }
     return null;
   }
@@ -194,20 +201,26 @@ export class Story {
     const { gl, tall } = f;
     const { w: W, h: H } = f.view;
     const open = f.openShare * H;
-    const seat = tall ? SCENES[id].tall : SCENES[id].wide;
-    const words = say(STORY[id], lang);
     const ruler = document.createElement('canvas').getContext('2d')!;
     ruler.font = `100px ${family}`;
     const wide = (s: string) => ruler.measureText(s).width / 100;
-    let lines = [words];
-    const cap = seat.size * (tall ? W : H);
-    // dikey ekranda tek satır küçük kalıyorsa iki dengeli satıra bölünür
-    if (tall && (seat.w * W) / wide(words) < cap * 0.86) {
-      const parts = words.split(' ');
-      const cuts = parts.slice(1).map((_, i) => [parts.slice(0, i + 1).join(' '), parts.slice(i + 1).join(' ')]);
-      lines = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0] ?? lines;
-    }
-    const em = Math.min(cap, (seat.w * W) / Math.max(...lines.map(wide)));
+    const cap = SIZE[tall ? 1 : 0] * (tall ? W : H);
+    const set = (id: Tale) => {
+      const { tall: high, wide: low } = SCENES[id];
+      const seat = tall ? high : low === 'sky' ? f.sky((TALES.merak[1] + TALES.merak[2]) / 2) : low;
+      const words = say(STORY[id], lang);
+      let lines = [words];
+      // dikey ekranda tek satıra sığmayan iki dengeli satıra bölünür
+      if (tall && seat.w * W < wide(words) * cap) {
+        const parts = words.split(' ');
+        const cuts = parts.slice(1).map((_, i) => [parts.slice(0, i + 1).join(' '), parts.slice(i + 1).join(' ')]);
+        lines = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0] ?? lines;
+      }
+      return { seat, lines, fits: (seat.w * W) / Math.max(...lines.map(wide)) };
+    };
+    const { seat, lines } = set(id);
+    // yedisi de aynı boydadır
+    const em = Math.min(cap, ...IDS.map((id) => set(id).fits));
     const step = em * 1.08;
     const inkW = Math.max(...lines.map(wide)) * em;
     const inkH = em * 0.98 + step * (lines.length - 1);
@@ -243,7 +256,7 @@ export class Story {
     }
 
     // zerrelerin evi: harflerin kapladığı pikseller
-    let r = 9241 + words.length;
+    let r = 9241 + lines.join(' ').length;
     const rnd = () => ((r = (r * 16807) % 2147483647) - 1) / 2147483646;
     const want = GRAINS[tall ? 1 : 0];
     const grains = new Float32Array(want * 6);

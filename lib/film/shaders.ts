@@ -828,7 +828,7 @@ export const PLANET = HEAD + `
 uniform sampler2D uTex, uDabs;
 uniform vec3 uSrc, uGlow;         // dokudaki merkez ve yarıçap; atmosferinin rengi
 uniform vec2 uAt;
-uniform float uR, uRing, uSpin, uRoll, uForm, uFar;
+uniform float uR, uRing, uSpin, uRoll, uFar;
 const vec3 L = vec3(.625,-.600,.500);   // hepsine aynı yıldızdan, sağ üstten gelen ışık
 void main(){
   vec2 d = (P()-uAt)/uR;
@@ -857,15 +857,11 @@ void main(){
   // atmosfer: yalnız aydınlık kenarda, ince bir çizgi
   float edge = smoothstep(.90,1.,r)*step(r,1.);
   c += uGlow*edge*edge*.30*t.a*smoothstep(-.05,.6,sun);
-  // boya bulutundan yavaşça yüzeye dönüşme
-  float n = textureLod(uDabs, d*.33+.2, 1.).r;
-  float form = smoothstep(n-.10,n+.22,uForm*1.35-.12);
-  c = mix(c+uGlow*t.a*.5, c, form)*form;
-  float alpha = t.a*form;
+  float alpha = t.a;
   // uzaktakiler göğün mavisine doğru solar
   c = mix(c, vec3(.045,.075,.145)*alpha+c*.42, uFar*.42);
   float air = exp(-max(r-1.,0.)*34.)*(1.-smoothstep(1.10,1.18,r))*(1.-t.a)*smoothstep(-.25,.75,dot(d,L.xy));
-  c += uGlow*air*.24*form*(1.-.4*uFar);
+  c += uGlow*air*.24*(1.-.4*uFar);
   o = vec4(c,alpha);
 }`;
 
@@ -1032,8 +1028,8 @@ void main(){
   float dark = h.g*uShade*uAlpha;
   dark = max(0., dark+(hash(ivec2(gl_FragCoord.xy))-.5)*.008*step(.004,dark));
   // mürekkep: sıcak fildişi, baskıdaki gibi çok hafif oynar
-  vec3 c = vec3(.965,.895,.725)*(.965+.07*soft(p/uEm*5.));
-  vec3 glow = vec3(1.,.80,.50)*h.r*.17*air*uAlpha*(1.-ink);
+  vec3 c = vec3(.965,.895,.725)*(.897+.065*soft(p/uEm*5.));
+  vec3 glow = vec3(1.,.80,.50)*h.r*.158*air*uAlpha*(1.-ink);
   o = vec4(c*ink+glow, 1.-(1.-dark)*(1.-ink));
 }`;
 

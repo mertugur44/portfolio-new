@@ -906,6 +906,17 @@ export class Film {
       kin: 1 - ramp(q, 0.1, 0.9),
     };
   }
+  /** Ağacın sağındaki boş gök: ortası ve kenarlarından pay bırakılmış eni, ekrana oran. Sağda ekranın, üstte resmin ya da ekranın kenarı, altta tepeler. */
+  sky(t: number) {
+    const { W, H, close } = this;
+    // geri sarma sürerken de açılışın kamerasıyla ölçülür
+    this.close = 0;
+    const { at } = this.newtonCam(t);
+    this.close = close;
+    const left = at(0.533, 0).x / W;
+    const top = Math.max(0, at(0, 0).y / H);
+    return { x: (left + 1) / 2, y: (top + at(0, 0.645).y / H) / 2, w: (1 - left) * 0.92 };
+  }
   /** Çayırdaki bir yerin ekrandaki konumu. */
   meadowAt(t: number, x: number, y: number) {
     return this.newtonCam(t).at(x, y);
@@ -1333,6 +1344,8 @@ export class Film {
     this.dots_ = 0;
     if (!n) return;
     const p = this.p.dust;
+    // açılır açılmaz uzağa atlanınca sırası gelmemiş olabilir; derlenmeden kullanılırsa toz hiç görünmez
+    p.start();
     gl.useProgram(p.id);
     gl.uniform2f(p.u('uRes'), W, H);
     gl.bindVertexArray(this.dustVao);
