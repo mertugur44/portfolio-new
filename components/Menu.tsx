@@ -66,23 +66,25 @@ export default function Menu({ lang, here, onOpen, onGo }: Props) {
         <span className="words">{say(UI.menu, lang)}</span>
       </button>
       <div className="drop" inert={!open} data-open={open || undefined}>
-        <ul id="bolumler">
+        <div className="leaf">
           <Brass sheet />
-          {SECTIONS.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                aria-current={s.id === here ? 'true' : undefined}
-                onClick={() => {
-                  setOpen(false);
-                  onGo(s.id);
-                }}
-              >
-                <span className="words">{say(s.name, lang)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+          <ul id="bolumler">
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-current={s.id === here ? 'true' : undefined}
+                  onClick={() => {
+                    setOpen(false);
+                    onGo(s.id);
+                  }}
+                >
+                  <span className="words">{say(s.name, lang)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </nav>
   );
