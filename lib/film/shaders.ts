@@ -282,6 +282,7 @@ uniform sampler2D uIdeaTex;
 uniform vec4 uIdeaRect;
 uniform float uIdea, uDim, uTall;
 uniform vec3 uShake;       // elma koparken ve yerine otururken titreyen yapraklar: yer ve güç
+uniform vec3 uAir;         // çayır seyredilirken: esinti, ışığın gücü, seyredilen pay (0..1)
 uniform float uOver;       // 1: yalnız elmanın önünde kalan yapraklar çizilir, elma altlarından sarkar
 void main(){
   vec2 u = deepUv(flatUv(P()));
@@ -290,6 +291,10 @@ void main(){
     float near = uShake.z*exp(-dot(b,b)*420.)*(1.-smoothstep(.0,.045,b.y));
     u += near*vec2(.0024*sin(uTime*13.+b.x*60.+b.y*35.), .0030*sin(uTime*11.+b.x*75.));
   }
+  // dallar hafifçe salınır (düşecek elmanın dalı durur), sağdaki gök ağır ağır kayar
+  float crown = (1.-smoothstep(.6,1.,length((u-vec2(.2,.29))/vec2(.22,.36))))*smoothstep(.02,.07,length((u-uShake.xy)*vec2(16./9.,1.)));
+  u += uAir.x*crown*vec2(.0012*sin(uTime*1.1+u.x*38.+u.y*21.)+.0006*sin(uTime*1.9+u.y*57.), .0009*sin(uTime*1.4+u.x*44.+1.3));
+  u.x -= .014*uAir.z*smoothstep(.42,.66,u.x)*(1.-smoothstep(.40,.55,u.y));
   vec3 c = beyond(u, u.y<.5?1.5:9.);
   vec2 h = (u-uIdeaRect.xy)/uIdeaRect.zw;
   if(uIdea>0. && h.x>0. && h.y>0. && h.x<1. && h.y<1.){
@@ -298,6 +303,10 @@ void main(){
   }
   c = bristle(c,u);
   c *= 1.12;
+  // bulutların aralığından süzülen ışık tepelerin üstünden geçer, ufuk ısınır
+  float sun = (u.x-mix(.28,1.02,uAir.z))/.2, low = (u.y-.55)/.085;
+  c *= 1.+uAir.y*(.34*exp(-sun*sun)*smoothstep(.50,.62,u.y)-.07);
+  c += uAir.y*uAir.z*vec3(.050,.030,.012)*exp(-low*low)*smoothstep(.36,.7,u.x);
   // dikey ekranda toprak, resim bitmeden gölgeye girer
   c *= 1.-uTall*.9*smoothstep(.905,1.02,u.y);
   float leaf = uOver>.5 ? smoothstep(.13,.21,c.g)*smoothstep(-.03,.02,c.g-c.r)*(1.-smoothstep(uShake.y-.004,uShake.y+.002,u.y)) : 1.;

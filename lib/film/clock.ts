@@ -1,33 +1,38 @@
 /**
  * Kaydırma -> film saati. Soldaki kaydırılan ekran sayısı, sağdaki filmin o anki saati.
  * Işık yolculuğu (5.0 – 10.5) baştan sona aynı hızda akar ki üç durak eşit okunsun.
- * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar saat iki kat hızlanır: beklenmez.
+ * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar 1,34 ekran geçer: sahne tanınır, sağdaki göğe yazı gelecektir.
+ * Kopmadan hemen önceki nokta (3.289), düşüşün saatini uzatmadan önceki hızıyla başlatır.
  * Tuvalden önceki karanlık (11.2 – 11.56) kısa geçilir: boş ekranda kaydırılmaz.
  */
 /** Filmin son anı. */
 export const TOTAL = 27.56;
-const START: [number, number][] = [
+export const START: [number, number][] = [
   [0, 0],
   [0.62, 0.85],
   [1.88, 2.6],
   [1.97, 2.7],
-  [2.306, 3.45],
+  [2.25, 2.92],
+  [3, 3.2],
+  [3.226, 3.289],
+  [3.306, 3.45],
   // elma başa değdikten sonra: kameraya geliş uzundur ki ağır ağır büyüsün
-  [2.675, 3.95],
-  [2.8, 4.073],
-  [3.85, 4.915],
-  [3.939, 5],
-  [4.3725, 5.6],
-  [7.624, 10.1],
-  [7.913, 10.5],
-  [8.593, 11.2],
-  [8.773, 11.56],
+  [3.675, 3.95],
+  [3.8, 4.073],
+  [3.86, 4.122],
+  [5.13, 4.915],
+  [5.239, 5],
+  [5.6725, 5.6],
+  [8.924, 10.1],
+  [9.213, 10.5],
+  [9.893, 11.2],
+  [10.073, 11.56],
   // altı ışık eşit aralıkla vurur, saat bu bölümde hiç hız değiştirmez
-  [11.245, 14.457],
-  [11.367, 14.6],
-  [12.401, 15.72],
+  [12.545, 14.457],
+  [12.667, 14.6],
+  [13.701, 15.72],
 ];
-const BURST_AT = 12.401;
+const BURST_AT = 13.701;
 
 /**
  * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Dışındakiler buradadır.

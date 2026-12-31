@@ -1,5 +1,5 @@
 import type { Section } from '../content';
-import { clockPoints, screens, TOTAL } from './clock';
+import { clockPoints, screens, START, TOTAL } from './clock';
 import { glide, range, track, zoomTrack, type Track } from './math';
 
 /**
@@ -7,7 +7,8 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  *
  *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, etiket ve çerçeve ekrandan çıkar
  *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
- *  2.1 –  3.2  manzaranın tamamı
+ *  2.1 –  2.7  manzaranın tamamı
+ *  2.7 –  3.2  (STAY) bir ekran boyunca çok yavaş yaklaşma; bulutlar çekilir, yapraklar kıpırdar, sağdaki gök boştur
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
  *  4.0 –  4.9  elma kameraya gelir, parlak noktası kepenkteki deliğe dönüşür (HOLE)
  *  5.0 – 10.5  beyaz ışık odada yelpaze gibi açılarak ilerler, üç durak
@@ -55,6 +56,8 @@ export const SWAP = 2.15;
 /** Elmanın daldan koptuğu ve başa değdiği an. */
 export const DROP_AT = 3.45;
 export const HIT = 3.95;
+/** Çayırın sakin sakin seyredildiği aralık. Ekranın soldan %55 – 95, üstten %20 – 65 arası boş göktür: yazı oraya gelecek. */
+export const STAY: [number, number] = [2.7, 3.2];
 export const HOLE = 4.92;
 export const PRISM = 10.5;
 export const ROOM = 11.2;
@@ -124,6 +127,36 @@ export const TARGETS: Record<Section, number> = {
 export const sectionAt = (t: number): Section | null =>
   t < HOLE ? null : t < ROOM ? 'deneyim' : t < BURST ? 'projeler' : t < APPLE_END ? 'yetenekler' : t < WALL_AT ? null : 'iletisim';
 
+const opening = track(START);
+/** Açılışta saatin t'yi gösterdiği kaydırma (ekran). Kamerası saate değil kaydırmaya bağlı olan yerler içindir. */
+const scrolledAt = (t: number) => {
+  let [a, b] = [0, START[START.length - 1][0]];
+  for (let i = 0; i < 30; i++) {
+    const m = (a + b) / 2;
+    if (opening(m) < t) a = m;
+    else b = m;
+  }
+  return b;
+};
+
+/**
+ * Çayıra bakışta kameranın yolu (STAY'in başından elma kopana): noktaları kaydırma cinsindendir, saatin yavaşlayıp hızlanması
+ * kameraya geçmez. İki ucunda açılışın kendi eğrisine (whole) aynı hızla bağlanır; elma düşerken kamera eskisi gibidir.
+ */
+const LOOK = [scrolledAt(STAY[0]), scrolledAt(DROP_AT)];
+const lingering = (whole: Track, make: typeof track, ...mid: [number, number][]): Track => {
+  const [a, b] = LOOK;
+  const near = (t: number): [number, number] => [scrolledAt(t), whole(t)];
+  const slow = make([near(STAY[0] - 0.04), near(STAY[0]), ...mid, near(DROP_AT), near(DROP_AT + 0.04)]);
+  return (t) => {
+    if (t <= STAY[0] || t >= DROP_AT) return whole(t);
+    return slow(Math.min(b, Math.max(a, scrolledAt(t))));
+  };
+};
+
+/** Çayırın seyredilen payı (0..1), kaydırmayla eşit akar: bulutlar, gök ve ışık bununla yürür. */
+export const seen = (t: number) => range(t <= STAY[0] ? LOOK[0] : scrolledAt(Math.min(t, DROP_AT)), LOOK[0], LOOK[1]);
+
 export const T = {
   // çerçeve + Dünya
   earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),
@@ -143,12 +176,12 @@ export const T = {
 
   // Newton: önce resmin tamamı, sonra yavaşça yaklaşma
   // elma koptuktan sonra kamera artık dönmez, yalnız dala doğru pek az yaklaşır (Film.newtonCam)
-  newtonZ: zoomTrack([[2.1, 1.0], [2.7, 1.03], [DROP_AT, 1.5], [HIT, 1.58], [4.5, 1.72], [5.0, 1.86]]),
-  newtonX: track([[2.1, 0.5], [2.7, 0.497], [DROP_AT, 0.405], [HIT, 0.405]]),
-  newtonY: track([[2.1, 0.5], [2.7, 0.501], [DROP_AT, 0.6], [HIT, 0.6]]),
-  newtonZTall: zoomTrack([[2.1, 0.55], [2.7, 0.6], [DROP_AT, 0.95], [HIT, 1.0], [5.0, 1.15]]),
-  newtonXTall: track([[2.1, 0.58], [2.6, 0.51], [DROP_AT, 0.37], [HIT, 0.37]]),
-  newtonYTall: track([[2.1, 0.3], [2.7, 0.35], [DROP_AT, 0.575], [HIT, 0.575]]),
+  newtonZ: lingering(zoomTrack([[2.1, 1.0], [2.7, 1.03], [DROP_AT, 1.5], [HIT, 1.58], [4.5, 1.72], [5.0, 1.86]]), zoomTrack, [2.8, 1.122], [3, 1.23], [3.15, 1.385]),
+  newtonX: lingering(track([[2.1, 0.5], [2.7, 0.497], [DROP_AT, 0.405], [HIT, 0.405]]), track, [2.8, 0.4943], [3, 0.47], [3.15, 0.4275]),
+  newtonY: lingering(track([[2.1, 0.5], [2.7, 0.501], [DROP_AT, 0.6], [HIT, 0.6]]), track, [2.8, 0.506], [3, 0.53], [3.15, 0.574]),
+  newtonZTall: lingering(zoomTrack([[2.1, 0.55], [2.7, 0.6], [DROP_AT, 0.95], [HIT, 1.0], [5.0, 1.15]]), zoomTrack, [2.8, 0.645], [3, 0.735], [3.15, 0.845]),
+  newtonXTall: lingering(track([[2.1, 0.58], [2.6, 0.51], [DROP_AT, 0.37], [HIT, 0.37]]), track, [2.8, 0.505], [3, 0.465], [3.15, 0.405]),
+  newtonYTall: lingering(track([[2.1, 0.3], [2.7, 0.35], [DROP_AT, 0.575], [HIT, 0.575]]), track, [2.8, 0.36], [3, 0.425], [3.15, 0.525]),
   newtonDolly: track([[2.1, -0.06], [HIT, 0.14], [5.0, 0.2]]),
 
   // elma (ekran boyuna göre)

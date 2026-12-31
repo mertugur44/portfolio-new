@@ -7,7 +7,7 @@ import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, HOVER, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, HOVER, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -61,6 +61,13 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
   { t: 2, x: 0.66, y: 0.4, z: 5.4, s: 1.35, f: 0 },
   { t: 1, x: -0.6, y: 0.42, z: 5.75, s: 1.25, f: 1 },
   { t: 4, x: 0.8, y: -0.2, z: 6.1, s: 1.2, f: 1 },
+];
+
+/** Çayır seyredilirken kadrajın köşelerinden ağır ağır çekilen bulutlar: doku, ilk ve son yeri (ekrana oran), boyu. Sağdaki göğün ortası boş kalır. */
+const LINGER: { t: number; from: [number, number]; to: [number, number]; s: number; f: 0 | 1 }[] = [
+  { t: 2, from: [0.95, 0.03], to: [1.2, -0.05], s: 0.44, f: 1 },
+  { t: 0, from: [0.03, 0.02], to: [-0.2, -0.06], s: 0.42, f: 0 },
+  { t: 4, from: [0.97, 0.96], to: [1.24, 1.06], s: 0.46, f: 0 },
 ];
 
 /** Işıktaki toz ve bir kerede çizilebilen en çok zerre. */
@@ -510,7 +517,7 @@ export class Film {
   alive(t: number) {
     if (this.warming.length || this.now - this.wornAt < WORN) return true;
     if (this.opt.reduced) return this.fading;
-    return t > 4.4 || (t > 1.25 && t < 3.3) || this.now - this.born < 2200;
+    return t > 4.4 || (t > 1.25 && t < DROP_AT) || this.now - this.born < 2200;
   }
 
   /**
@@ -781,6 +788,24 @@ export class Film {
       this.fill();
     }
     sprites(0, 1.15);
+    const go = seen(t);
+    const left = 0.6 * ramp(t, 2.3, 2.65) * (1 - ramp(go, 0.6, 0.95));
+    if (this.close > 0 || t < SWAP || left <= 0) return;
+    const p = this.use('cloud');
+    gl.uniform1f(p.u('uNight'), night);
+    LINGER.forEach((c, i) => {
+      // dikey ekranda alt köşe zaten karanlık topraktır
+      if (this.tall && c.from[1] > 0.5) return;
+      const x = W * lerp(c.from[0], c.to[0], go) + Math.sin(this.time * 0.1 + i * 2) * H * 0.006;
+      const y = H * lerp(c.from[1], c.to[1], go);
+      const w = c.s * unit * (1 + 0.25 * go);
+      this.bind(p, 'uTex', this.tex[`cloud${c.t}` as TexName], 0);
+      gl.uniform2f(p.u('uCenter'), x, y);
+      gl.uniform2f(p.u('uSize'), w, w * 0.6);
+      gl.uniform1f(p.u('uFlip'), c.f);
+      gl.uniform1f(p.u('uAlpha'), left);
+      this.box(x, y, w, w * 0.6, () => this.fill());
+    });
   }
 
   // ---------------------------------------------------------------- Newton
@@ -875,6 +900,10 @@ export class Film {
     // elma koparken yapraklar silkinir
     const shake = o.shake ?? 0.8 * range(t, DROP_AT, DROP_AT + 0.05) * (1 - ramp(t, DROP_AT + 0.05, DROP_AT + 0.4));
     gl.uniform3f(p.u('uShake'), FRUIT[0], FRUIT[1], shake);
+    // çayır yalnız açılışta seyredilir; geri sarmada hava durgundur
+    const live = this.close > 0 ? 0 : ramp(t, 2.3, STAY[0]);
+    const go = this.close > 0 ? 0 : seen(t);
+    gl.uniform3f(p.u('uAir'), live * (1 - ramp(go, 0.85, 1)), live * (1 - ramp(go, 0.7, 1)), go);
     gl.uniform1f(p.u('uOver'), 0);
     this.fill();
 
