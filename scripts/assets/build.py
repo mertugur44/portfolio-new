@@ -668,12 +668,49 @@ def job_certificates():
     save(out, 'certificates-s', (round(SW * 0.6), round(SH * 0.6)), 86, exact=True)
 
 
+def job_label():
+    """Duvardaki bos etiket ve ayri duran vidasi, tek dokuda yan yana. Zemin ve iki vida deliginin ici saydamdir."""
+    a = load('21-etiket.jpeg').astype(np.float32)
+    green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
+    alpha = 1 - np.clip((green - 6) / 150, 0, 1)
+    # yesile degen ince serit atilir, rengi iceriden tasar
+    alpha = np.clip((cv2.GaussianBlur(cv2.erode(alpha, np.ones((3, 3), np.uint8)), (0, 0), 0.8) - 0.12) / 0.88, 0, 1)
+    solid = (cv2.erode((green < 2).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0).astype(np.float32)
+    num, den = cv2.GaussianBlur(a * solid[..., None], (0, 0), 5), cv2.GaussianBlur(solid, (0, 0), 5)
+    c = np.where((solid < 0.5)[..., None], np.where((den > 1e-3)[..., None], num / np.maximum(den, 1e-3)[..., None], a), a)
+    # kalan yesil yansima
+    c[..., 1] = np.minimum(c[..., 1], np.maximum(c[..., 0], c[..., 2]))
+    n, lab, stat, _ = cv2.connectedComponentsWithStats((alpha > 0.5).astype(np.uint8))
+    order = sorted(range(1, n), key=lambda i: -stat[i][4])[:2]
+    out = np.zeros((256, 1168, 4), np.float32)
+    for i, x, wide, pad, name in [(order[0], 12, 1024, 12, 'levha'), (order[1], 1060, 96, 6, 'vida')]:
+        x0, y0, w, h = stat[i][:4]
+        m = alpha * (cv2.dilate((lab == i).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+        k = wide / w
+        tall = round(h * k)
+        # pay da kaynaktan gelir ki kenar yumusakligi kesilmesin
+        M = np.float32([[k, 0, pad - x0 * k], [0, tall / h, pad - y0 * tall / h]])
+        big = np.dstack([c * m[..., None], m * 255])
+        big = cv2.GaussianBlur(big, (0, 0), 0.45 / k)
+        tile = cv2.warpAffine(big, M, (wide + 2 * pad, tall + 2 * pad), flags=cv2.INTER_LINEAR)
+        tile[..., :3] /= np.maximum(tile[..., 3:] / 255, 1e-3)
+        out[12 - pad:12 + tall + pad, x - pad:x + wide + pad] = tile
+        print(f'{name}: rect [{x / 1168:.5f}, {12 / 256:.5f}, {wide / 1168:.5f}, {tall / 256:.5f}], eni/boyu {w / h:.4f}')
+    hole = ((alpha < 0.5) & (lab == 0)).astype(np.uint8)
+    n, _, st, at = cv2.connectedComponentsWithStats(hole)
+    x0, y0, w, h = stat[order[0]][:4]
+    for i in range(1, n):
+        if 500 < st[i][4] < 9000:
+            print('delik', (at[i][0] - x0) / h, (x0 + w - at[i][0]) / h, (at[i][1] - y0) / h, 'yaricap', st[i][2] / 2 / h)
+    save(np.clip(out, 0, 255).astype(np.uint8), 'label', q=90, aq=100)
+
+
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2']:
-        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0') else '') + '.webp')
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'label']:
+        p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'label') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))
         b = io.BytesIO()

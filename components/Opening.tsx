@@ -7,9 +7,10 @@ import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/l
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, STORY, UI, type Lang, type Section } from '@/lib/content';
+import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, STORY, UI, UNDER, type Lang, type Section } from '@/lib/content';
 import CertificateNote from './CertificateNote';
 import ContactLinks from './ContactLinks';
+import ScrollHint from './ScrollHint';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -123,7 +124,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     try {
       const start = clockOf(scrolled(sec.getBoundingClientRect()));
       prefetch(tierFor(), start);
-      film = new Film(el, { tier: tierFor(), reduced, start, role: say(PLAQUE.role, spoken.current), lang: spoken.current });
+      film = new Film(el, { tier: tierFor(), reduced, start, lang: spoken.current });
     } catch (e) {
       console.warn('WebGL2 filmi açılamadı, durağan resimlere geçiliyor:', e);
       setMode('stills');
@@ -226,7 +227,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     fit();
     relabel.current = (to) => {
       measure();
-      film.engrave(say(PLAQUE.role, to), to);
+      film.story.tell(to);
       dirty = true;
     };
     const ro = new ResizeObserver(fit);
@@ -469,8 +470,11 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
         />
         {/* tuvaldeki hikâye yazıları: ekranda altın tozundan çizilir, burada okunur */}
         <div className="sr-only">
-          {Object.values(STORY).map((line) => (
-            <p key={line.tr}>{say(line, lang)}</p>
+          {Object.entries(STORY).map(([id, line]) => (
+            <p key={id}>
+              {say(line, lang)}
+              {id === 'bulut' && ` ${say(UNDER.bulut, lang)}`}
+            </p>
           ))}
         </div>
         <ul ref={labels} className="words pointer-events-none absolute inset-0 select-none">
@@ -496,6 +500,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           ))}
         </ul>
         <ContactLinks ref={contact} lang={lang} onFocus={toEnd} hidden />
+        <ScrollHint />
         <div ref={veil} aria-hidden className="veil pointer-events-none invisible absolute inset-0 bg-[#050404] opacity-0" />
       </div>
     </section>

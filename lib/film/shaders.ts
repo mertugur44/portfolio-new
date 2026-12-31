@@ -62,6 +62,8 @@ export const EARTH = HEAD + PLANE + `
 uniform vec2 uSkyFocus, uSkySize;
 uniform vec4 uClip;     // çerçevenin içi, piksel
 uniform float uFrame;   // çerçeve gölgesinin gücü
+uniform float uReach;   // tablonun ortasından kenarına, göğün enine oran
+const float NEAR = .25, SIDE = .478;   // Dünya'nın halesi ve göğün kullanılan kenarı, ortadan uzaklık
 uniform float uHaze, uAlpha, uOff;   // uOff: sergi kapanınca tablonun kararması
 void main(){
   vec2 p = P();
@@ -69,8 +71,15 @@ void main(){
   float inside = 1.-smoothstep(-1., .5, max(e.x,e.y));
   if(inside<=0.) discard;
   vec2 g = flatUv(p);
-  // resmin yıpranmış kenarı görünmesin diye biraz içeriden katlanır
-  vec2 s = .035+.93*fold((uSkyFocus + (p-uAnchor)/uSkySize - .035)/.93);
+  // gök, tablonun iki yanına kendi boyasıyla yetişir: Dünya'dan uzaklaştıkça fırça izi biraz irileşir; iki yan hep kendi resmidir
+  vec2 s = uSkyFocus + (p-uAnchor)/uSkySize;
+  float w0 = s.x-uSkyFocus.x, far = max(abs(w0)-NEAR,0.), room = SIDE-NEAR-sign(w0)*(uSkyFocus.x-.5), wide = uReach-NEAR;
+  if(wide>room){
+    float grow = 1.+far*(wide/room-1.)/wide;
+    s = vec2(uSkyFocus.x+sign(w0)*(min(abs(w0),NEAR)+far/grow), .5+(s.y-.5)/grow);
+  }
+  // resmin yıpranmış kenarı görünmez
+  s = .022+.956*fold((s-.022)/.956);
   vec3 sky = img(s).rgb;
   vec2 q = (g-vec2(.5002,.5007))/vec2(.2122,.3737);
   float r = length(q);
@@ -171,76 +180,72 @@ void main(){
   o = vec4(c,1.);
 }`;
 
-/** Müze etiketi: koyu, mat, eskitilmiş bronz; yazısı soluk altın. Girişte temiz (uAge 0), kapanışta daha koyu ve lekeli (uAge 1); iki küçük vida ve duvara düşen gölge. */
+/** Müze etiketi: boş, eski pirinç levha ve iki vidası (label.webp). Yalnız ışığını, tonunu ve duvara düşen gölgesini burası verir; deliklerinin içinden duvar görünür. */
 export const PLAQUE = HEAD + `
-uniform sampler2D uText, uWorn, uDabs;   // uWorn: dil değişirken silinen eski yazı
-uniform float uOld;
+uniform sampler2D uTex, uDabs;
 uniform vec2 uAt, uSize;    // orta ve ölçü, piksel
 uniform float uGlow, uTilt; // uTilt: sağ vidası düşünce sol vidadan sarkma açısı
 uniform vec3 uScrew;       // düşen vida: yerinden uzaklığı ve dönüşü
 uniform float uLit;        // sağındaki logoların sıcak ışığı
-uniform float uAge;
-const float HEAD_R = .026, ROUND = .014;
-float ink(vec2 u){ return mix(texture(uText,u).r, texture(uWorn,u).r, uOld); }
+uniform float uShut;       // müze kapalı
+const float ROUND = .10, PIN = .2565, HOLE = .064, HEAD_R = .108;
+const vec4 PLATE = vec4(12.,12.,1024.,230.)/vec4(1168.,256.,1168.,256.), SCREW = vec4(1060.,12.,96.,96.)/vec4(1168.,256.,1168.,256.);
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+// Vidanın başı: v, ortasından uzaklık; a, yarığının duruşu.
+vec4 screw(vec2 v, float a){
+  float c = cos(a), s = sin(a);
+  v = vec2(c*v.x+s*v.y, -s*v.x+c*v.y)/(2.*HEAD_R);
+  if(max(abs(v.x),abs(v.y))>.55) return vec4(0.);
+  return texture(uTex, SCREW.xy+(v+.5)*SCREW.zw);
+}
 void main(){
   float H = uSize.y;
   vec2 p0 = (P()-uAt)/H, hs = uSize*.5/H;
-  vec2 pin = vec2(-hs.x+.20,0.), dn = vec2(sin(uTilt),cos(uTilt));
+  vec2 pin = vec2(-hs.x+PIN,0.), dn = vec2(sin(uTilt),cos(uTilt));
   vec2 p = pin+vec2(dn.y*(p0.x-pin.x)+dn.x*(p0.y-pin.y), dn.y*(p0.y-pin.y)-dn.x*(p0.x-pin.x));
   float px = 1./H;
-  float d = box(p,hs,ROUND);
-  // ince levha duvara yakın durur: dibinde dar, altında küçük ve yumuşak bir gölge
-  float sh = max(box(p-dn*.022,hs,ROUND),0.), far = max(box(p-dn*.060,hs-.01,.04),0.);
-  float shade = 1.-(1.-.76*exp(-sh*sh*1500.))*(1.-.26*exp(-far*far*130.));
-  float on = 1.-smoothstep(-px*.7,px*.7,d);
-  vec2 uv = p/(2.*hs)+.5;
-  // mat bronz: ortası #4A3A26, kenarlara doğru #3A2D1D; yalnız belli belirsiz bir metal dokusu
-  float n1 = textureLod(uDabs, p*.23+.17, 4.5).r-.45, n2 = textureLod(uDabs, p.yx*.9+.4, 2.5).r-.45;
-  float tooth = texture(uDabs, p*2.3+.1).r-.45;
-  vec2 near = smoothstep(hs-.45,hs,abs(p));
-  float edge = 1.-(1.-near.x)*(1.-near.y);
-  vec3 c = mix(vec3(.290,.227,.149), vec3(.227,.176,.114), edge)*(1.+n1*.07+n2*.05+tooth*.05);
-  // yıllar: kararma, kenardan içeri yürüyen kir, birkaç koyu leke
-  vec2 s = vec2(abs(p.x)-hs.x+.20, p.y);
-  float rs = length(s);
-  float blot = sat(n1*3.2+n2*1.3-.22);
-  vec3 old = c*.86*(1.+n1*.35+n2*.30);
-  old *= 1.-.40*sat(exp(d*11.)*(.75+n2*2.4));
-  old *= 1.-.38*blot;
-  c = mix(c, old, uAge);
-  // vidalar: etiketin tonunda, mat, zar zor seçilir
-  float disc = 1.-smoothstep(HEAD_R-px*.7,HEAD_R+px*.7,rs);
-  vec3 metal = c*1.10;
-  vec2 slot = mat2(.82,-.57,.57,.82)*vec2(p.x<0.?s.x:-s.x,s.y);
-  metal *= 1.-.32*(1.-smoothstep(.004,.004+px*1.2,abs(slot.y)));
-  c *= 1.-.30*(1.-disc)*exp(-pow(max(rs-HEAD_R,0.)*90.,2.));
   bool gone = uScrew.y!=0. || uTilt!=0.;
-  if(gone && p.x>0.){ metal = vec3(.030,.024,.018); disc = 1.-smoothstep(.017-px*.7,.017+px*.7,rs); }
-  c = mix(c,metal,disc);
-  // ekranın kenar loşluğu rengini koyultmasın
-  c *= 1.075;
-  // yazı: soluk eski altın #C9B07C, dümdüz
-  c = mix(c, vec3(.788,.690,.486), ink(uv)*mix(1.,.94-.35*blot,uAge));
+  // gölge: levhanın dibinde ince ve koyu, altında geniş ve yumuşak; ışık çerçeveninki gibi yukarıdan gelir
+  float d = box(p,hs,ROUND);
+  float sh = max(box(p-dn*.055,hs-.025,ROUND),0.), far = max(box(p-dn*.17,hs-.07,.14),0.);
+  float shade = 1.-(1.-.74*exp(-sh*sh*520.))*(1.-.42*exp(-far*far*26.));
+  vec2 uv = p/(2.*hs)+.5;
+  vec4 t = max(abs(p.x)-hs.x,abs(p.y)-hs.y)<.05 ? texture(uTex, PLATE.xy+uv*PLATE.zw, -.7) : vec4(0.);
+  vec3 c = t.rgb;
+  // boş delikten levhanın arkasındaki loş duvar görünür
+  float bore = 1.-smoothstep(HOLE-.01,HOLE+.03,length(vec2(abs(p.x)-hs.x+PIN,p.y)));
+  shade = max(shade, .80*bore);
+  // vidalar: sol hep yerindedir, sağ düşene kadar
+  vec4 v = screw(p-pin, .35);
+  if(!gone) { vec4 r = screw(p+pin, -.62); v = v+r*(1.-v.a); }
+  float seat = length(vec2(abs(p.x)-hs.x+PIN,p.y-.012));
+  if(!gone||p.x<0.) c *= 1.-.45*exp(-pow(max(seat-HEAD_R,0.)*26.,2.));
+  c = c*(1.-v.a)+v.rgb*.92;
+  float on = t.a+v.a*(1.-t.a);
+  // mat ve çerçeveden bir tık koyu: parlak çizikler söner, renk eski altına yaklaşır
+  float L = luma(c)/max(on,.001);
+  c *= 1.32/(1.+.95*L)*vec3(.96,.885,.76);
+  // sergi lambası yukarıdadır: üst kenar biraz aydınlık, alt kenar gölgede
+  c *= mix(1.,mix(1.10,.80,smoothstep(-.5,.5,p0.y)),1.-uShut);
+  c *= mix(1.,.90,uShut);
   // ışık logolardan gelir: etiketin onlara bakan üst yanı aydınlıktır, aşağısı loşluğa iner
-  vec2 lk = (p0-vec2(.45,.10))*vec2(.42,.36);
-  vec3 light = vec3(uGlow)*mix(vec3(1.),vec3(.92,.97,1.06),step(uGlow,.9)*uAge)+vec3(1.,.80,.52)*uLit*.42*exp(-dot(lk,lk)*1.5);
-  o = vec4(c*on*light, on+shade*(1.-on));
+  vec2 lk = (p0-vec2(.62,.14))*vec2(.31,.27);
+  vec3 light = vec3(uGlow)*mix(vec3(1.),vec3(.92,.97,1.06),uShut)+vec3(1.,.80,.52)*uLit*.42*exp(-dot(lk,lk)*1.5);
+  o = vec4(c*light, on+shade*(1.-on));
   if(gone){
     // etiketin yıllarca durduğu yer duvarda soluk bir iz bırakmıştır
+    float n1 = textureLod(uDabs, p*.23+.17, 4.5).r-.45;
     float d0 = box(p0,hs,ROUND), rest = 1.-on;
-    float mark = 1.-smoothstep(-.03,.02,d0), rimd = exp(-abs(d0)*34.);
+    float mark = 1.-smoothstep(-.03,.03,d0), rimd = exp(-abs(d0)*30.);
     o.rgb += vec3(.82,.76,.62)*mark*(.030+.018*n1)*(1.-shade)*rest*uGlow;
     o.a = max(o.a, rest*rimd*.26);
-    // düşen vida: başı görünür, altında kısa dişi
-    vec2 v = p0-vec2(hs.x-.20,0.)-uScrew.xy;
-    float cv = cos(uScrew.z), sv = sin(uScrew.z);
-    v = vec2(cv*v.x+sv*v.y, -sv*v.x+cv*v.y);
-    float cap = 1.-smoothstep(HEAD_R-px,HEAD_R+px,length(v*vec2(1.,1.35)));
-    float shank = (1.-smoothstep(.010,.010+px*2.,abs(v.x)))*step(0.,v.y)*step(v.y,.095)*smoothstep(.05,.3,length(uScrew.xy));
-    vec3 steel = vec3(.40,.32,.21)*(1.-v.y*6.);
-    float sc = max(cap,shank*.9);
-    o = mix(o, vec4(steel*mix(.6,1.,cap)*uGlow,1.), sc);
+    // vidanın duvarda kalan yuvası
+    float plug = 1.-smoothstep(.030-px,.030+px,length(p0+pin));
+    o = mix(o, vec4(vec3(.006),1.), plug*(1.-on)*.8);
+    // düşen vida
+    vec4 f = screw(p0+pin-uScrew.xy, uScrew.z-.62);
+    f.rgb *= vec3(.80,.70,.58)*uGlow;
+    o = f+o*(1.-f.a);
   }
 }`;
 
@@ -655,6 +660,7 @@ void main(){
 /** Gözlem odası; göğün yeri saydamdır. */
 export const OBSERVATORY = HEAD + PLANE + `
 uniform float uUnit, uBeamW, uFruit, uNear, uHush;   // uNear: burnumuzun dibindeyken 1. uHush: odanın loşlaşması
+uniform float uRise;              // elmanın masadan yüksekliği, elmanın boyu cinsinden
 uniform vec4 uBeam;               // kubbenin ortası ve elmanın masaya değdiği nokta
 float candle(vec2 u, vec2 at, float s){
   vec2 d = (u-at)*vec2(16./9.,1.);
@@ -695,8 +701,10 @@ void main(){
   c += raw*vec3(.95,1.0,1.1)*exp(-dot(e*vec2(.42,1.5),e*vec2(.42,1.5)))*.55*(1.+1.3*uHush);
   // yakından bakınca göz ışığa alışır: masa beyaza patlamaz
   c *= mix(1.,.40,smoothstep(.12,1.0,uFruit/uUnit));
-  vec2 g1 = (e-vec2(-.01,-.045))*vec2(2.9,14.), g2 = (e-vec2(-.16,-.05))*vec2(1.6,8.);
-  c *= (1.-.92*exp(-dot(g1,g1)))*(1.-.55*exp(-dot(g2,g2)));
+  // elma yükseldikçe gölgesi yayılır, yumuşar, solar
+  float up = 1.+1.1*uRise, gone = exp(-1.5*uRise);
+  vec2 g1 = (e-vec2(-.01,-.045))*vec2(2.9,14.)/vec2(up,1.+2.*uRise), g2 = (e-vec2(-.16,-.05))*vec2(1.6,8.)/up;
+  c *= (1.-.92*gone*exp(-dot(g1,g1)))*(1.-.55*sqrt(gone)*exp(-dot(g2,g2)));
   // mumlar hafifçe titrer
   float fire = candle(u,vec2(.181,.54),1.)+candle(u,vec2(.355,.545),2.)+candle(u,vec2(.241,.725),3.)+candle(u,vec2(.818,.54),4.);
   c += raw*vec3(1.,.56,.22)*fire*.62*(1.-.55*uHush);

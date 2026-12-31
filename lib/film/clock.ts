@@ -1,14 +1,18 @@
-/** Filme sonradan eklenen süreler: renkler dağılınca gezegenler gelmeden boş gök (hikâye yazısı oradadır) ve gözlem odasında elmaya yaklaşma başlamadan önceki kısacık duruş. */
+/**
+ * Filme sonradan eklenen süreler. SPACE: renkler sönerken ve gezegenler gelmeden önceki gök (hikâye yazısı oradadır).
+ * LONE: gözlem odasında yalnız kalan elmanın titreyip masadan yükselmesi. READING: geri sarmada Newton'un ağacın altında kitap okuduğu sahne.
+ */
 export const SPACE = 1.27;
-export const LONE = 0.13;
+export const LONE = 0.83;
+export const READING = 0.95;
 const BOTH = SPACE + LONE;
 /** Filmin son anı. */
-export const TOTAL = 27.56 + BOTH;
+export const TOTAL = 27.56 + BOTH + READING;
 /**
  * Kaydırma -> film saati. Soldaki kaydırılan ekran sayısı, sağdaki filmin o anki saati.
  * Işık yolculuğu (5.82 – 10.1) baştan sona aynı hızda akar ki üç durak eşit okunsun.
  * Çayır yerine oturunca (2.7) elma kopana (3.45) kadar yaklaşık 1,6 ekran geçer: sahne tanınır, sağdaki gökte yazı okunur.
- * Hikâye yazılarının durduğu yerlerde (timeline.ts, TALES) saat ağırlaşır: her yazı en az 0,7 ekran kıpırdamadan durur.
+ * Hikâye yazılarının durduğu yerlerde (timeline.ts, TALES) saat ağırlaşır: her yazı en az 0,7, ışığınki 1,46 ekran kıpırdamadan durur.
  * Kopmadan hemen önceki nokta (3.289), düşüşün saatini uzatmadan önceki hızıyla başlatır.
  * Tuvalden önceki karanlık (11.2 – 11.56) kısa geçilir: boş ekranda kaydırılmaz.
  */
@@ -36,22 +40,22 @@ export const START: [number, number][] = [
   [6.934, 5],
   // ışık delikten girer girmez kamera ağırlaşır: yazı orada okunur, tozu ışığa karışınca kamera odaya açılır
   [7.16, 5.035],
-  [7.89, 5.095],
-  [8.17, 5.3],
-  [8.45, 5.72],
-  [8.52, 5.82],
-  [11.613, 10.1],
-  [11.902, 10.5],
+  [8.62, 5.095],
+  [8.9, 5.3],
+  [9.18, 5.72],
+  [9.25, 5.82],
+  [12.343, 10.1],
+  [12.632, 10.5],
   // prizma: yazı tamamlandığı anda renkler çıkar, okunurken ağır ağır açılır
-  [11.952, 10.56],
-  [12.68, 10.84],
-  [12.94, 10.97],
-  [13.16, 11.2],
-  [13.34, 11.56],
+  [12.682, 10.56],
+  [13.41, 10.84],
+  [13.67, 10.97],
+  [13.89, 11.2],
+  [14.07, 11.56],
   // altı ışık eşit aralıkla vurur, saat bu bölümde hiç hız değiştirmez
-  [15.812, 14.457],
-  [15.934, 14.6],
-  [16.968, 15.72],
+  [16.542, 14.457],
+  [16.664, 14.6],
+  [17.698, 15.72],
 ];
 const BURST_AT = START[START.length - 1][0];
 
@@ -78,18 +82,14 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   { from: 21.08 + SPACE, to: 21.5 + SPACE, rate: 0.72 },
   // beş sertifika karşımızda durur ve okunur (certificates.ts HOLD)
   { from: 22.94 + SPACE, to: 23.92 + SPACE, slope: 0, more: 1.1 },
-  // elmanın içine giriş: tek hareket, hep hızlanır; başı ağırdır ki yaklaşırken yazı okunsun
-  { from: 24.35 + BOTH, to: 24.535 + BOTH, rate: 2 },
-  { from: 24.535 + BOTH, to: 24.668 + BOTH, rate: 5.45 },
-  { from: 24.668 + BOTH, to: 24.8 + BOTH, rate: 2.4 },
-  { from: 24.8 + BOTH, to: 25.15 + BOTH, rate: 1.4 },
-  // elmadan duvara geri sarma; eğrisini timeline.ts verir. Sahneler geriye giderken seçilsin diye ağırdır;
-  // elma dalına kalkarken ve ağaçtan uzaklaşırken yumuşakça biraz daha ağırlaşır
-  { from: 25.15 + BOTH, to: 25.56 + BOTH, rate: 2.72 },
-  ...[0.25, 0.75, 1.15, 1.35, 1.35, 1.15, 0.75, 0.25].map((k, i) => ({ from: 25.56 + BOTH + 0.08 * i, to: 25.64 + BOTH + 0.08 * i, rate: 2.72 + 1.428 * k })),
-  { from: 26.2 + BOTH, to: 26.9 + BOTH, rate: 2.72 },
-  // plaka düştükten sonra kaydıracak bir şey kalmaz
-  { from: 27.06 + BOTH, to: TOTAL, rate: 0.6 },
+  // elma yalnızken titrer, masadan yükselir; yazı orada okunur
+  { from: 24.54 + SPACE, to: 24.35 + BOTH, rate: 2.8 },
+  // yükselen elmanın içine giriş: tek hareket, hep hızlanır
+  { from: 24.35 + BOTH, to: 25.15 + BOTH, rate: 1.6 },
+  // elmadan duvara geri sarma; yolunu timeline.ts verir. Sahneler geriye giderken seçilsin diye ağırdır
+  { from: 25.15 + BOTH, to: 26.9 + BOTH + READING, rate: 2.8 },
+  // etiket düştükten sonra kaydıracak bir şey kalmaz
+  { from: 27.06 + BOTH + READING, to: TOTAL, rate: 0.6 },
 ];
 type Zone = (typeof PACED)[number];
 const span = (z: Zone) => z.to - z.from;

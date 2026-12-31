@@ -4,7 +4,7 @@ import { PLANETS, THINGS } from './bodies';
 import { CERTS, named, pose, quiet, riseOf, seats, type Seat } from './certificates';
 import type { Film, Mark } from './film';
 import { clamp, glide, lerp, ramp, range, type Pt } from './math';
-import { ALL_AT, ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_END, STEP, T, TOUR, TOUR_END } from './timeline';
+import { ALL_AT, ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, lifted, REVEAL, RISE_AT, SHIVER, SKILL_END, STEP, T, TOUR, TOUR_END } from './timeline';
 
 const ASPECT = 16 / 9;
 /** Masadaki elma: oda resminde ortası, masaya değdiği y ve boyu; dokusunda gövdenin altı ve girilen kabuk noktası. */
@@ -120,7 +120,7 @@ export class Weightless {
     const h = base * back * T.obsZ(t);
     // elma büyüdükçe ortaya yürür: ekrandaki uzaklığı da aynı oranda küçülür
     const into = 1 - (T.obsZ(t) / T.obsZ(Math.min(t, FALL_IN))) ** -1.6;
-    const skin = this.skin();
+    const skin = this.skin(t);
     // geri çekilirken kubbe ortada durur, sonra resmin üst kenarı ekranın üstüne oturur
     const k = (base * back) / H;
     const top = 0.5 / k;
@@ -147,8 +147,8 @@ export class Weightless {
   }
 
   /** Elmaya girilen noktanın oda resmindeki yeri. */
-  private skin(): Pt {
-    return { x: APPLE.x + ((APPLE.skin[0] - 0.5) * APPLE.size) / ASPECT, y: APPLE.base + (APPLE.skin[1] - APPLE.foot) * APPLE.size };
+  private skin(t: number): Pt {
+    return { x: APPLE.x + ((APPLE.skin[0] - 0.5) * APPLE.size) / ASPECT, y: APPLE.base - lifted(t) + (APPLE.skin[1] - APPLE.foot) * APPLE.size };
   }
 
   /** Derinliği d olan bir şey, kamera ilerledikçe kaç kat büyür. 0: arkada kaldı. */
@@ -159,7 +159,7 @@ export class Weightless {
 
   /** Ekrana göre verilen yeri, elmaya doğru ilerleyen kameradan görüldüğü yere taşır. */
   private through(t: number, p: Pt, grow: number): Pt {
-    const skin = this.skin();
+    const skin = this.skin(FALL_IN);
     const c0 = this.cam(FALL_IN).at(skin.x, skin.y);
     const c = this.cam(Math.max(t, FALL_IN)).at(skin.x, skin.y);
     return { x: c.x + (p.x - c0.x) * grow, y: c.y + (p.y - c0.y) * grow };
@@ -454,10 +454,19 @@ export class Weightless {
     f.box(b.x, b.y + b.w * 0.03, s, s * Math.max(1, 1 / c.aspect), () => f.fill());
   }
 
-  /** Masadaki elmanın ekrandaki yeri ve boyu. */
+  /** Elmanın ekrandaki yeri, boyu ve eğikliği: yalnız kalınca titrer, ağırlığını kaybedip masadan yavaşça yükselir. */
   fruit(t: number) {
     const cam = this.cam(t);
-    return { at: cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size), px: APPLE.size * cam.h };
+    const px = APPLE.size * cam.h;
+    const at = cam.at(APPLE.x, APPLE.base - lifted(t) + (0.5 - APPLE.foot) * APPLE.size);
+    const shiver = ramp(t, SHIVER, RISE_AT) * (1 - ramp(t, RISE_AT, RISE_AT + 0.14));
+    const shake = Math.sin(this.f.time * 31) * shiver;
+    const up = ramp(t, RISE_AT, FALL_IN) * (1 - ramp(t, FALL_IN, FALL_IN + 0.6));
+    return {
+      at: { x: at.x + shake * px * 0.014, y: at.y - Math.abs(shake) * px * 0.018 + Math.sin(this.f.time * 0.9) * px * 0.02 * up },
+      px,
+      rot: shake * 0.02 + (0.05 + 0.035 * Math.sin(this.f.time * 0.6)) * up,
+    };
   }
 
   /** Bölümün son karesinde elmanın yeri ve boyu; sonraki bölüm buradan geri çekilir. */
@@ -539,6 +548,7 @@ export class Weightless {
     gl.uniform4f(p.u('uBeam'), dome.x, dome.y, foot.x, foot.y);
     gl.uniform1f(p.u('uBeamW'), cam.h);
     gl.uniform1f(p.u('uFruit'), APPLE.size * cam.h);
+    gl.uniform1f(p.u('uRise'), lifted(t) / APPLE.size);
     gl.uniform1f(p.u('uHush'), this.hush(t));
     f.fill();
   }
@@ -563,12 +573,11 @@ export class Weightless {
     return lerp(0.55 * quiet(t - LIFT), 1, ramp(t, ...ALONE));
   }
 
-  /** Masadaki elma. Her şey uçarken yalnızca o kıpırdamaz. */
+  /** Masadaki elma. Her şey uçarken kıpırdamaz; en son o yükselir. */
   private apple(t: number) {
     const { f } = this;
-    const cam = this.cam(t);
-    const at = cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size);
-    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 0.8 + 0.1 * this.hush(t) - 0.7 * ramp(t, FALL_IN + 0.35, APPLE_END - 0.08));
+    const { at, px, rot } = this.fruit(t);
+    f.apple(at, px, rot, 1, 0, 1, 0.8 + 0.1 * this.hush(t) - 0.7 * ramp(t, FALL_IN + 0.35, APPLE_END - 0.08));
   }
 
   private drawThing(t: number, i: number) {

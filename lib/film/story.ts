@@ -1,7 +1,7 @@
-import { say, STORY, type Lang, type Tale } from '../content';
+import { LANGS, say, STORY, UNDER, type Lang, type Tale } from '../content';
 import type { Film } from './film';
-import { clamp, ramp, range, type Pt } from './math';
-import { scrolledAt, TALES } from './timeline';
+import { clamp, lerp, ramp, range, type Pt } from './math';
+import { BURST, scrolledAt, TALES } from './timeline';
 
 /**
  * Sahnelerin üstündeki kısa hikâye yazıları. İnce altın tozu toplanıp harfleri kurar, yazı net durur, sonra harfler
@@ -16,6 +16,8 @@ const OUT = 200;
 const IN = 260;
 /** Yazının çevresindeki ışıma ve koyulaşma için bırakılan pay, harf boyu cinsinden. */
 const PAD = 1.7;
+/** Koyulaşmanın yumuşaklığı, harf boyu cinsinden. */
+const SOFT = 0.36;
 /** Işıma ve koyulaşma bu kadar küçük çizilir: ikisi de buğudur. */
 const SMALL = 4;
 /** Yazı hazırlığının bir karede alabileceği süre (ms); yazısı gelmek üzereyse fazlası. */
@@ -24,8 +26,16 @@ const HURRY = 8;
 /** Bir seferde okunan satır. */
 const ROWS = 32;
 
-/** Yedi yazının ortak harf boyu: geniş ekranda boya, dikeyde ene oran. En dar yere sığmayan dilde yedisi birden küçülür. */
+/**
+ * Yedi yazının ortak harf boyu: geniş ekranda boya, dikeyde ene oranla yerlerine sığan en büyük boyun (SIZE) SCALE kadarı.
+ * En dar yere sığmayan dilde yedisi birden küçülür. FLOOR, UNDER_FLOOR: telefonda rahat okunan en küçük boy, CSS pikseli.
+ */
 const SIZE = [0.068, 0.076];
+const SCALE = 0.7;
+const FLOOR = 22;
+/** Karşılama yazısının ikinci satırı, üsttekine oranla. */
+const UNDERLINE = 0.6;
+const UNDER_FLOOR = 14;
 
 /** Ekranın enine ve boyuna oran: yazının ortası ve en çok eni. */
 interface Seat {
@@ -47,7 +57,7 @@ interface Sweep {
 }
 
 interface Scene {
-  /** 'sky': ağacın sağındaki boş göğün ortası, resimden ölçülür (Film.sky). */
+  /** 'sky': ağacın sağındaki boş göğün ortası, resimden ölçülür (Film.sky); ekranın ortasının hizasında, tepelerin üstünde. */
   wide: Seat | 'sky';
   tall: Seat;
   come: Flow;
@@ -55,23 +65,24 @@ interface Scene {
   go: Flow & { to?: 'beam' | 'fan' | 'apple' };
   form: Sweep;
   fade: Sweep;
-  /** Arkadaki resmin koyulaşması. */
+  /** Arkadaki resmin koyulaşması; soft: yumuşaklığı (verilmezse SOFT). */
   shade: number;
+  soft?: number;
 }
 
 const SCENES: Record<Tale, Scene> = {
   // bulutlar iki yana açılır, toz da onlarla
   bulut: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.47, w: 0.86 }, come: { x: 0.2, y: 0.02, out: true }, go: { x: 0.5, y: 0.05, out: true }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.62 },
   // hafif rüzgâr soldan eser
-  merak: { wide: 'sky', tall: { x: 0.5, y: 0.19, w: 0.84 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
+  merak: { wide: 'sky', tall: { x: 0.5, y: 0.5, w: 0.84 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
   // elma gibi aşağı düşer
   an: { wide: { x: 0.772, y: 0.615, w: 0.38 }, tall: { x: 0.768, y: 0.615, w: 0.372 }, come: { x: 0, y: 0.17 }, go: { x: 0.015, y: 0.3 }, form: { x: 0.7, y: -0.3 }, fade: { x: 0.45, y: -0.55 }, shade: 0.34 },
   // delikten giren ışıkla gelir: kepengin altındaki karanlıkta durur, tozu huzmenin içindekilere karışır
   isik: { wide: { x: 0.226, y: 0.815, w: 0.38 }, tall: { x: 0.62, y: 0.21, w: 0.64 }, come: { x: 0.12, y: -0.12 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: -0.6, y: -0.4 }, shade: 0.2 },
   renk: { wide: { x: 0.35, y: 0.17, w: 0.45 }, tall: { x: 0.5, y: 0.2, w: 0.86 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
-  // gökte henüz hiçbir şey yokken, ortada
-  uzay: { wide: { x: 0.5, y: 0.47, w: 0.74 }, tall: { x: 0.5, y: 0.46, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.24 },
-  // elmanın üstünde: kamera yaklaştıkça elma yazıya doğru büyür
+  // renkler sönerken, gökte henüz hiçbir şey yokken, ortada; arkası renklerin üstünde de okunacak kadar loştur
+  uzay: { wide: { x: 0.5, y: 0.47, w: 0.74 }, tall: { x: 0.5, y: 0.46, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.66, soft: 0.85 },
+  // yükselen elmanın yolunun üstünde
   elma: { wide: { x: 0.5, y: 0.412, w: 0.72 }, tall: { x: 0.5, y: 0.4, w: 0.86 }, come: { x: 0, y: -0.1 }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: 1 }, shade: 0.55 },
 };
 const IDS = Object.keys(SCENES) as Tale[];
@@ -111,7 +122,7 @@ export class Story {
   constructor(private f: Film, lang: Lang) {
     this.lang = this.shown = lang;
     const family = getComputedStyle(document.documentElement).getPropertyValue('--font-fell') || 'Georgia, serif';
-    const all = IDS.map((id) => say(STORY[id], 'tr') + say(STORY[id], 'en')).join('');
+    const all = IDS.map((id) => say(STORY[id], 'tr') + say(STORY[id], 'en')).join('') + LANGS.map((l) => say(UNDER.bulut, l)).join('');
     void document.fonts.load(`100px ${family}`, all).catch(() => undefined).then(() => {
       this.family = family;
       f.version++;
@@ -218,13 +229,22 @@ export class Story {
       }
       return { seat, lines, fits: (seat.w * W) / Math.max(...lines.map(wide)) };
     };
-    const { seat, lines } = set(id);
+    const { seat, lines: cut } = set(id);
+    /** Bir CSS pikselinin tuvaldeki karşılığı. */
+    const css = (W / f.W) * f.scale;
     // yedisi de aynı boydadır
-    const em = Math.min(cap, ...IDS.map((id) => set(id).fits));
-    const step = em * 1.08;
-    const inkW = Math.max(...lines.map(wide)) * em;
-    const inkH = em * 0.98 + step * (lines.length - 1);
-    const pad = PAD * em;
+    const fits = Math.min(...IDS.map((id) => set(id).fits));
+    const em = Math.max(SCALE * Math.min(cap, fits), Math.min(FLOOR * css, fits));
+    const words = say(STORY[id], lang);
+    const lines = (wide(words) * em <= seat.w * W ? [words] : cut).map((s) => ({ s, k: 1 }));
+    if (id === 'bulut') lines.push({ s: say(UNDER.bulut, lang), k: Math.max(UNDERLINE, (UNDER_FLOOR * css) / em) });
+    /** Satırların taban çizgileri, mürekkebin üstünden. */
+    const base = lines.map(() => 0.74 * em);
+    for (let i = 1; i < lines.length; i++) base[i] = base[i - 1] + em * (lines[i].k === 1 ? 1.08 : 0.34 + lines[i].k);
+    const inkW = Math.max(...lines.map((l) => wide(l.s) * l.k)) * em;
+    const inkH = base[base.length - 1] + 0.24 * em * lines[lines.length - 1].k;
+    const soft = SCENES[id].soft ?? SOFT;
+    const pad = Math.max(PAD, soft * 3.2) * em;
     const w = Math.ceil((inkW + 2 * pad) / SMALL) * SMALL;
     const h = Math.ceil((inkH + 2 * pad) / SMALL) * SMALL;
 
@@ -232,18 +252,18 @@ export class Story {
     c.width = w;
     c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true })!;
-    g.font = `${em}px ${family}`;
     g.textAlign = 'center';
     g.fillStyle = g.strokeStyle = '#fff';
     g.lineJoin = 'round';
-    // küçük boyda ince çizgiler kaybolmasın
-    g.lineWidth = Math.max(0.012 * em, 0.35);
     yield;
-    for (const [i, line] of lines.entries()) {
-      const y = pad + em * 0.74 + step * i;
-      g.fillText(line, w / 2, y);
+    for (const [i, { s, k }] of lines.entries()) {
+      const y = pad + base[i];
+      g.font = `${em * k}px ${family}`;
+      // küçük boyda ince çizgiler kaybolmasın
+      g.lineWidth = Math.max(0.012 * em * k, 0.35);
+      g.fillText(s, w / 2, y);
       yield;
-      g.strokeText(line, w / 2, y);
+      g.strokeText(s, w / 2, y);
       yield;
     }
     // yalnız harflerin olduğu satırlar okunur; pay boştur
@@ -256,7 +276,7 @@ export class Story {
     }
 
     // zerrelerin evi: harflerin kapladığı pikseller
-    let r = 9241 + lines.join(' ').length;
+    let r = 9241 + words.length;
     const rnd = () => ((r = (r * 16807) % 2147483647) - 1) / 2147483646;
     const want = GRAINS[tall ? 1 : 0];
     const grains = new Float32Array(want * 6);
@@ -269,7 +289,7 @@ export class Story {
       grains.set([x, y, rnd(), rnd(), rnd(), rnd()], n++ * 6);
     }
 
-    const buff = yield* this.haze(cover, w, h, em);
+    const buff = yield* this.haze(cover, w, h, em, soft);
     yield;
 
     const text = this.texture(w, h, gl.LINEAR);
@@ -304,7 +324,7 @@ export class Story {
   }
 
   /** Harflerin yumuşatılmış iki kopyası: dar olanı ışıma, geniş olanı arkadaki resmin koyulaşması. */
-  private *haze(cover: Uint8Array, w: number, h: number, em: number): Generator<void, Uint8Array<ArrayBuffer>> {
+  private *haze(cover: Uint8Array, w: number, h: number, em: number, soft: number): Generator<void, Uint8Array<ArrayBuffer>> {
     const [sw, sh] = [w / SMALL, h / SMALL];
     const base = new Float32Array(sw * sh);
     for (let y = 0; y < h; y++) {
@@ -332,7 +352,7 @@ export class Story {
       return a;
     }
     const near = yield* blur((0.07 * em) / SMALL);
-    const wide = yield* blur((0.36 * em) / SMALL);
+    const wide = yield* blur((soft * em) / SMALL);
     const top = wide.reduce((a, b) => Math.max(a, b), 1e-6);
     const out = new Uint8Array(sw * sh * 4);
     for (let i = 0; i < base.length; i++) {
@@ -377,7 +397,9 @@ export class Story {
     const l = common('letters');
     f.bind(l, 'uText', { id: s.text }, 0);
     f.bind(l, 'uHaze', { id: s.haze }, 1);
-    gl.uniform1f(l.u('uShade'), shade * ramp(p, 0, 0.75) * (1 - ramp(q, 0.3, 1)));
+    // renkler sönünce göğün kendisi yeterince koyudur
+    const calm = id === 'uzay' ? lerp(1, 0.4, ramp(t, BURST + 0.45, BURST + 0.9)) : 1;
+    gl.uniform1f(l.u('uShade'), calm * shade * ramp(p, 0, 0.75) * (1 - ramp(q, 0.3, 1)));
     f.boxOn(W, H, s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, () => f.fill());
     if (still) return;
 

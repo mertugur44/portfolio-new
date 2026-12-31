@@ -1,10 +1,12 @@
 import { FRUIT_SIZE, type Film, type Mark } from './film';
-import { clamp, lerp, ramp, range, smooth, type Pt } from './math';
-import { DROP, HANG, HOVER, rewind, SWAP, WALL_AT } from './timeline';
+import { clamp, lerp, ramp, range, type Pt } from './math';
+import { APPLE_END, DROP, HANG, HOVER, READS, rewind, SWAP, WALL_AT } from './timeline';
 
-/** Plakanın enine göre yarısı ve sol vidasının kenardan payı (plaka boyu cinsinden; gölgelendiriciyle aynı). */
-const HALF = 1.75;
-const PIN = 0.2;
+/** Etiketin eni / boyu (build.py, job_label). */
+export const PLATE = 4.452;
+/** Etiketin yarı eni ve sol vidasının kenardan payı (etiketin boyu cinsinden; gölgelendiriciyle aynı). */
+const HALF = PLATE / 2;
+const PIN = 0.2565;
 /** Bir logonun en küçük dokunma alanı, CSS pikseli. */
 const TOUCH = 48;
 
@@ -14,12 +16,18 @@ const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
 
 /** Çayırdan uzaklaşırken açılışın saati bu hızla geri akar; bulutlar SWAP'in iki yanında aynı hızda geçer. */
 const CLOUDY = 1.18;
-/** Elmanın dalına kalktığı aralık, resmin tamamına kalan yol olarak. */
-const RISE = [2.35, 0.62];
+/** Okuma sahnesi bulutsuzdur: bulutlar orada GATHER kadar uzakta bekler, sahnenin sonunda ROLL sürede (film saati) kamerayı sarar. */
+const GATHER = 0.95;
+const ROLL = 0.5;
+/** Newton'un kitap okuduğu manzara, resmin tamamına kalan yol olarak: geniş ve dikey ekranda; orada kamera DRIFT kadar geri çekilir. */
+const VIEW = [0.13, 0.1];
+const DRIFT = 0.08;
+/** Elmanın dalına kalktığı aralık, resmin tamamına kalan yol olarak: gözlem odasındaki yükselişi duraksamadan sürer. */
+const RISE = [3.9, 0.66];
 
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
-  wall: { w: number; h: number; cy: number; ph: number; py: number };
+  wall: { w: number; h: number; cy: number; ph: number; py: number; mark: number };
   /** Tablonun girişteki boyuna oranı. */
   g: number;
   /** Duvarın, tablonun, çerçevenin ve plakanın aydınlığı; girişte hepsi 1. */
@@ -39,15 +47,10 @@ export interface Shut {
 export class Finale {
   constructor(private f: Film) {}
 
-  /** Newton'un başındaki aydınlanma: elma geri kalkınca kitabına döner. */
-  awake(t: number) {
-    return t < WALL_AT && this.risen(this.way(t).left) < 0.06;
-  }
-
-  private road?: { key: string; meadow: number; all: number };
+  private road?: { key: string; meadow: number; all: number; swap: number };
   /**
    * Geri sarmanın yolu: elmanın kabuğundan duvara kadar bütün uzaklaşma, büyütmenin logaritması olarak tek bir çizgidedir.
-   * Kamera bu çizgide tek hızla gider; önce çayır, bulutların içinde SWAP, sonra çerçeve aynı oranda küçülür.
+   * Kamera önce Newton'un okuduğu manzaraya gelir, orada ağırlaşır; sonra bulutların içinde SWAP, ardından çerçeve küçülür.
    * left: resmin tamamına kalan yol (eksi: çerçeveye geçildi). u: açılışın o yere denk düşen anı.
    */
   private way(t: number) {
@@ -55,12 +58,15 @@ export class Finale {
     const key = `${f.W} ${f.H}`;
     if (this.road?.key !== key) {
       const meadow = Math.log(f.after.last().px / (FRUIT_SIZE * f.meadowH));
-      this.road = { key, meadow, all: meadow + Math.log(f.zoomOf(SWAP)) };
+      this.road = { key, meadow, all: meadow + Math.log(f.zoomOf(SWAP)), swap: APPLE_END };
+      // çayırdan çerçeveye geçilen an
+      while (this.gone(this.road.swap) < meadow) this.road.swap += 0.005;
     }
-    const { meadow, all } = this.road;
-    const gone = all * rewind(t);
+    const { meadow, all, swap } = this.road;
+    const gone = this.gone(t);
     const left = meadow - gone;
-    if (left >= 0) return { left, u: Math.min(3.93, SWAP + left * CLOUDY) };
+    // bulutlar SWAP'in iki yanında aynı hızda geçer
+    if (left >= 0) return { left, u: Math.min(3.93, SWAP + left * CLOUDY + GATHER * (1 - ramp(t, swap - ROLL, swap - 0.01))) };
     let [a, b] = [0, SWAP];
     for (let i = 0; i < 30; i++) {
       const m = (a + b) / 2;
@@ -68,6 +74,14 @@ export class Finale {
       else b = m;
     }
     return { left, u: t >= WALL_AT ? 0 : Math.min(b, SWAP - 1e-6) };
+  }
+
+  /** t anına kadar alınan yol. */
+  private gone(t: number) {
+    const { meadow, all } = this.road!;
+    const { back, stay, out } = rewind(t);
+    const view = meadow - VIEW[this.f.tall ? 1 : 0];
+    return view * back + DRIFT * stay + (all - view - DRIFT) * out;
   }
 
   /** Elmanın yükselişi, yolun neresinde olduğumuza göre (0..1). */
@@ -84,9 +98,8 @@ export class Finale {
     const base = this.f.hanging();
     const g = 0.925;
     const h = base.h * g;
-    const ph = base.ph * g;
     const top = open * 0.02;
-    return { g, w: base.w * g, h, cy: top + h / 2, ph, py: top + h / 2 + (base.py - base.cy) * g };
+    return { g, w: base.w * g, h, cy: top + h / 2, ph: base.ph * g, mark: base.mark * g, py: top + h / 2 + (base.py - base.cy) * g };
   }
 
   /**
@@ -94,15 +107,15 @@ export class Finale {
    * Küçük ekranda her logoya 48 piksel düşsün diye alan genişler; logolar yine ortada sıkı durur (globals.css, --in).
    */
   get shelf() {
-    const { ph, py } = this.wall();
+    const { ph, mark, py } = this.wall();
     const { W, scale } = this.f;
-    const h = ph / scale;
+    const h = mark / scale;
     const mid = W / 2 / scale;
-    const w = Math.max(h * (2 * HALF - PIN - 0.56), 3 * TOUCH);
+    const w = Math.max(h * 2.74, 3 * TOUCH);
     const inward = clamp(w / 3 - h * 0.9133, 0, w / 6 - h * 0.29);
     const first = w / 6 + inward - h * 0.29;
     // çok basık ekranda logolar sarkan plakaya değmesin
-    const x = Math.max(mid + (h * (PIN + 0.56)) / 2 - w / 2, mid + h * (PIN + 0.5 - HALF + 0.15) - first);
+    const x = Math.max(mid + h * 0.38 - w / 2, mid + (ph / scale) * (PIN + 0.5 - HALF) + h * 0.15 - first);
     return { x, y: py / scale, w, h };
   }
 
@@ -155,14 +168,15 @@ export class Finale {
 
   /** Plakanın o an örttüğü yer, rafın sol üstüne göre CSS pikseli: logolar yalnız bunun dışında görünür. */
   get mask() {
-    const { x, y, h: ph } = this.shelf;
+    const { x, y, h } = this.shelf;
+    const ph = this.wall().ph / this.f.scale;
     const a = this.f.reduced ? Math.PI / 2 : this.swing.a;
     // dik sarkarken logolara değmez; kesim kalkar ki dokunma alanları tam kalsın
     if (Math.abs(a - Math.PI / 2) < 0.04) return 'none';
     const c = Math.cos(a) * ph;
     const s = Math.sin(a) * ph;
     const px = this.f.W / 2 / this.f.scale + ph * (PIN - HALF) - x;
-    const py = y - (y - ph / 2);
+    const py = h / 2;
     const at = (u: number, v: number) => `${(px + u * c - v * s).toFixed(1)}px ${(py + u * s + v * c).toFixed(1)}px`;
     const end = 2 * HALF - PIN;
     const corners = [at(-PIN, -0.5), at(end, -0.5), at(end, 0.5), at(-PIN, 0.5), at(-PIN, -0.5)];
@@ -207,7 +221,7 @@ export class Finale {
     gl.uniform4f(p.u('uBox'), x, y, w, h);
     gl.uniform1f(p.u('uUnit'), wall.h * near);
     gl.uniform1f(p.u('uGlow'), 0.25);
-    gl.uniform4f(p.u('uLamp'), W / 2 + wall.ph * 0.4 * zoom, cy + (wall.py - wall.cy) * zoom, wall.ph * 3.2 * zoom, 0.16 * s.lit);
+    gl.uniform4f(p.u('uLamp'), W / 2 + wall.mark * 0.4 * zoom, cy + (wall.py - wall.cy) * zoom, wall.mark * 3.2 * zoom, 0.16 * s.lit);
     f.fill();
   }
 
@@ -216,7 +230,8 @@ export class Finale {
     const { f } = this;
     const { W, H, reduced } = f;
     const r = reduced ? (t > HANG + 0.1 ? 1 : 0) : this.risen(left);
-    const low = HOVER * (1 - smooth(r));
+    // hızla gelir, dalına yumuşakça oturur
+    const low = HOVER * (1 - r) ** 2 * (1 + 2 * r * 0.35);
     // elma bize yakınken çayırdan hızlı küçülür; dalına yaklaştıkça ikisi aynı düzleme oturur
     const x = Math.max(0, left - 0.7);
     const ahead = (0.65 * x * x) / (x + 0.5);
@@ -233,7 +248,7 @@ export class Finale {
       };
       f.newton(u, { to: at, low, bare: true });
       f.apple(at, px, goal.rot, 1 - ramp(-left, -3.2, -1.6), 0, 1, 0.25 * (1 - ramp(-left, -4.4, -2.4)), goal.kin * w);
-    } else f.newton(u, { low, shake: reduced ? 0 : 0.7 * ramp(r, 0.8, 0.93) * (1 - ramp(-left, -0.68, -0.4)) });
+    } else f.newton(u, { low, air: ramp(t, READS - 0.45, READS - 0.15) * (1 - ramp(t, READS + 0.2, READS + 0.4)), shake: reduced ? 0 : 0.7 * ramp(r, 0.8, 0.93) * (1 - ramp(-left, -0.68, -0.4)) });
     if (!reduced) this.leaves(r, u);
   }
 

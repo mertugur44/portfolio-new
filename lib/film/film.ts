@@ -1,15 +1,14 @@
 import { createTextures, loaded, loadTextures, type Textures, type TexName, type Tier } from './assets';
 import { BANDS } from './bands';
-import { blankTexture, program, upload, type Program, type Tex } from './gl';
-import { drawPlaque } from './plaque';
-import { Finale, type Shut } from './finale';
+import { program, type Program, type Tex } from './gl';
+import { Finale, PLATE, type Shut } from './finale';
 import { Story } from './story';
 import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
-import { LONE, SPACE } from './clock';
-import { PLAQUE, type Lang } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, HOVER, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TOTAL } from './timeline';
+import { LONE, READING, SPACE } from './clock';
+import type { Lang } from '../content';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -78,19 +77,15 @@ const LINGER: { t: number; from: [number, number]; to: [number, number]; s: numb
 const MOTES = 320;
 const DUST = 640;
 /** Önceden ısıtılan anlar: her gölgelendirici ve her görsel en az birinde geçer. */
-const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, ...[17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.3].map((t) => t + SPACE), ...[25, 25.3, 25.8, 26.2, 26.7].map((t) => t + SPACE + LONE), TOTAL];
+const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, ...[17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.3].map((t) => t + SPACE), ...[24, 25, 25.3, 25.8, 26.4, 26.2 + READING, 26.7 + READING].map((t) => t + SPACE + LONE), TOTAL];
 /** Açılış karesinin gölgelendiricileri. */
 const FIRST = ['earth', 'frame', 'museum', 'plaque', 'vignette'];
 /** Sahnelerin ekran kartına yükü: güçlü bir kartta, 2560 x 1230'da ölçülen süre (ms). Zayıf kartta sıradaki bölümü kestirmeye yarar. */
-const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], ...([[20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42]] as const).map(([t, c]): [number, number] => [t + SPACE, c]), ...([[25, 0.32], [25.4, 0.18], [27.6, 0.33]] as const).map(([t, c]): [number, number] => [t + SPACE + LONE, c])]);
+const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], ...([[20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42]] as const).map(([t, c]): [number, number] => [t + SPACE, c]), ...([[25, 0.32], [25.4, 0.18], [27.6 + READING, 0.33]] as const).map(([t, c]): [number, number] => [t + SPACE + LONE, c])]);
 /** Zayıf kartta bulut katmanının ekrana oranı. */
 const HALF = 0.5;
 /** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
 const SMALL = 0.84;
-/** Plakanın eni / boyu. */
-const PLAQUE_ASPECT = 3.5;
-/** Dil değişince plakadaki eski yazının silinme süresi (ms). */
-const WORN = 400;
 
 export interface Mark {
   x: number;
@@ -113,8 +108,6 @@ export interface FilmOptions {
   reduced: boolean;
   /** Sayfa açıldığında bakılan an; görseller oradan başlayarak iner. */
   start: number;
-  /** Plakanın ikinci satırı. */
-  role: string;
   /** Hikâye yazılarının dili. */
   lang: Lang;
   onReady?: () => void;
@@ -153,13 +146,8 @@ export class Film {
   readonly end = new Finale(this);
   /** Hikâye yazıları. */
   readonly story: Story;
-  /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
+  /** Tarayıcı çubukları açıkken görünen yükseklik; etiket onların altında kalmasın. */
   open = 1;
-  private plate: Tex;
-  /** Dil değişince silinen eski kazı ve silinmenin başladığı an. */
-  private worn: Tex;
-  private wornAt = -1e9;
-  private etched = 0;
   /** Durak yazılarının eni, CSS pikseli. */
   private wide: number[] = [];
   get widths() {
@@ -223,8 +211,6 @@ export class Film {
     this.story = new Story(this, opt.lang);
     this.asleep = Object.keys(this.p);
     this.clockGpu = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-    this.plate = blankTexture(gl, [0, 0, 0, 255]);
-    this.worn = blankTexture(gl, [0, 0, 0, 255]);
     this.vao = gl.createVertexArray()!;
     this.dustVao = gl.createVertexArray()!;
     this.dustBuf = gl.createBuffer()!;
@@ -255,7 +241,6 @@ export class Film {
     this.canvas.height = this.H;
     this.tall = this.W / this.H < 0.8;
     this.cover = Math.max(this.H, this.W / ASPECT);
-    this.etch();
     if (this.fbo) {
       this.gl.deleteFramebuffer(this.fbo);
       this.gl.deleteTexture(this.fboTex);
@@ -326,32 +311,6 @@ export class Film {
     this.spread(this.stage, this.W, this.H, canvas.width, canvas.height);
   }
 
-  /** Plakanın yazısını ekrandaki boyuna göre yeniden çizer; bire bir oturan yazı keskin kalır. */
-  private etch(fade = false) {
-    const { gl, opt } = this;
-    const { ph } = this.hanging();
-    if ((ph === this.etched && !fade) || !this.gate) return;
-    this.etched = ph;
-    const { role } = opt;
-    void drawPlaque({ name: PLAQUE.name, role }, ph * PLAQUE_ASPECT, ph).then((c) => {
-      if (ph !== this.etched || role !== opt.role || this.abort.signal.aborted || gl.isContextLost()) return;
-      if (fade) {
-        [this.plate, this.worn] = [this.worn, this.plate];
-        this.wornAt = performance.now();
-      }
-      upload(gl, this.plate, c, false);
-      this.version++;
-    });
-  }
-
-  /** Plakaya öbür dili kazır; eski yazı yumuşakça silinir. */
-  engrave(role: string, lang: Lang) {
-    this.story.tell(lang);
-    if (role === this.opt.role) return;
-    this.opt.role = role;
-    this.etch(true);
-  }
-
   get ptrX() {
     return this.ptr.x;
   }
@@ -366,8 +325,6 @@ export class Film {
     this.abort.abort();
     const { gl } = this;
     Object.values(this.tex).forEach((t) => gl.deleteTexture(t.id));
-    gl.deleteTexture(this.plate.id);
-    gl.deleteTexture(this.worn.id);
     Object.values(this.p).forEach((p) => gl.deleteProgram(p.id));
     gl.deleteBuffer(this.dustBuf);
     this.story.destroy();
@@ -395,7 +352,6 @@ export class Film {
     if (gl.getSyncParameter(this.gate, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) return false;
     if (!now.every((name) => this.p[name].ready())) return false;
     this.go();
-    this.etch();
     return true;
   }
   /** t anı bütün ayrıntısıyla çizilebilir mi? Perde ancak o zaman açılır. */
@@ -518,8 +474,9 @@ export class Film {
     gl.uniform1f(p.u('uAlpha'), f);
     this.fill();
   }
+  /** Newton'un başındaki aydınlanma. Geri sarmada elma daha kadrajı doldururken kitabına dönmüştür. */
   private awake(t: number) {
-    return t >= HIT && (t < APPLE_END || this.end.awake(t));
+    return t >= HIT && t < APPLE_END;
   }
   private last = 0;
   /** Son çizilen an. */
@@ -541,7 +498,7 @@ export class Film {
 
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
   alive(t: number) {
-    if (this.warming.length || this.now - this.wornAt < WORN || this.story.busy(this.now)) return true;
+    if (this.warming.length || this.story.busy(this.now)) return true;
     if (this.opt.reduced) return this.fading;
     return t > 4.4 || (t > 1.25 && t < DROP_AT) || this.now - this.born < 2200;
   }
@@ -677,14 +634,19 @@ export class Film {
     this.fill();
   }
 
-  /** Tablonun duvardaki yeri. Plaka, çerçevenin altından çerçeve boyunun %4,3'ü kadar aşağıdadır; yazısı keskin kalsın diye piksele oturtulur. */
+  /**
+   * Tablonun ve altındaki etiketin duvardaki yeri; ikisi tek grup olarak görünen yüksekliğe ortalanır.
+   * ph: etiketin boyu, py: ortası; piksele oturur ki kenarı keskin kalsın. mark: kapanışta arkasından çıkan logoların ölçüsü.
+   */
   hanging() {
     const { W, tall, open } = this;
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
-    const cy = open * 0.045 + h / 2;
-    const ph = Math.round(Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.612);
-    return { w, h, cy, ph, py: Math.round(cy + h / 2 + h * 0.043) + ph / 2 };
+    const mark = Math.round(Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.612);
+    const ph = Math.round(mark * 0.73);
+    const drop = h * 0.043 + mark / 2;
+    const cy = (open - h - drop - ph / 2) / 2 + h / 2;
+    return { w, h, cy, ph, mark, py: Math.round(cy + h / 2 + drop - ph / 2) + ph / 2 };
   }
 
   /** Çerçevenin o anki büyüklüğü, duvardaki boyunun katı. */
@@ -724,7 +686,7 @@ export class Film {
       gl.uniform1f(m.u('uGlow'), glow * (shut?.lamp ?? 1));
       gl.uniform1f(m.u('uShut'), shut ? 1 : 0);
       // logoların duvara düşen ışığı
-      gl.uniform4f(m.u('uPool'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 2.1 * zf, shut ? 1.5 * shut.lit : 0);
+      gl.uniform4f(m.u('uPool'), cx + wall.mark * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.mark * 2.1 * zf, shut ? 1.5 * shut.lit : 0);
       this.fill();
     }
 
@@ -734,6 +696,7 @@ export class Film {
     const skyH = tall ? oh * 1.12 * (1 - 0.12 * ramp(t, 0.3, 1.8)) : h;
     gl.uniform2f(p.u('uSkyFocus'), tall ? 0.862 : T.earthX(t), tall ? 0.46 : T.earthY(t));
     gl.uniform2f(p.u('uSkySize'), skyH * ASPECT, skyH);
+    gl.uniform1f(p.u('uReach'), Math.min(ow / 2 + 2, W / 2) / (skyH * ASPECT));
     gl.uniform4f(p.u('uClip'), cx - ow / 2 - 2, cy - oh / 2 - 2, cx + ow / 2 + 2, cy + oh / 2 + 2);
     gl.uniform1f(p.u('uFrame'), 1 - ramp(t, 0.6, 1.1));
     gl.uniform1f(p.u('uHaze'), T.haze(t));
@@ -752,28 +715,26 @@ export class Film {
     gl.uniform1f(f.u('uSweep'), T.sweep(t));
     gl.uniform1f(f.u('uGlow'), glow * (shut?.gold ?? 1));
     gl.uniform1f(f.u('uSpot'), shut ? 0 : 1 - ramp(t, 0.35, 0.95));
-    gl.uniform4f(f.u('uLamp'), cx + wall.ph * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.ph * 2.6 * zf, shut ? 0.75 * shut.lit : 0);
+    gl.uniform4f(f.u('uLamp'), cx + wall.mark * 0.4 * zf, cy + (wall.py - wall.cy) * zf, wall.mark * 2.6 * zf, shut ? 0.75 * shut.lit : 0);
     this.fill();
 
     over?.();
     const ph = wall.ph * zf;
-    const pw = ph * PLAQUE_ASPECT;
+    const pw = ph * PLATE;
     const py = cy + (wall.py - wall.cy) * zf;
     if (py - ph < H) {
       const q = this.use('plaque');
-      this.bind(q, 'uText', this.plate, 0);
+      this.bind(q, 'uTex', this.tex.label, 0);
       this.bind(q, 'uDabs', this.tex.dabs, 1);
-      this.bind(q, 'uWorn', this.worn, 2);
-      gl.uniform1f(q.u('uOld'), 1 - ramp(this.now - this.wornAt, 0, WORN));
       gl.uniform2f(q.u('uAt'), cx, py);
       gl.uniform2f(q.u('uSize'), pw, ph);
       gl.uniform1f(q.u('uGlow'), glow * (shut?.plate ?? 1));
-      gl.uniform1f(q.u('uAge'), shut ? 1 : 0);
+      gl.uniform1f(q.u('uShut'), shut ? 1 : 0);
       gl.uniform1f(q.u('uTilt'), shut?.tilt ?? 0);
       gl.uniform1f(q.u('uLit'), shut?.lit ?? 0);
       gl.uniform3f(q.u('uScrew'), shut?.screw.x ?? 0, shut?.screw.y ?? 0, shut?.screw.turn ?? 0);
       if (shut) this.box(cx, (py - ph * 1.2 + H) / 2, pw * 2.9, H - py + ph * 1.2, () => this.fill());
-      else this.box(cx, py + ph * 0.1, pw + ph, ph * 2, () => this.fill());
+      else this.box(cx, py + ph * 0.25, pw + ph * 1.4, ph * 2.4, () => this.fill());
     }
   }
 
@@ -871,7 +832,8 @@ export class Film {
     const full = this.meadowH;
     const h = full * close;
     const dolly = T.newtonDolly(t);
-    const end = tall ? { x: T.newtonXTall(SWAP), y: T.newtonYTall(SWAP) } : this.hold(T.newtonX(SWAP), T.newtonY(SWAP), full, T.newtonDolly(SWAP), 0.6);
+    // dikey ekranda Newton, kitabı ve ağacın tamamı ortadadır
+    const end = tall ? { x: 0.3, y: T.newtonYTall(SWAP) } : this.hold(T.newtonX(SWAP), T.newtonY(SWAP), full, T.newtonDolly(SWAP), 0.6);
     // NEAR kat yakınken MID ekranın ortasındadır
     const NEAR = 2.7;
     const from = (mid: number, last: number) => (mid - last / NEAR) / (1 - 1 / NEAR);
@@ -894,7 +856,7 @@ export class Film {
 
   /**
    * Dalındaki, düşmekte ya da geri yükselmekte olan elma. low: kapanışta dalından ne kadar aşağıda (1 = başın üstü);
-   * verilmezse açılıştaki düşüş. Yükselirken aynı turu tersine atar: başın üstünde de ağaçta da dimdiktir.
+   * verilmezse açılıştaki düşüş. Gözlem odasında masadan nasıl kalktıysa öyle, dönmeden yükselir.
    */
   fruit(t: number, low?: number) {
     const cam = this.newtonCam(t);
@@ -902,11 +864,11 @@ export class Film {
     return {
       at: cam.at(FRUIT[0], lerp(FRUIT[1], FRUIT[2], q)),
       px: lerp(HUNG_SIZE, FRUIT_SIZE, ramp(q, 0, 0.6)) * cam.h,
-      rot: low === undefined ? this.turn(t) : low < HOVER ? (TURN * low) / HOVER : 0,
+      rot: low === undefined ? this.turn(t) : 0,
       kin: 1 - ramp(q, 0.1, 0.9),
     };
   }
-  /** Ağacın sağındaki boş gök: ortası ve kenarlarından pay bırakılmış eni, ekrana oran. Sağda ekranın, üstte resmin ya da ekranın kenarı, altta tepeler. */
+  /** Ağacın sağındaki boş gökte yazının yeri: ağaçla ekranın kenarı arasının ortası, ekranın yarı yüksekliğinde; tepelere (0,645) yaklaşırsa üstünde kalır. w: kenarlarından pay bırakılmış en. Ekrana oran. */
   sky(t: number) {
     const { W, H, close } = this;
     // geri sarma sürerken de açılışın kamerasıyla ölçülür
@@ -914,16 +876,15 @@ export class Film {
     const { at } = this.newtonCam(t);
     this.close = close;
     const left = at(0.533, 0).x / W;
-    const top = Math.max(0, at(0, 0).y / H);
-    return { x: (left + 1) / 2, y: (top + at(0, 0.645).y / H) / 2, w: (1 - left) * 0.92 };
+    return { x: (left + 1) / 2, y: Math.min(0.5, at(0, 0.645).y / H - 0.1), w: (1 - left) * 0.92 };
   }
   /** Çayırdaki bir yerin ekrandaki konumu. */
   meadowAt(t: number, x: number, y: number) {
     return this.newtonCam(t).at(x, y);
   }
 
-  /** Kapanış için ekler. to: elma öndeyken ekrandaki yeri, çayır ona göre durur; bare: elmasız; low: elmanın yeri (fruit); shake: yaprakların titreyişi. */
-  newton(t: number, o: { to?: Pt; bare?: boolean; low?: number; shake?: number } = {}) {
+  /** Kapanış için ekler. air: yaprakların rüzgârı; to: elma öndeyken ekrandaki yeri, çayır ona göre durur; bare: elmasız; low: elmanın yeri (fruit); shake: yaprakların titreyişi. */
+  newton(t: number, o: { to?: Pt; bare?: boolean; low?: number; shake?: number; air?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
     if (o.to) {
@@ -941,8 +902,8 @@ export class Film {
     // elma koparken yapraklar silkinir
     const shake = o.shake ?? 0.8 * range(t, DROP_AT, DROP_AT + 0.05) * (1 - ramp(t, DROP_AT + 0.05, DROP_AT + 0.4));
     gl.uniform3f(p.u('uShake'), FRUIT[0], FRUIT[1], shake);
-    // çayır yalnız açılışta seyredilir; geri sarmada hava durgundur
-    const live = this.close > 0 ? 0 : ramp(t, 2.3, STAY[0]);
+    // geri sarmada hava yalnız Newton okurken kıpırdar
+    const live = this.close > 0 ? (o.air ?? 0) : ramp(t, 2.3, STAY[0]);
     const go = this.close > 0 ? 0 : seen(t);
     gl.uniform3f(p.u('uAir'), live * (1 - ramp(go, 0.85, 1)), live * (1 - ramp(go, 0.7, 1)), go);
     gl.uniform1f(p.u('uOver'), 0);
@@ -1070,6 +1031,8 @@ export class Film {
     const mx = Math.min(0.5, W / (h * SHOP_ASPECT) / 2 - 0.03);
     const my = Math.min(0.5, H / h / 2);
     x = lerp(x, Math.max(x, mx - 0.002), ramp(t, 5.0, 5.6));
+    // dikey ekranda yazı okunurken kamera neredeyse durur, kepengin kenarı da yazının solunda kalır
+    if (tall) x += ((0.075 * W) / (h * SHOP_ASPECT)) * ramp(t, HOLE, 5.02) * (1 - ramp(t, 5.035, 5.2));
     y = clamp(y, my, 1 - my);
     const dolly = 0.08 * ramp(t, 5.0, 5.8);
     const sx = this.ptr.x * 0.014;

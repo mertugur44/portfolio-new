@@ -1,9 +1,9 @@
 import { blankTexture, upload, uploadStrips, type Tex } from './gl';
-import { LONE, SPACE } from './clock';
+import { LONE, READING, SPACE } from './clock';
 import { PLACEHOLDERS } from './placeholders';
 
 export type TexName =
-  | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
+  | 'frame' | 'earth' | 'label' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
   | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets' | 'sheet' | 'certificates'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
@@ -31,6 +31,7 @@ const small = (n: string) => (t: Tier) => (t === 's' ? `${n}-s` : n);
 const DEFS: Record<TexName, Def> = {
   frame: { file: sized('frame'), alpha: true, lq: 'frame' },
   earth: { file: sized('earth'), rect: cropped(0.27, 1), lq: 'earth' },
+  label: { file: () => 'label', alpha: true, lq: 'label' },
   dabs: { file: () => 'dabs', repeat: true, fill: [115, 115, 115, 255] },
   strokes: { file: () => 'strokes', repeat: true, fill: [110, 110, 110, 255] },
   wall: { file: small('wall'), alpha: true, lq: 'wall' },
@@ -60,12 +61,13 @@ const DEFS: Record<TexName, Def> = {
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const sky = (...at: number[]) => at.map((t) => t + SPACE);
 const back = (...at: number[]) => at.map((t) => t + SPACE + LONE);
+const wall = (...at: number[]) => back(...at.map((t) => t + READING));
 const ROOMY = [...sky(19.9, 21, 22.8, 24.2), ...back(24.2)];
 const LOOSE = sky(20.5, 21.8, 23, 24.4);
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, ...back(26.4)], earth: [0.5, ...back(26.2)], sheet: back(26.2), dabs: [0], strokes: [4.9],
-  wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
-  newton: [3.2, ...back(25.4)], newtonDepth: [3.2, ...back(25.4)], idea: [4, ...back(25.3)], apple: [3.5, ...sky(20.8, 23.3), ...back(23.3, 25.2)],
+  frame: [0, ...wall(26.4)], label: [0, ...wall(26.4)], earth: [0.5, ...wall(26.2)], sheet: wall(26.2), dabs: [0], strokes: [4.9],
+  wall: [2, 15.8, ...wall(25.9)], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
+  newton: [3.2, ...back(25.4), ...wall(25.6)], newtonDepth: [3.2, ...back(25.4), ...wall(25.6)], idea: [4], apple: [3.5, ...sky(20.8, 23.3), ...back(23.3, 25.2)],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
   sky: [16, ...sky(16, 18, 20, 22.5, 24), ...back(24)], planets: [16.1, ...sky(16.1, 18, 20)], observatory: ROOMY, observatoryDepth: ROOMY, objects: LOOSE, objects2: LOOSE,
   certificates: sky(22, 23.3),
@@ -75,7 +77,7 @@ const NEEDED: Partial<Record<TexName, number[]>> = {
 const LATE = 5;
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
-const FIRST: TexName[] = ['frame', 'earth', 'dabs'];
+const FIRST: TexName[] = ['frame', 'earth', 'label', 'dabs'];
 
 /**
  * Kod daha inerken açılışın görsellerini istemeye başlayan küçük betik; layout.tsx sayfanın başına koyar.

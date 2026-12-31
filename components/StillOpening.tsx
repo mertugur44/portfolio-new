@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { CERTIFICATES, PLAQUE, PROJECTS, say, SKILLS, STATIONS, STORY, type Lang, type Tale, type Section } from '@/lib/content';
+import { CERTIFICATES, PLAQUE, PROJECTS, say, SKILLS, STATIONS, STORY, UNDER, type Lang, type Tale, type Section } from '@/lib/content';
 import { CERTS } from '@/lib/film/certificates';
 import type { Stage } from './Opening';
 import CertificateNote from './CertificateNote';
 import ContactLinks from './ContactLinks';
+import ScrollHint from './ScrollHint';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
@@ -30,7 +31,16 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
       </div>
     ),
   },
-  { id: 'bulut', file: 'wall', note: tale('bulut', lang) },
+  {
+    id: 'bulut',
+    file: 'wall',
+    note: (
+      <div>
+        {tale('bulut', lang)}
+        <p className="still-under">{say(UNDER.bulut, lang)}</p>
+      </div>
+    ),
+  },
   { id: 'newton', file: 'newton', note: tale('merak', lang) },
   { id: 'elma', file: 'newton', note: tale('an', lang) },
   { id: 'isik', file: 'workshop', note: tale('isik', lang) },
@@ -158,6 +168,7 @@ export default function StillOpening({ lang, stage, onSection }: { lang: Lang; s
             )}
           </div>
         ))}
+        <ScrollHint />
       </div>
     </section>
   );
