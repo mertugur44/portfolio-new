@@ -1,4 +1,5 @@
 import { blankTexture, upload, uploadStrips, type Tex } from './gl';
+import { LONE, SPACE } from './clock';
 import { PLACEHOLDERS } from './placeholders';
 
 export type TexName =
@@ -57,13 +58,17 @@ const DEFS: Record<TexName, Def> = {
 };
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
+const sky = (...at: number[]) => at.map((t) => t + SPACE);
+const back = (...at: number[]) => at.map((t) => t + SPACE + LONE);
+const ROOMY = [...sky(19.9, 21, 22.8, 24.2), ...back(24.2)];
+const LOOSE = sky(20.5, 21.8, 23, 24.4);
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 26.4], earth: [0.5, 26.2], sheet: [26.2], dabs: [0], strokes: [4.9],
+  frame: [0, ...back(26.4)], earth: [0.5, ...back(26.2)], sheet: back(26.2), dabs: [0], strokes: [4.9],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
-  newton: [3.2, 25.4], newtonDepth: [3.2, 25.4], idea: [4, 25.3], apple: [3.5, 20.8, 23.3, 25.2],
+  newton: [3.2, ...back(25.4)], newtonDepth: [3.2, ...back(25.4)], idea: [4, ...back(25.3)], apple: [3.5, ...sky(20.8, 23.3), ...back(23.3, 25.2)],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
-  sky: [16, 18, 20, 22.5, 24], planets: [16.1, 18, 20], observatory: [19.9, 21, 22.8, 24.2], observatoryDepth: [19.9, 21, 22.8, 24.2], objects: [20.5, 21.8, 23, 24.4], objects2: [20.5, 21.8, 23, 24.4],
-  certificates: [22, 23.3],
+  sky: [16, ...sky(16, 18, 20, 22.5, 24), ...back(24)], planets: [16.1, ...sky(16.1, 18, 20)], observatory: ROOMY, observatoryDepth: ROOMY, objects: LOOSE, objects2: LOOSE,
+  certificates: sky(22, 23.3),
 };
 
 /** Geç inen görsel, sahnesine bu kadar (film saati) kala istenir: gezegen turunun ortası. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { CERTIFICATES, PLAQUE, PROJECTS, say, SKILLS, STATIONS, type Lang, type Section } from '@/lib/content';
+import { CERTIFICATES, PLAQUE, PROJECTS, say, SKILLS, STATIONS, STORY, type Lang, type Tale, type Section } from '@/lib/content';
 import { CERTS } from '@/lib/film/certificates';
 import type { Stage } from './Opening';
 import CertificateNote from './CertificateNote';
@@ -16,6 +16,9 @@ const cut = (i: number): CSSProperties => {
   return { aspectRatio: aspect, backgroundSize: `${100 / w}% ${100 / h}%`, backgroundPosition: `${(100 * x) / (1 - w)}% ${(100 * y) / (1 - h)}%` };
 };
 
+/** Sahnenin hikâye yazısı. */
+const tale = (id: Tale, lang: Lang) => <p className="still-tale">{say(STORY[id], lang)}</p>;
+
 const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; /** Müze kapalı: loş ve örtülü. */ shut?: true; /** Öndekiler okunsun diye loş. */ dim?: true; /** Menüdeki bölümü. */ part?: Section; note?: ReactNode }[] => [
   {
     id: 'dunya',
@@ -27,8 +30,12 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
       </div>
     ),
   },
-  { id: 'newton', file: 'newton' },
+  { id: 'bulut', file: 'wall', note: tale('bulut', lang) },
+  { id: 'newton', file: 'newton', note: tale('merak', lang) },
+  { id: 'elma', file: 'newton', note: tale('an', lang) },
+  { id: 'isik', file: 'workshop', note: tale('isik', lang) },
   ...STATIONS.map((s) => ({ id: say(s.place, 'tr'), file: 'workshop', part: 'deneyim' as const, note: <StationNote station={s} lang={lang} /> })),
+  { id: 'renk', file: 'workshop', note: tale('renk', lang) },
   {
     id: 'tuval',
     file: 'room',
@@ -43,6 +50,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
       </ul>
     ),
   },
+  { id: 'gok', file: 'sky', note: tale('uzay', lang) },
   {
     id: 'uzay',
     file: 'sky',
@@ -75,6 +83,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
       </ul>
     ),
   },
+  { id: 'son-elma', file: 'observatory', back: 'sky', note: tale('elma', lang) },
   {
     id: 'kapanis',
     file: 'earth',
@@ -130,7 +139,7 @@ export default function StillOpening({ lang, stage, onSection }: { lang: Lang; s
         {STILLS.map(({ id, file, back, shut, dim, note }, i) => (
           <div key={id} className="absolute inset-0 transition-opacity duration-700" inert={i !== at} style={{ opacity: i <= at ? 1 : 0 }}>
             {back && <img src={`/film/${back}-m.webp`} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
-            <img src={`/film/${file}-m.webp`} alt="" className={`relative h-full w-full object-cover`} />
+            <img src={`/film/${file === 'wall' ? file : `${file}-m`}.webp`} alt="" className={`relative h-full w-full object-cover`} />
             {dim && <div className="absolute inset-0 bg-black/55" />}
             {shut && (
               <div className="still-wall">
@@ -141,7 +150,12 @@ export default function StillOpening({ lang, stage, onSection }: { lang: Lang; s
                 </div>
               </div>
             )}
-            {note && <div className="still-note words">{note}</div>}
+            {/* önceki sahnenin yazısı sönmeden yenisi belirmez: iki yazı üst üste gelmez */}
+            {note && (
+              <div style={{ opacity: i === at ? 1 : 0, transition: `opacity ${i === at ? '0.4s 0.25s' : '0.25s'}` }}>
+                <div className="still-note words">{note}</div>
+              </div>
+            )}
           </div>
         ))}
       </div>

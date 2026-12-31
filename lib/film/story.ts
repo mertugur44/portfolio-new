@@ -1,0 +1,363 @@
+import { say, STORY, type Lang, type Tale } from '../content';
+import type { Film } from './film';
+import { clamp, ramp, range, type Pt } from './math';
+import { scrolledAt, TALES } from './timeline';
+
+/**
+ * Sahnelerin üstündeki kısa hikâye yazıları. İnce altın tozu toplanıp harfleri kurar, yazı net durur, sonra harfler
+ * yeniden toza çözülüp dağılır. Zerrenin kalktığı nokta, harfin o an silinen noktasıdır: ikisinin sırasını ekran kartında
+ * aynı fonksiyon verir (shaders.ts, ORDER). Her şey kaydırmanın sonucudur; zamanla kendiliğinden kıpırdayan bir şey yoktur.
+ */
+
+/** Tozun bir yazıda en çok kaç zerre olduğu: geniş ve dikey ekranda. */
+const GRAINS = [5200, 2000];
+/** Dil değişince eskisinin sönmesi ve yenisinin belirmesi (ms). */
+const OUT = 200;
+const IN = 260;
+/** Yazının çevresindeki ışıma ve koyulaşma için bırakılan pay, harf boyu cinsinden. */
+const PAD = 1.7;
+/** Işıma ve koyulaşma bu kadar küçük çizilir: ikisi de buğudur. */
+const SMALL = 4;
+
+/** Ekranın enine ve boyuna oran: yazının ortası, en çok eni, harf boyu (geniş ekranda boya, dikeyde ene oran). */
+interface Seat {
+  x: number;
+  y: number;
+  w: number;
+  size: number;
+}
+/** Tozun yolu, ekran boyuna oran. out: ortadan iki yana açılır. */
+interface Flow {
+  x: number;
+  y: number;
+  out?: true;
+}
+/** Harflerin kurulma ve çözülme sırası: yazının solundan sağına (x) ve üstünden altına (y) pay; mid: ortadan kenarlara. Eksisi tersidir. */
+interface Sweep {
+  x?: number;
+  y?: number;
+  mid?: number;
+}
+
+interface Scene {
+  wide: Seat;
+  tall: Seat;
+  come: Flow;
+  /** Gidişi; to verilirse toz o sahnedeki yere akar. */
+  go: Flow & { to?: 'beam' | 'fan' | 'apple' };
+  form: Sweep;
+  fade: Sweep;
+  /** Arkadaki resmin koyulaşması. */
+  shade: number;
+}
+
+const SCENES: Record<Tale, Scene> = {
+  // bulutlar iki yana açılır, toz da onlarla
+  bulut: { wide: { x: 0.5, y: 0.5, w: 0.74, size: 0.118 }, tall: { x: 0.5, y: 0.47, w: 0.86, size: 0.15 }, come: { x: 0.2, y: 0.02, out: true }, go: { x: 0.5, y: 0.05, out: true }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.62 },
+  // hafif rüzgâr soldan eser
+  merak: { wide: { x: 0.782, y: 0.27, w: 0.37, size: 0.088 }, tall: { x: 0.52, y: 0.152, w: 0.84, size: 0.13 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
+  // elma gibi aşağı düşer
+  an: { wide: { x: 0.772, y: 0.615, w: 0.38, size: 0.085 }, tall: { x: 0.765, y: 0.615, w: 0.41, size: 0.09 }, come: { x: 0, y: 0.17 }, go: { x: 0.015, y: 0.3 }, form: { x: 0.7, y: -0.3 }, fade: { x: 0.45, y: -0.55 }, shade: 0.34 },
+  // delikten giren ışıkla gelir, huzmenin içindeki tozlara karışır
+  isik: { wide: { x: 0.77, y: 0.25, w: 0.4, size: 0.085 }, tall: { x: 0.5, y: 0.2, w: 0.86, size: 0.13 }, come: { x: 0.3, y: 0.07 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: 0.6, y: -0.4 }, shade: 0.2 },
+  renk: { wide: { x: 0.35, y: 0.17, w: 0.45, size: 0.1 }, tall: { x: 0.5, y: 0.2, w: 0.86, size: 0.145 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
+  uzay: { wide: { x: 0.752, y: 0.5, w: 0.43, size: 0.1 }, tall: { x: 0.5, y: 0.66, w: 0.86, size: 0.13 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.24 },
+  elma: { wide: { x: 0.5, y: 0.885, w: 0.72, size: 0.1 }, tall: { x: 0.5, y: 0.86, w: 0.86, size: 0.13 }, come: { x: 0, y: -0.1 }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: 1 }, shade: 0.4 },
+};
+const IDS = Object.keys(SCENES) as Tale[];
+
+/** Bir yazının o ekrana göre çizilmiş hali. */
+interface Set {
+  key: string;
+  /** Sol üst köşesi ve boyu, tuval pikseli (pay dahil). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  em: number;
+  /** Harflerin kapladığı yer. */
+  ink: { x: number; y: number; w: number; h: number };
+  text: WebGLTexture;
+  haze: WebGLTexture;
+  vao: WebGLVertexArrayObject;
+  buf: WebGLBuffer;
+  n: number;
+}
+
+const sweep = ({ x = 0, y = 0, mid = 0 }: Sweep): [number, number, number, number] => [x, y, mid, Math.max(0, -x) + Math.max(0, -y) + Math.max(0, -mid)];
+
+export class Story {
+  private lang: Lang;
+  /** Ekranda duran dil; değişirken eskisi önce söner. */
+  private shown: Lang;
+  private turned = -1e9;
+  private sets = new Map<string, Set>();
+  private family = '';
+  private tick = 0;
+
+  constructor(private f: Film, lang: Lang) {
+    this.lang = this.shown = lang;
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-fell') || 'Georgia, serif';
+    const all = IDS.map((id) => say(STORY[id], 'tr') + say(STORY[id], 'en')).join('');
+    void document.fonts.load(`100px ${family}`, all).catch(() => undefined).then(() => {
+      this.family = family;
+      f.version++;
+    });
+  }
+
+  tell(lang: Lang) {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    this.turned = performance.now();
+  }
+  /** Dil değişimi sürüyor mu? */
+  busy(ms: number) {
+    return ms - this.turned < OUT + IN;
+  }
+
+  destroy() {
+    this.sets.forEach((s) => this.drop(s));
+    this.sets.clear();
+  }
+  private drop(s: Set) {
+    const { gl } = this.f;
+    gl.deleteTexture(s.text);
+    gl.deleteTexture(s.haze);
+    gl.deleteVertexArray(s.vao);
+    gl.deleteBuffer(s.buf);
+  }
+
+  /** O an ekranda olan yazı, kurulmasının ve çözülmesinin payı. */
+  private at(t: number) {
+    for (const id of IDS) {
+      const [a, b, c, d] = TALES[id];
+      if (t <= a || t >= d) continue;
+      if (this.f.reduced) return { id, p: 1, q: 0 };
+      const s = scrolledAt(t);
+      return { id, p: range(s, scrolledAt(a), scrolledAt(b)), q: range(s, scrolledAt(c), scrolledAt(d)) };
+    }
+    return null;
+  }
+
+  /** Yazının ekrandaki kutusu ve görünürlüğü: yıldızlar üstüne düşmesin. Sahnenin pikseli. */
+  clear(t: number): { x: number; y: number; w: number; h: number; a: number } | null {
+    const now = this.at(t);
+    const s = now && this.sets.get(`${now.id} ${this.shown}`);
+    if (!now || !s) return null;
+    const k = this.f.W / this.f.view.w;
+    return { x: (s.x + s.ink.x) * k, y: (s.y + s.ink.y) * k, w: s.ink.w * k, h: s.ink.h * k, a: ramp(now.p, 0.1, 0.8) * (1 - ramp(now.q, 0.2, 0.9)) };
+  }
+
+  /** Her çağrıda en çok bir yazıyı hazırlar, yakındaki önce: okunacağı ana iş kalmaz. */
+  prepare(t: number) {
+    if (!this.family || this.tick++ % 4) return;
+    const { view } = this.f;
+    const size = `${view.w} ${view.h}`;
+    const far = (id: Tale) => {
+      const [a, , , d] = TALES[id];
+      return t > d ? 2 * (t - d) : Math.max(0, a - t);
+    };
+    const missing = (lang: Lang) => IDS.filter((id) => this.sets.get(`${id} ${lang}`)?.key !== size).sort((a, b) => far(a) - far(b))[0];
+    const lang = missing(this.lang) ? this.lang : this.lang === 'tr' ? 'en' : 'tr';
+    const id = missing(lang);
+    if (!id) return;
+    const name = `${id} ${lang}`;
+    const old = this.sets.get(name);
+    if (old) this.drop(old);
+    const set = this.build(id, lang, size);
+    this.sets.set(name, set);
+    this.f.version++;
+    // ilk çizim, görünmeden: sürücünün hazırlığı okunacağı ana kalmaz
+    const { gl } = this.f;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    this.paint(set, id, 0.5, 0.5, 1, TALES[id][2]);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Yazıyı dizer, dokusunu ve ışımasını çizer, zerrelerin harflerdeki yerlerini seçer. */
+  private build(id: Tale, lang: Lang, key: string): Set {
+    const { f, family } = this;
+    const { gl, tall } = f;
+    const { w: W, h: H } = f.view;
+    const open = f.openShare * H;
+    const seat = tall ? SCENES[id].tall : SCENES[id].wide;
+    const words = say(STORY[id], lang);
+    const ruler = document.createElement('canvas').getContext('2d')!;
+    ruler.font = `100px ${family}`;
+    const wide = (s: string) => ruler.measureText(s).width / 100;
+    let lines = [words];
+    const cap = seat.size * (tall ? W : H);
+    // dikey ekranda tek satır küçük kalıyorsa iki dengeli satıra bölünür
+    if (tall && (seat.w * W) / wide(words) < cap * 0.86) {
+      const parts = words.split(' ');
+      const cuts = parts.slice(1).map((_, i) => [parts.slice(0, i + 1).join(' '), parts.slice(i + 1).join(' ')]);
+      lines = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0] ?? lines;
+    }
+    const em = Math.min(cap, (seat.w * W) / Math.max(...lines.map(wide)));
+    const step = em * 1.08;
+    const inkW = Math.max(...lines.map(wide)) * em;
+    const inkH = em * 0.98 + step * (lines.length - 1);
+    const pad = PAD * em;
+    const w = Math.ceil((inkW + 2 * pad) / SMALL) * SMALL;
+    const h = Math.ceil((inkH + 2 * pad) / SMALL) * SMALL;
+
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.font = `${em}px ${family}`;
+    g.textAlign = 'center';
+    g.fillStyle = g.strokeStyle = '#fff';
+    g.lineJoin = 'round';
+    // küçük boyda ince çizgiler kaybolmasın
+    g.lineWidth = Math.max(0.012 * em, 0.35);
+    lines.forEach((line, i) => {
+      const y = pad + em * 0.74 + step * i;
+      g.fillText(line, w / 2, y);
+      g.strokeText(line, w / 2, y);
+    });
+    const ink = g.getImageData(0, 0, w, h).data;
+
+    // zerrelerin evi: harflerin kapladığı pikseller
+    let r = 9241 + words.length;
+    const rnd = () => ((r = (r * 16807) % 2147483647) - 1) / 2147483646;
+    const want = GRAINS[tall ? 1 : 0];
+    const grains = new Float32Array(want * 6);
+    let n = 0;
+    for (let tries = 0; tries < want * 60 && n < want; tries++) {
+      const x = pad + rnd() * (w - 2 * pad);
+      const y = pad * 0.8 + rnd() * (h - 1.6 * pad);
+      if (ink[(Math.floor(y) * w + Math.floor(x)) * 4 + 3] < 120) continue;
+      grains.set([x, y, rnd(), rnd(), rnd(), rnd()], n++ * 6);
+    }
+
+    const text = this.texture(w, h, gl.LINEAR);
+    const cover = new Uint8Array(w * h);
+    for (let i = 0; i < cover.length; i++) cover[i] = ink[i * 4 + 3];
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, cover);
+    const haze = this.haze(ink, w, h, em);
+
+    const vao = gl.createVertexArray()!;
+    const buf = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, grains.subarray(0, n * 6), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
+    // piksele oturan yazı keskin kalır
+    const x = Math.round(seat.x * W - w / 2);
+    const y = Math.round(seat.y * (tall ? open : H) - h / 2);
+    return { key, x, y, w, h, em, ink: { x: (w - inkW) / 2, y: pad, w: inkW, h: inkH }, text, haze, vao, buf, n };
+  }
+
+  private texture(w: number, h: number, filter: number) {
+    const { gl } = this.f;
+    const id = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, id);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    return id;
+  }
+
+  /** Harflerin yumuşatılmış iki kopyası: dar olanı ışıma, geniş olanı arkadaki resmin koyulaşması. */
+  private haze(ink: Uint8ClampedArray, w: number, h: number, em: number) {
+    const { gl } = this.f;
+    const [sw, sh] = [w / SMALL, h / SMALL];
+    const base = new Float32Array(sw * sh);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) base[((y / SMALL) | 0) * sw + ((x / SMALL) | 0)] += ink[(y * w + x) * 4 + 3] / (255 * SMALL * SMALL);
+    const blur = (r: number) => {
+      let a = base.slice();
+      const n = Math.max(1, Math.round(r));
+      // art arda üç kutu, çan eğrisine çok yakındır
+      for (let pass = 0; pass < 3; pass++)
+        for (const [len, count, by, next] of [[sw, sh, 1, sw], [sh, sw, sw, 1]]) {
+          const b = new Float32Array(a.length);
+          for (let j = 0; j < count; j++) {
+            let sum = 0;
+            for (let i = -n; i < len; i++) {
+              if (i + n < len) sum += a[j * next + (i + n) * by];
+              if (i - n - 1 >= 0) sum -= a[j * next + (i - n - 1) * by];
+              if (i >= 0) b[j * next + i * by] = sum / (2 * n + 1);
+            }
+          }
+          a = b;
+        }
+      return a;
+    };
+    const near = blur((0.07 * em) / SMALL);
+    const wide = blur((0.36 * em) / SMALL);
+    const top = wide.reduce((a, b) => Math.max(a, b), 1e-6);
+    const out = new Uint8Array(sw * sh * 4);
+    for (let i = 0; i < base.length; i++) {
+      out[i * 4] = 255 * clamp(near[i]);
+      out[i * 4 + 1] = 255 * clamp((wide[i] / top) * 1.25);
+      out[i * 4 + 3] = 255;
+    }
+    const id = this.texture(sw, sh, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, sw, sh, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return id;
+  }
+
+  /** Sahnenin üstüne, tuvalin kendi çözünürlüğünde çizer: sahne küçük çizilse de yazı keskindir. */
+  draw(t: number, ms: number) {
+    const now = this.at(t);
+    const past = ms - this.turned;
+    if (this.shown !== this.lang && past >= OUT) this.shown = this.lang;
+    if (!now) return;
+    const set = this.sets.get(`${now.id} ${this.shown}`);
+    if (!set) return;
+    const a = this.shown !== this.lang ? 1 - range(past, 0, OUT) : range(past, OUT, OUT + IN);
+    this.paint(set, now.id, now.p, now.q, a, t);
+  }
+
+  private paint(s: Set, id: Tale, p: number, q: number, alpha: number, t: number) {
+    const { f } = this;
+    const { gl } = f;
+    const { w: W, h: H } = f.view;
+    const { come, go, form, fade, shade } = SCENES[id];
+    const still = p >= 1 && q <= 0;
+    const common = (name: string) => {
+      const u = f.use(name);
+      gl.uniform2f(u.u('uRes'), W, H);
+      gl.uniform4f(u.u('uBox'), s.x, s.y, s.w, s.h);
+      gl.uniform4f(u.u('uInk'), s.ink.x, s.ink.y, s.ink.w, s.ink.h);
+      gl.uniform1f(u.u('uEm'), s.em);
+      gl.uniform2f(u.u('uGo'), p, q);
+      gl.uniform4f(u.u('uForm'), ...sweep(form));
+      gl.uniform4f(u.u('uFade'), ...sweep(fade));
+      gl.uniform1f(u.u('uAlpha'), alpha);
+      return u;
+    };
+    gl.viewport(0, 0, W, H);
+    const l = common('letters');
+    f.bind(l, 'uText', { id: s.text }, 0);
+    f.bind(l, 'uHaze', { id: s.haze }, 1);
+    gl.uniform1f(l.u('uShade'), shade * ramp(p, 0, 0.75) * (1 - ramp(q, 0.3, 1)));
+    f.boxOn(W, H, s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, () => f.fill());
+    if (still) return;
+
+    const d = common('grains');
+    const short = f.tall ? W * 1.15 : H;
+    gl.uniform3f(d.u('uCome'), come.x * short, come.y * short, come.out ? 1 : 0);
+    gl.uniform3f(d.u('uLeave'), go.x * short, go.y * short, go.out ? 1 : 0);
+    gl.uniform1f(d.u('uPx'), (f.tall ? W * 1.9 : H) / 900);
+    const to = go.to && f.sink(go.to, t);
+    // sahnenin pikselinden tuvalin pikseline
+    const k = W / f.W;
+    const at = (v: Pt) => [v.x * k, v.y * k] as const;
+    gl.uniform1f(d.u('uDrawn'), to ? 1 : 0);
+    if (to) {
+      gl.uniform4f(d.u('uRay'), ...at(to.a), ...at(to.b));
+      gl.uniform4f(d.u('uWide'), to.wide[0] * k, to.wide[1] * k, to.part[0], to.part[1]);
+    }
+    const tints = to?.tints ?? [[0.96, 0.89, 0.72]];
+    for (let i = 0; i < 6; i++) gl.uniform3fv(d.u(`uTint[${i}]`), tints[i % tints.length] as number[]);
+    gl.bindVertexArray(s.vao);
+    gl.drawArrays(gl.POINTS, 0, s.n);
+  }
+}

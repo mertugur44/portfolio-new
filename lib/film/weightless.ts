@@ -22,9 +22,11 @@ const STARS = 260;
 /** Turda kameranın yolu, durak cinsinden: her durakta ağırlaşır ama hiç durmaz, sonunda sönümlenir. */
 const EASE = 0.7;
 const REST = 0.6;
+/** Patlamadan ilk durağa: hikâye yazısı okunurken gezegen çok ağır uzaklaşır, durağın hızına yumuşakça bağlanır. */
+const DRIFT = 0.1;
 const travel = (t: number) => {
   const x = (t - TOUR) / STEP;
-  if (x < 0) return x * (1 + EASE);
+  if (x < 0.5) return 0.5 - (DRIFT * (0.5 - x) + (1 - EASE - DRIFT) * 0.6 * (1 - Math.exp((x - 0.5) / 0.6)));
   if (x < 6) return x + (EASE * Math.sin(2 * Math.PI * x)) / (2 * Math.PI);
   return 6 + REST * (1 - Math.exp((-(x - 6) * (1 + EASE)) / REST));
 };
@@ -456,10 +458,15 @@ export class Weightless {
     f.box(b.x, b.y + b.w * 0.03, s, s * Math.max(1, 1 / c.aspect), () => f.fill());
   }
 
+  /** Masadaki elmanın ekrandaki yeri ve boyu. */
+  fruit(t: number) {
+    const cam = this.cam(t);
+    return { at: cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size), px: APPLE.size * cam.h };
+  }
+
   /** Bölümün son karesinde elmanın yeri ve boyu; sonraki bölüm buradan geri çekilir. */
   last() {
-    const cam = this.cam(APPLE_END);
-    return { at: cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size), px: APPLE.size * cam.h };
+    return this.fruit(APPLE_END);
   }
 
   // ---------------------------------------------------------------- çizim
@@ -505,6 +512,8 @@ export class Weightless {
     const px = H / 900;
     const small = Math.min(1, c.m);
     const notes = this.skills(t, 1).map((m, i) => [m.x * f.scale, m.y * f.scale, (this.boxes[i]?.[0] ?? 0) * f.scale, ((this.boxes[i]?.[1] ?? 0) * f.scale) / 2, m.a]);
+    const tale = f.story.clear(t);
+    if (tale) notes.push([tale.x, tale.y + tale.h / 2, tale.w, tale.h / 2, tale.a]);
     for (let i = 0; i < STARS; i++) {
       const q = i * 5;
       const layer = i % 3;
@@ -765,6 +774,7 @@ export class Weightless {
     if (t > BURST && t < GATHER[5][1] + 0.1) {
       const on = ramp(t, BURST + 0.08, BURST + 0.4);
       const spread = 0.55 + 0.45 * ramp(t, BURST, BURST + 0.7);
+      const tale = f.story.clear(t);
       for (let i = 0; i < PLANETS.length; i++) {
         const [g0, g1] = GATHER[i];
         const b = this.planet(t, i);
@@ -783,7 +793,10 @@ export class Weightless {
           const vx = (x0 - tx) * left;
           const vy = (y0 - ty) * left;
           const tw = 0.7 + 0.3 * Math.sin(time * (0.8 + 2 * seeds[q + 4]) + j);
-          f.put(tx + vx * Math.cos(w) - vy * Math.sin(w), ty + vx * Math.sin(w) + vy * Math.cos(w), (3 + 5.5 * seeds[q + 4] ** 2) * px, a * tw * 0.95, pale(BANDS[i].light, 0.28));
+          const x = tx + vx * Math.cos(w) - vy * Math.sin(w);
+          const y = ty + vx * Math.sin(w) + vy * Math.cos(w);
+          const clear = tale && x > tale.x - 9 * px && x < tale.x + tale.w + 9 * px && y > tale.y - 6 * px && y < tale.y + tale.h + 6 * px ? 1 - tale.a : 1;
+          f.put(x, y, (3 + 5.5 * seeds[q + 4] ** 2) * px, clear * a * tw * 0.95, pale(BANDS[i].light, 0.28));
         }
       }
       f.dots();

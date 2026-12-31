@@ -2,12 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
-import { HEIGHT } from '@/lib/film/clock';
+import { HEIGHT, LONE, SPACE } from '@/lib/film/clock';
 import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, UI, type Lang, type Section } from '@/lib/content';
+import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, STORY, UI, type Lang, type Section } from '@/lib/content';
 import CertificateNote from './CertificateNote';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
@@ -23,7 +23,7 @@ const STEPS = [1, 0.9, 0.81, 0.73, 0.65, 0.58, 0.52];
 const SLOW = 20;
 const WINDOW = 24;
 /** Bölümlerin başladığı anlar. Ağır bir sahnede düşen çözünürlük yalnız o bölümde kalır; ötekiler tam çözünürlükle başlar. */
-const PARTS = [5, 15.1, 16.6, 19.9, 25.1];
+const PARTS = [5, 15.1, 16.6, 19.9 + SPACE, 25.1 + SPACE + LONE];
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
 /** Görünen yazı tam opak yapılmaz: tarayıcı opak katman için ayrı bir çizim yolu hazırlarken takılır. Fark göze görünmez. */
@@ -123,7 +123,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     try {
       const start = clockOf(scrolled(sec.getBoundingClientRect()));
       prefetch(tierFor(), start);
-      film = new Film(el, { tier: tierFor(), reduced, start, role: say(PLAQUE.role, spoken.current) });
+      film = new Film(el, { tier: tierFor(), reduced, start, role: say(PLAQUE.role, spoken.current), lang: spoken.current });
     } catch (e) {
       console.warn('WebGL2 filmi açılamadı, durağan resimlere geçiliyor:', e);
       setMode('stills');
@@ -226,7 +226,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     fit();
     relabel.current = (to) => {
       measure();
-      film.engrave(say(PLAQUE.role, to));
+      film.engrave(say(PLAQUE.role, to), to);
       dirty = true;
     };
     const ro = new ResizeObserver(fit);
@@ -467,6 +467,12 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           aria-label={say(UI.film, lang)}
           className="block h-full w-full"
         />
+        {/* tuvaldeki hikâye yazıları: ekranda altın tozundan çizilir, burada okunur */}
+        <div className="sr-only">
+          {Object.values(STORY).map((line) => (
+            <p key={line.tr}>{say(line, lang)}</p>
+          ))}
+        </div>
         <ul ref={labels} className="words pointer-events-none absolute inset-0 select-none">
           {STATIONS.map((s) => (
             <li key={say(s.place, 'tr')} tabIndex={-1} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">

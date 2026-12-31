@@ -3,10 +3,12 @@ import { BANDS } from './bands';
 import { blankTexture, program, upload, type Program, type Tex } from './gl';
 import { drawPlaque } from './plaque';
 import { Finale, type Shut } from './finale';
+import { Story } from './story';
 import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
-import { PLAQUE } from '../content';
+import { LONE, SPACE } from './clock';
+import { PLAQUE, type Lang } from '../content';
 import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, HOVER, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
@@ -32,6 +34,8 @@ const LIGHT_B = [0.6505, 0.697, 0.7] as const;
 const LIGHT_E = [0.68, 0.69, 0.7] as const;
 /** Beyaz huzmenin yarı eni, atölye resminin boyuna oranla: delikte ve prizmada. */
 const WIDE = [0.0072, 0.112] as const;
+/** Prizmadan çıkan yelpazenin üst ve alt açısı (radyan). */
+const FAN = [-0.6, 0.24] as const;
 /** 7. resimdeki tuval yüzeyi. */
 const CANVAS = [0.258, 0.246, 0.743, 0.671];
 /** Durak yazısının altı ile huzmenin üst kenarı arasındaki boşluk ve yazının ekrandaki yüksekliği. */
@@ -74,11 +78,11 @@ const LINGER: { t: number; from: [number, number]; to: [number, number]; s: numb
 const MOTES = 320;
 const DUST = 640;
 /** Önceden ısıtılan anlar: her gölgelendirici ve her görsel en az birinde geçer. */
-const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.3, 25, 25.3, 25.8, 26.2, 26.7, TOTAL];
+const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, ...[17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.3].map((t) => t + SPACE), ...[25, 25.3, 25.8, 26.2, 26.7].map((t) => t + SPACE + LONE), TOTAL];
 /** Açılış karesinin gölgelendiricileri. */
 const FIRST = ['earth', 'frame', 'museum', 'plaque', 'vignette'];
 /** Sahnelerin ekran kartına yükü: güçlü bir kartta, 2560 x 1230'da ölçülen süre (ms). Zayıf kartta sıradaki bölümü kestirmeye yarar. */
-const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], [20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42], [25, 0.32], [25.4, 0.18], [27.6, 0.33]]);
+const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], ...([[20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42]] as const).map(([t, c]): [number, number] => [t + SPACE, c]), ...([[25, 0.32], [25.4, 0.18], [27.6, 0.33]] as const).map(([t, c]): [number, number] => [t + SPACE + LONE, c])]);
 /** Zayıf kartta bulut katmanının ekrana oranı. */
 const HALF = 0.5;
 /** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
@@ -111,6 +115,8 @@ export interface FilmOptions {
   start: number;
   /** Plakanın ikinci satırı. */
   role: string;
+  /** Hikâye yazılarının dili. */
+  lang: Lang;
   onReady?: () => void;
 }
 
@@ -145,6 +151,8 @@ export class Film {
   readonly after = new Weightless(this);
   /** Kapanış. */
   readonly end = new Finale(this);
+  /** Hikâye yazıları. */
+  readonly story: Story;
   /** Tarayıcı çubukları açıkken görünen yükseklik; plaka onların altında kalmasın. */
   open = 1;
   private plate: Tex;
@@ -209,7 +217,10 @@ export class Film {
       copy: program(gl, S.COPY),
       veil: program(gl, S.VEIL),
       dust: program(gl, S.DUST_FRAG, S.DUST_VERT),
+      letters: program(gl, S.LETTERS),
+      grains: program(gl, S.GRAINS_FRAG, S.GRAINS_VERT),
     };
+    this.story = new Story(this, opt.lang);
     this.asleep = Object.keys(this.p);
     this.clockGpu = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.plate = blankTexture(gl, [0, 0, 0, 255]);
@@ -267,6 +278,13 @@ export class Film {
     this.path = undefined;
   }
   private part = 1;
+  /** Tuvalin kendi ölçüsü ve tarayıcı çubukları açıkken görünen payı; kalite düşse de değişmez. */
+  get view() {
+    return { w: this.canvas.width, h: this.canvas.height };
+  }
+  get openShare() {
+    return this.open / this.H;
+  }
   private stage?: Surface;
   /** Sahnenin çizildiği yüzey; null: doğrudan tuval. */
   private base: WebGLFramebuffer | null = null;
@@ -327,7 +345,8 @@ export class Film {
   }
 
   /** Plakaya öbür dili kazır; eski yazı yumuşakça silinir. */
-  engrave(role: string) {
+  engrave(role: string, lang: Lang) {
+    this.story.tell(lang);
     if (role === this.opt.role) return;
     this.opt.role = role;
     this.etch(true);
@@ -351,6 +370,7 @@ export class Film {
     gl.deleteTexture(this.worn.id);
     Object.values(this.p).forEach((p) => gl.deleteProgram(p.id));
     gl.deleteBuffer(this.dustBuf);
+    this.story.destroy();
   }
 
   /** Isıtılmayı bekleyen anlar; önce gölgelendiriciler derlenince, sonra bütün görseller inince. */
@@ -465,7 +485,11 @@ export class Film {
       this.after.step(t, ms - this.last);
       this.end.step(t, ms - this.last);
       this.last = ms;
-      this.timed(t, () => this.present(t));
+      if (!this.asleep.length && this.p.letters.ready() && this.p.grains.ready()) this.story.prepare(t);
+      this.timed(t, () => {
+        this.present(t);
+        this.story.draw(t, ms);
+      });
       return;
     }
     // Hareketi azalt: duruşlar arasında zamanla yumuşak solma
@@ -480,7 +504,9 @@ export class Film {
       this.idea = this.awake(STILLS[i]) ? 1 : 0;
       this.time = 4;
       this.scene(STILLS[i]);
+      this.story.draw(STILLS[i], ms);
     };
+    if (!this.asleep.length && this.p.letters.ready() && this.p.grains.ready()) this.story.prepare(t);
     if (f >= 1) return draw(this.still.to);
     this.target();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -515,7 +541,7 @@ export class Film {
 
   /** O anki duruşta kendi kendine canlı kalan bir şey var mı? (ışık, toz) */
   alive(t: number) {
-    if (this.warming.length || this.now - this.wornAt < WORN) return true;
+    if (this.warming.length || this.now - this.wornAt < WORN || this.story.busy(this.now)) return true;
     if (this.opt.reduced) return this.fading;
     return t > 4.4 || (t > 1.25 && t < DROP_AT) || this.now - this.born < 2200;
   }
@@ -581,12 +607,16 @@ export class Film {
   }
   /** Küçük parçalar için çizimi kendi kutusuyla sınırlar. */
   box(cx: number, cy: number, w: number, h: number, draw: () => void) {
+    this.boxOn(this.W, this.H, cx, cy, w, h, draw);
+  }
+  /** W, H: çizilen yüzeyin ölçüsü. */
+  boxOn(W: number, H: number, cx: number, cy: number, w: number, h: number, draw: () => void) {
     const { gl } = this;
     if (gl.isEnabled(gl.SCISSOR_TEST)) return draw();
-    const x0 = clamp(Math.floor(cx - w / 2), 0, this.W);
-    const x1 = clamp(Math.ceil(cx + w / 2), 0, this.W);
-    const y0 = clamp(Math.floor(this.H - cy - h / 2), 0, this.H);
-    const y1 = clamp(Math.ceil(this.H - cy + h / 2), 0, this.H);
+    const x0 = clamp(Math.floor(cx - w / 2), 0, W);
+    const x1 = clamp(Math.ceil(cx + w / 2), 0, W);
+    const y0 = clamp(Math.floor(H - cy - h / 2), 0, H);
+    const y1 = clamp(Math.ceil(H - cy + h / 2), 0, H);
     if (x1 <= x0 || y1 <= y0) return;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, y0, x1 - x0, y1 - y0);
@@ -1176,7 +1206,7 @@ export class Film {
       const g = range(t, PRISM + 0.06, ROOM - 0.02);
       gl.uniform4f(p.u('uCloth'), 0, 0, 0, 0);
       BANDS.forEach((_, i) => {
-        const a = lerp(-0.6, 0.24, i / 5);
+        const a = lerp(FAN[0], FAN[1], i / 5);
         const len = cam.h * 0.72;
         draw(i, o, { x: o.x + Math.cos(a) * len, y: o.y + Math.sin(a) * len }, cam.h * 0.008, cam.h * 0.072, 1 - (1 - g) ** 1.7, 0.78, 0, cam.h);
       });
@@ -1229,6 +1259,21 @@ export class Film {
   private stopAt(t: number, i: number): Pt {
     const x = this.stops.at(i);
     return this.shopCam(t).at(x, beamTop(x) - CLEAR, 0.5);
+  }
+
+  /** Hikâye yazısının tozunun karıştığı yer: huzmenin içi, prizmanın renkleri ya da masadaki elma. Sahnenin pikseli. */
+  sink(to: 'beam' | 'fan' | 'apple', t: number): { a: Pt; b: Pt; wide: [number, number]; /** Yol boyunca konulan pay. */ part: [number, number]; tints: readonly (readonly number[])[] } {
+    if (to === 'apple') {
+      const { at, px } = this.after.fruit(t);
+      return { a: at, b: { x: at.x, y: at.y + 1 }, wide: [px * 0.3, px * 0.3], part: [0, 1], tints: [[1, 0.8, 0.55]] };
+    }
+    const cam = this.shopCam(t);
+    if (to === 'beam') return { a: this.along(cam, 0), b: this.along(cam, 1), wide: [WIDE[0] * cam.h, WIDE[1] * cam.h * 0.8], part: [0.3 * this.stops.light(t), this.stops.light(t)], tints: [[0.95, 0.94, 0.92]] };
+    const o = cam.at(LIGHT_E[0], LIGHT_E[1], LIGHT_E[2]);
+    const [up, down] = FAN;
+    const mid = (up + down) / 2;
+    const len = cam.h * 0.62;
+    return { a: o, b: { x: o.x + Math.cos(mid) * len, y: o.y + Math.sin(mid) * len }, wide: [cam.h * 0.008, Math.tan((down - up) / 2 + 0.05) * len], part: [0.25, 0.95], tints: BANDS.map((b) => b.light.map((c) => lerp(c, 1, 0.25))) };
   }
 
   /** Işığın içinde yüzen tozlar. */

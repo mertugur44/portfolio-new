@@ -988,3 +988,122 @@ void main(){
   if(a<=0.) discard;
   o = vec4(vC.rgb*a*vC.a, 0.);
 }`;
+
+/**
+ * Hikâye yazıları. ORDER: harfin bir noktasının kurulma ve çözülme sırası (0..1); hem harf hem zerre bunu kullanır,
+ * o yüzden zerre tam silinen noktadan kalkar. Çoğu yazı boyunca süpürme, biraz leke, biraz kum tanesi.
+ */
+const ORDER = `
+uniform vec4 uBox, uInk, uForm, uFade;
+uniform vec2 uGo;        // kurulma ve çözülme
+uniform float uEm, uAlpha;
+const float FLY = .62;   // bir zerrenin yolda geçirdiği pay
+const float ROOM = .06;
+float hash(ivec2 v){ uvec2 q = uvec2(v)*uvec2(1597334677u,3812015801u); uint n = (q.x^q.y)*1597334677u; return float(n>>8)/16777215.; }
+float soft(vec2 p){ vec2 i = floor(p), f = p-i; f = f*f*(3.-2.*f); ivec2 k = ivec2(i);
+  return mix(mix(hash(k),hash(k+ivec2(1,0)),f.x),mix(hash(k+ivec2(0,1)),hash(k+ivec2(1,1)),f.x),f.y); }
+float order(vec2 p, vec4 s){
+  vec2 u = clamp((p-uInk.xy)/uInk.zw, 0., 1.);
+  float k = dot(vec3(u, abs(2.*u.x-1.)), s.xyz)+s.w;
+  float blot = soft(p/uEm*3.1+7.)*.6+soft(p/uEm*8.3+31.)*.4;
+  float sand = hash(ivec2(floor(p/max(1.25,uEm*.017)))+97);
+  return clamp(k*.62+blot*.26+sand*.12, 0., 1.);
+}
+float built(){ return uGo.x*(1.+FLY+ROOM); }
+float loose(){ return uGo.y*(1.+FLY+ROOM); }
+`;
+
+export const LETTERS = HEAD + ORDER + `
+uniform sampler2D uText, uHaze;
+uniform float uShade;
+void main(){
+  vec2 p = P()-uBox.xy;
+  if(p.x<0.||p.y<0.||p.x>uBox.z||p.y>uBox.w) discard;
+  float on = 1.;
+  float air = 1.;
+  if(uGo.x<1.||uGo.y>0.){
+    float a = order(p,uForm)+FLY, b = order(p,uFade);
+    on = smoothstep(a, a+.03, built())*(1.-smoothstep(b, b+.03, loose()));
+    air = smoothstep(a-.12, a+.2, built())*(1.-smoothstep(b-.1, b+.2, loose()));
+    if(uGo.x>=1.) { on = 1.-smoothstep(b, b+.03, loose()); air = 1.-smoothstep(b-.02, b+.2, loose()); }
+  }
+  float ink = texture(uText, p/uBox.zw).r*on*uAlpha;
+  vec4 h = texture(uHaze, p/uBox.zw);
+  float dark = h.g*uShade*uAlpha;
+  dark = max(0., dark+(hash(ivec2(gl_FragCoord.xy))-.5)*.008*step(.004,dark));
+  // mürekkep: sıcak fildişi, baskıdaki gibi çok hafif oynar
+  vec3 c = vec3(.965,.895,.725)*(.965+.07*soft(p/uEm*5.));
+  vec3 glow = vec3(1.,.80,.50)*h.r*.17*air*uAlpha*(1.-ink);
+  o = vec4(c*ink+glow, 1.-(1.-dark)*(1.-ink));
+}`;
+
+export const GRAINS_VERT = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec2 aHome;
+layout(location=1) in vec4 aR;
+uniform vec2 uRes;
+uniform vec3 uCome, uLeave, uTint[6];
+uniform vec4 uRay, uWide;
+uniform float uDrawn, uPx;
+out vec4 vC;
+${ORDER}
+// Komşu zerreler birlikte kıvrılır: toz, dumanın içinde ince teller gibi akar.
+vec2 curl(vec2 p, float k, vec4 r){
+  vec2 q = p/uEm;
+  float a = (soft(q*1.1+vec2(k*1.5,3.))+soft(q*2.7+vec2(9.,k*2.1))*.5)*8.4;
+  float b = r.x*6.283;
+  return (vec2(cos(a),sin(a))*(.55+.5*r.y)+vec2(cos(b),sin(b))*.32*r.z)*uEm;
+}
+void main(){
+  float a = order(aHome,uForm), b = order(aHome,uFade);
+  float in1 = built(), out1 = loose();
+  vec2 u = clamp((aHome-uInk.xy)/uInk.zw, 0., 1.);
+  float side = 2.*u.x-1.; side = side/(abs(side)+.22)*1.2;
+  vec3 gold = mix(vec3(1.,.78,.43), vec3(1.,.91,.69), aR.w);
+  vec3 c = gold;
+  vec2 pos = aHome;
+  float on = 0.;
+  float big = 1.;
+  if(out1<=b){
+    // toplanış: uzaktan gelir, yavaşlayarak harfteki yerine konar ve harfe karışır
+    float k = (in1-a)/FLY;
+    if(k>0.){
+      float left = pow(1.-min(k,1.), 2.1);
+      vec2 way = uCome.xy*vec2(uCome.z>.5?side:1.,1.)*(.35+.95*aR.x);
+      pos = aHome-way*left+curl(aHome,left,aR)*left*1.25;
+      on = smoothstep(0.,.35,k)*(1.-smoothstep(1.,1.16,k));
+      big = mix(1.25,.9,min(k,1.));
+    }
+  } else {
+    float k = min((out1-b)/FLY, 1.);
+    float go = k*k*(1.7-.7*k);
+    vec2 way = uLeave.xy*vec2(uLeave.z>.5?side:1.,1.)*(.35+.95*aR.x);
+    vec2 to = aHome+way*go;
+    if(uDrawn>.5){
+      float s = mix(uWide.z,uWide.w,aR.x), off = aR.y*2.-1.;
+      vec2 d = uRay.zw-uRay.xy; float l = max(length(d),1e-3);
+      vec2 goal = uRay.xy+d*s+vec2(-d.y,d.x)/l*off*mix(uWide.x,uWide.y,s)-uBox.xy;
+      to = mix(aHome,goal,go);
+      c = mix(gold, uTint[int(clamp(floor(aR.y*6.),0.,5.))], smoothstep(.35,.95,go));
+    }
+    pos = to+curl(aHome,go,aR)*(uDrawn>.5?1.1*sin(3.1416*go):1.3*go);
+    on = smoothstep(0.,.05,k)*(1.-smoothstep(.5,1.,k));
+    big = mix(.95,1.2,k);
+  }
+  gl_Position = vec4((pos+uBox.xy)/uRes*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+  float size = max(1.7, (1.7+2.1*aR.z*aR.z*aR.z)*uPx*big);
+  gl_PointSize = size;
+  if(on<=.004) gl_Position = vec4(2.,2.,0.,1.);
+  vC = vec4(c, on*(.55+.45*aR.w)*uAlpha);
+}`;
+export const GRAINS_FRAG = `#version 300 es
+precision mediump float;
+in vec4 vC; out vec4 o;
+void main(){
+  vec2 q = gl_PointCoord*2.-1.;
+  float a = (exp(-dot(q,q)*2.4)-.09)*1.1*vC.a;
+  if(a<=0.) discard;
+  // açık bulutun üstünde de görünsün diye yarı örtücü
+  o = vec4(vC.rgb*a, a*.6);
+}`;

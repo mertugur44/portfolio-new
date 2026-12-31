@@ -17,6 +17,18 @@ export const META: { title: Text; description: Text } = {
   },
 };
 
+/** Sahnelerin üstünde altın tozundan toplanan kısa hikâye yazıları, filmdeki sırasıyla (yerleri lib/film/story.ts'te). */
+export const STORY = {
+  bulut: { tr: 'Dünyama hoş geldiniz.', en: 'Welcome to my world.' },
+  merak: { tr: 'Önce merak vardı.', en: 'First, there was curiosity.' },
+  an: { tr: 'Bir an yetti.', en: 'One moment was enough.' },
+  isik: { tr: 'Her şey böyle başladı.', en: 'This is how it all began.' },
+  renk: { tr: 'Sonra renklendi.', en: 'Then came the colour.' },
+  uzay: { tr: 'Ayaklar yerden kesildi.', en: 'Feet off the ground.' },
+  elma: { tr: 'Ya hiç olmasaydı?', en: 'What if none of it had happened?' },
+} satisfies Record<string, Text>;
+export type Tale = keyof typeof STORY;
+
 /** Işık yolundaki duraklar. */
 export interface Station {
   place: Text;

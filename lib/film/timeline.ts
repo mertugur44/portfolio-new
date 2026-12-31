@@ -1,5 +1,5 @@
-import type { Section } from '../content';
-import { clockPoints, screens, START, TOTAL } from './clock';
+import type { Section, Tale } from '../content';
+import { clockPoints, LONE, screens, SPACE, START, TOTAL } from './clock';
 import { glide, range, track, zoomTrack, type Track } from './math';
 
 /**
@@ -8,7 +8,7 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, etiket ve çerçeve ekrandan çıkar
  *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
  *  2.1 –  2.7  manzaranın tamamı
- *  2.7 –  3.2  (STAY) bir ekran boyunca çok yavaş yaklaşma; bulutlar çekilir, yapraklar kıpırdar, sağdaki gök boştur
+ *  2.7 –  3.2  (STAY) bir ekran boyunca çok yavaş yaklaşma; bulutlar çekilir, yapraklar kıpırdar, sağdaki gökte yazı okunur
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
  *  4.0 –  4.9  elma kameraya gelir, parlak noktası kepenkteki deliğe dönüşür (HOLE)
  *  5.0 – 10.5  beyaz ışık odada yelpaze gibi açılarak ilerler, üç durak
@@ -17,19 +17,22 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  * 11.6 – 14.6  altı ışık sırayla vurur, odayı onlar aydınlatır
  * 14.6 – 15.1  tuval okunur
  * 15.1 – 15.7  tuvale dalış, renkler yüzümüze patlar (BURST'te ekran tamamen boyadır)
- * 15.7 – 16.0  uzay: renkler dağılır, ilk gezegenin yanı başındayız
- * 16.0 – 19.0  gezegen turu: kamera hep geri gider; altı durak, her birinde tek gezegen ve tek yazı
- * 19.0 – 20.1  altısı birlikte, yazılarıyla
- * 20.0 – 21.1  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
- * 21.2 – 23.0  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır;
+ * 15.7 – 17.4  uzay: renkler dağılır, ilk gezegenin yanı başındayız; kamera çok ağır geri çekilirken hikâye yazısı okunur
+ * 17.4 – 20.4  gezegen turu: kamera hep geri gider; altı durak, her birinde tek gezegen ve tek yazı
+ * 20.4 – 21.5  altısı birlikte, yazılarıyla
+ * 21.4 – 22.5  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
+ * 22.6 – 24.4  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır;
  *              beş çerçeveli sertifika ekranın altından onlarla birlikte yükselir (certificates.ts)
- * 22.9 – 23.9  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
- * 23.8 – 24.6  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
- * 24.0 – 24.5  (ALONE) oda iyice loşlaşır, yıldız ışığı kıpırdamayan elmada toplanır
- * 24.3 – 25.1  elmanın içine giriş: yavaş başlar, girmeden oda boşalmıştır, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
- * 25.1 – 26.9  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
+ * 24.3 – 25.3  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
+ * 25.2 – 26.0  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
+ * 25.4 – 25.9  (ALONE) oda iyice loşlaşır, yıldız ışığı kıpırdamayan elmada toplanır
+ * 25.8 – 27.3  masada yalnız elma: son hikâye yazısı okunur, tozu elmaya gider
+ * 27.3 – 28.1  elmanın içine giriş: yavaş başlar, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 28.1 – 29.8  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
  *              çayır, bulutlar, Dünya, çerçeve, duvar aynı oranda küçülür; duvarda uzun ve yumuşak bir duruş
- * 27.0 – 27.5  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
+ * 29.9 – 30.5  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
+ *
+ * Yedi hikâye yazısının anları TALES'tedir; nasıl çizildikleri story.ts'te.
  */
 export { TOTAL };
 /** Tuval sahnesinin bittiği an. */
@@ -56,7 +59,7 @@ export const SWAP = 2.15;
 /** Elmanın daldan koptuğu ve başa değdiği an. */
 export const DROP_AT = 3.45;
 export const HIT = 3.95;
-/** Çayırın sakin sakin seyredildiği aralık. Ekranın soldan %55 – 95, üstten %20 – 65 arası boş göktür: yazı oraya gelecek. */
+/** Çayırın sakin sakin seyredildiği aralık. Ekranın soldan %55 – 95, üstten %20 – 65 arası boş göktür: yazı oradadır. */
 export const STAY: [number, number] = [2.7, 3.2];
 export const HOLE = 4.92;
 export const PRISM = 10.5;
@@ -77,14 +80,14 @@ export const READ = 0.42;
 export const DIVE = 15.1;
 export const BURST = 15.72;
 /** Gezegen turu: ilk durağın başladığı an ve her durağın süresi. Yazısı uzun olanda daha çok kaydırılır; sınırları clock.ts'te PACED'de de yazar. */
-export const TOUR = BURST + 0.28;
+export const TOUR = BURST + 0.28 + SPACE;
 export const STEP = 0.5;
 export const TOUR_END = TOUR + 6 * STEP;
 /** Renk tozunun her gezegene toplandığı aralık: ilki patlamanın içinden, ötekiler durağına gelirken. */
 export const GATHER = [0, 1, 2, 3, 4, 5].map((i): [number, number] => (i ? [TOUR + STEP * (i - 0.35), TOUR + STEP * (i + 0.45)] : [BURST + 0.02, BURST + 0.5]));
 /** Turdan sonra altı yazının birlikte yeniden belirdiği ve söndüğü an. */
 export const ALL_AT = TOUR_END + 0.04;
-export const SKILL_END = BURST + 4.4;
+export const SKILL_END = BURST + 4.4 + SPACE;
 /** Odanın kenarlardan kadraja girmeye başladığı an. */
 export const REVEAL = SKILL_END - 0.14;
 /** Sessizliğin bitip eşyaların titremeye başladığı an. Önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar kalkar. */
@@ -92,7 +95,7 @@ export const LIFT = REVEAL + 1.3;
 /** Masada yalnız elmanın kaldığı, odanın loşlaşıp ışığın onda toplandığı aralık. */
 export const ALONE: [number, number] = [LIFT + 2.75, LIFT + 3.2];
 /** Elmaya girişin başladığı an. */
-export const FALL_IN = LIFT + 3.07;
+export const FALL_IN = LIFT + 3.07 + LONE;
 /** Gözlem odası bölümünün bittiği an. */
 export const APPLE_END = FALL_IN + 0.8;
 const E = APPLE_END;
@@ -106,6 +109,19 @@ export const WALL_AT = E + 1.75;
 export const rewind = (t: number) => glide(range(t, E, WALL_AT), 0.18, 0.42);
 /** Etiketin sağ vidasının düştüğü an. */
 export const DROP = WALL_AT + 0.06;
+/**
+ * Hikâye yazıları: tozun toplanmaya başladığı, yazının tam olduğu, çözülmeye başladığı ve son zerrenin gittiği an.
+ * Tam olduğu süre en az 0,7 ekrandır; saat orada ağırlaşır (clock.ts, START).
+ */
+export const TALES: Record<Tale, [number, number, number, number]> = {
+  bulut: [1.64, 1.92, 2.25, 2.55],
+  merak: [2.72, 2.9, 3.134, 3.24],
+  an: [HIT, 4.09, 4.3, 4.43],
+  isik: [5.33, 5.49, 5.655, 5.715],
+  renk: [10.54, 10.68, 10.86, 10.98],
+  uzay: [BURST + 0.44, BURST + 0.7, BURST + 1.43, TOUR + 0.02],
+  elma: [LIFT + 3.18, LIFT + 3.46, LIFT + 4.3, FALL_IN],
+};
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
 export const STOP_FADE = 0.12;
@@ -114,7 +130,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, LIFT + 3.31, APPLE_END, HANG, E + 0.88, TOTAL];
+export const STILLS = [0, 1.3, 2.12, 3, 4.13, 5.58, 6.45, 7.87, 9.29, 10.78, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, BURST + 1, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, LIFT + 3.9, APPLE_END, HANG, E + 0.88, TOTAL];
 
 /** Menünün götürdüğü anlar: bölümün yazısının okunduğu ilk kare; projelerde altı rengin de açıldığı ve yazılarının okunduğu an. */
 export const TARGETS: Record<Section, number> = {
@@ -128,9 +144,12 @@ export const sectionAt = (t: number): Section | null =>
   t < HOLE ? null : t < ROOM ? 'deneyim' : t < BURST ? 'projeler' : t < APPLE_END ? 'yetenekler' : t < WALL_AT ? null : 'iletisim';
 
 const opening = track(START);
-/** Açılışta saatin t'yi gösterdiği kaydırma (ekran). Kamerası saate değil kaydırmaya bağlı olan yerler içindir. */
-const scrolledAt = (t: number) => {
-  let [a, b] = [0, START[START.length - 1][0]];
+/** Saatin t'yi gösterdiği kaydırma (ekran). Kamerası ya da yazısı saate değil kaydırmaya bağlı olan yerler içindir. */
+export const scrolledAt = (t: number) => {
+  const [end, last] = START[START.length - 1];
+  // sonrasında yazıların olduğu yerlerde bir birim bir ekrandır (clock.ts)
+  if (t >= last) return end + t - last;
+  let [a, b] = [0, end];
   for (let i = 0; i < 30; i++) {
     const m = (a + b) / 2;
     if (opening(m) < t) a = m;
@@ -141,7 +160,7 @@ const scrolledAt = (t: number) => {
 
 /**
  * Çayıra bakışta kameranın yolu (STAY'in başından elma kopana): noktaları kaydırma cinsindendir, saatin yavaşlayıp hızlanması
- * kameraya geçmez. İki ucunda açılışın kendi eğrisine (whole) aynı hızla bağlanır; elma düşerken kamera eskisi gibidir.
+ * kameraya geçmez. Ara noktalar clock.ts'teki kaydırmayla yazılır; yazı okunurken (3,21 – 3,92) kamera neredeyse durur. İki ucunda açılışın kendi eğrisine (whole) aynı hızla bağlanır; elma düşerken kamera eskisi gibidir.
  */
 const LOOK = [scrolledAt(STAY[0]), scrolledAt(DROP_AT)];
 const lingering = (whole: Track, make: typeof track, ...mid: [number, number][]): Track => {
@@ -176,12 +195,12 @@ export const T = {
 
   // Newton: önce resmin tamamı, sonra yavaşça yaklaşma
   // elma koptuktan sonra kamera artık dönmez, yalnız dala doğru pek az yaklaşır (Film.newtonCam)
-  newtonZ: lingering(zoomTrack([[2.1, 1.0], [2.7, 1.03], [DROP_AT, 1.5], [HIT, 1.58], [4.5, 1.72], [5.0, 1.86]]), zoomTrack, [2.8, 1.122], [3, 1.23], [3.15, 1.385]),
-  newtonX: lingering(track([[2.1, 0.5], [2.7, 0.497], [DROP_AT, 0.405], [HIT, 0.405]]), track, [2.8, 0.4943], [3, 0.47], [3.15, 0.4275]),
-  newtonY: lingering(track([[2.1, 0.5], [2.7, 0.501], [DROP_AT, 0.6], [HIT, 0.6]]), track, [2.8, 0.506], [3, 0.53], [3.15, 0.574]),
-  newtonZTall: lingering(zoomTrack([[2.1, 0.55], [2.7, 0.6], [DROP_AT, 0.95], [HIT, 1.0], [5.0, 1.15]]), zoomTrack, [2.8, 0.645], [3, 0.735], [3.15, 0.845]),
-  newtonXTall: lingering(track([[2.1, 0.58], [2.6, 0.51], [DROP_AT, 0.37], [HIT, 0.37]]), track, [2.8, 0.505], [3, 0.465], [3.15, 0.405]),
-  newtonYTall: lingering(track([[2.1, 0.3], [2.7, 0.35], [DROP_AT, 0.575], [HIT, 0.575]]), track, [2.8, 0.36], [3, 0.425], [3.15, 0.525]),
+  newtonZ: lingering(zoomTrack([[2.1, 1.0], [2.7, 1.03], [DROP_AT, 1.5], [HIT, 1.58], [4.5, 1.72], [5.0, 1.86]]), zoomTrack, [4, 1.122], [4.2, 1.23], [4.35, 1.385]),
+  newtonX: lingering(track([[2.1, 0.5], [2.7, 0.497], [DROP_AT, 0.405], [HIT, 0.405]]), track, [4, 0.4943], [4.2, 0.47], [4.35, 0.4275]),
+  newtonY: lingering(track([[2.1, 0.5], [2.7, 0.501], [DROP_AT, 0.6], [HIT, 0.6]]), track, [4, 0.506], [4.2, 0.53], [4.35, 0.574]),
+  newtonZTall: lingering(zoomTrack([[2.1, 0.55], [2.7, 0.6], [DROP_AT, 0.95], [HIT, 1.0], [5.0, 1.15]]), zoomTrack, [4, 0.645], [4.2, 0.735], [4.35, 0.845]),
+  newtonXTall: lingering(track([[2.1, 0.58], [2.6, 0.51], [DROP_AT, 0.37], [HIT, 0.37]]), track, [4, 0.505], [4.2, 0.465], [4.35, 0.405]),
+  newtonYTall: lingering(track([[2.1, 0.3], [2.7, 0.35], [DROP_AT, 0.575], [HIT, 0.575]]), track, [4, 0.36], [4.2, 0.425], [4.35, 0.525]),
   newtonDolly: track([[2.1, -0.06], [HIT, 0.14], [5.0, 0.2]]),
 
   // elma (ekran boyuna göre)

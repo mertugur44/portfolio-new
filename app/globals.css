@@ -546,6 +546,14 @@ body {
   font-family: var(--font-caslon), Georgia, serif;
   color: #f6ecdb;
 }
+.still-tale {
+  text-align: center;
+  text-wrap: balance;
+  font-family: var(--font-fell), Georgia, serif;
+  font-size: clamp(2rem, 5.4vw, 4.6rem);
+  line-height: 1.12;
+  color: #f4e3b9;
+}
 .still-name .contact {
   position: static;
   margin: 2.75rem 0 0.5rem;
