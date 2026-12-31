@@ -111,10 +111,10 @@ export const GLIDE = 0.15;
 /** Hareketi azalt açıkken gösterilen duruşlar. */
 export const STILLS = [0, 1.3, 2.95, 4.13, 5.5, 6.45, 7.87, 9.29, 10.8, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, FALL_IN - 0.05, APPLE_END, HANG, E + 0.88, TOTAL];
 
-/** Menünün götürdüğü anlar: bölümün yazısının okunmaya başladığı ilk kare. */
+/** Menünün götürdüğü anlar: bölümün yazısının okunduğu ilk kare; projelerde altı rengin de açıldığı ve yazılarının okunduğu an. */
 export const TARGETS: Record<Section, number> = {
   deneyim: STOPS[0][0] + STOP_FADE + 0.04,
-  projeler: HITS[0] + READ + 0.02,
+  projeler: HITS[5] + READ + 0.2,
   yetenekler: TOUR + STEP / 2,
   iletisim: TOTAL,
 };
