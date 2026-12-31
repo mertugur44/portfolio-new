@@ -1,9 +1,7 @@
 import type { Film, Mark } from './film';
 import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, DROP, DROP_AT, HANG, HIT, SWAP, T, WALL_AT } from './timeline';
+import { APPLE_END, DROP, HANG, HOME, HOVER, SWAP, T, WALL_AT } from './timeline';
 
-/** Elmanın geri takıldığı yer (çayır resminde): kalın dalın altı. */
-const HOOK: Pt = { x: 0.3325, y: 0.4812 };
 /** Plakanın enine göre yarısı ve sol vidasının kenardan payı (plaka boyu cinsinden; gölgelendiriciyle aynı). */
 const HALF = 1.75;
 const PIN = 0.2;
@@ -163,13 +161,21 @@ export class Finale {
     f.fill();
   }
 
+  /** Elmanın yükselişi (0..1): kendi temposuyla çıkar, kamera uzaklaşırken de sürer, yavaşlayarak yerine oturur. */
+  private rise(t: number) {
+    // hareketi azalt açıkken ara duruşta havada kalmaz
+    if (this.f.reduced) return t > HANG + 0.1 ? 1 : 0;
+    return ramp(t, HANG, HOME);
+  }
+
   /** Kabuktan geri çekiliş, havada asılı elma ve dalına dönüşü. */
   private meadow(t: number, u: number) {
     const { f } = this;
     const { W, H } = f;
-    const goal = f.fruit(u, HOOK);
+    const low = HOVER * (1 - this.rise(t));
+    const goal = f.fruit(u, low);
     if (t >= HANG) {
-      f.newton(u, { hook: HOOK, shake: range(u, 3.58, DROP_AT) * range(u, 3.05, 3.38) });
+      f.newton(u, { low, shake: f.reduced ? 0 : 0.7 * ramp(t, HOME - 0.2, HOME - 0.06) * (1 - ramp(t, HOME - 0.04, HOME + 0.1)) });
       this.leaves(t, u);
       return;
     }
@@ -181,21 +187,21 @@ export class Finale {
     const w = ramp(e, 0.35, 1);
     const at = { x: lerp(near.x, goal.at.x, w), y: lerp(near.y, goal.at.y, w) };
     // elma önde, çayır arkada: ikisi ayrı hızla uzaklaşır
-    f.newton(u, { zoom: (px / goal.px) ** 0.42, to: at, hook: HOOK, bare: true });
-    f.apple(at, px, 0, 1 - ramp(e, 0.5, 1), 0, 1, 0.25 * (1 - ramp(e, 0.1, 0.8)));
+    f.newton(u, { zoom: (px / goal.px) ** 0.42, to: at, low, bare: true });
+    f.apple(at, px, 0, 1 - ramp(e, 0.5, 1), 0, 1, 0.25 * (1 - ramp(e, 0.1, 0.8)), goal.kin * w);
   }
 
   /** Elmayla birlikte yerden dala dönen yaprak ve çimen kırıntıları. */
   private leaves(t: number, u: number) {
     const { f } = this;
     const { H, seeds, time } = f;
-    const on = ramp(t, HANG - 0.02, HANG + 0.08) * range(u, 3.1, 3.4);
+    const on = ramp(t, HANG - 0.02, HANG + 0.08) * range(u, 2.95, 3.3);
     if (on <= 0) return;
-    const k = range(u, HIT, 3.38);
+    const k = range(t, HANG, HOME - 0.08);
     for (let i = 0; i < 70; i++) {
       const q = i * 5;
       const go = clamp(k * 1.5 - seeds[q] * 0.5);
-      const a = f.meadowAt(u, 0.333 + (seeds[q + 1] - 0.5) * lerp(0.3, 0.15, go), lerp(0.93 - 0.12 * seeds[q + 2], 0.5 - 0.08 * seeds[q + 2], go ** 1.4));
+      const a = f.meadowAt(u, 0.333 + (seeds[q + 1] - 0.5) * lerp(0.3, 0.15, go), lerp(0.93 - 0.12 * seeds[q + 2], 0.44 - 0.08 * seeds[q + 2], go ** 1.4));
       const sway = Math.sin(go * 9 + i + time * 0.6) * H * 0.012;
       f.put(a.x + sway, a.y, (3 + 4.5 * seeds[q + 3]) * (H / 900), on * Math.sin(Math.PI * clamp(go, 0.04, 0.97)) * 0.85, i % 3 ? [0.62, 0.66, 0.3] : [0.86, 0.7, 0.36]);
     }

@@ -294,12 +294,13 @@ export const NEWTON = HEAD + PLANE + `
 uniform sampler2D uIdeaTex;
 uniform vec4 uIdeaRect;
 uniform float uIdea, uDim, uTall;
-uniform vec3 uShake;       // elma takılınca titreyen dal ucu: yer ve güç
+uniform vec3 uShake;       // elma koparken ve yerine otururken titreyen yapraklar: yer ve güç
+uniform float uOver;       // 1: yalnız elmanın önünde kalan yapraklar çizilir, elma altlarından sarkar
 void main(){
   vec2 u = deepUv(flatUv(P()));
   if(uShake.z>0.){
-    vec2 b = (u-uShake.xy-vec2(0.,.012))*vec2(16./9.,1.);
-    float near = uShake.z*exp(-dot(b,b)*190.)*smoothstep(-.10,.03,b.y+.03);
+    vec2 b = (u-uShake.xy+vec2(0.,.018))*vec2(16./9.,1.);
+    float near = uShake.z*exp(-dot(b,b)*420.)*(1.-smoothstep(.0,.045,b.y));
     u += near*vec2(.0024*sin(uTime*13.+b.x*60.+b.y*35.), .0030*sin(uTime*11.+b.x*75.));
   }
   vec3 c = beyond(u, u.y<.5?1.5:9.);
@@ -312,7 +313,8 @@ void main(){
   c *= 1.12;
   // dikey ekranda toprak, resim bitmeden gölgeye girer
   c *= 1.-uTall*.9*smoothstep(.905,1.02,u.y);
-  o = vec4(c*(1.-uDim),1.);
+  float leaf = uOver>.5 ? smoothstep(.13,.21,c.g)*smoothstep(-.03,.02,c.g-c.r)*(1.-smoothstep(uShake.y-.004,uShake.y+.002,u.y)) : 1.;
+  o = vec4(c*(1.-uDim),1.)*leaf;
 }`;
 
 /** Boyanmış bulut kümeleri ve ekranı bir anlığına dolduran bulut duvarı. */
@@ -368,6 +370,7 @@ export const APPLE = HEAD + `
 uniform sampler2D uApple, uDabs;
 uniform vec2 uCenter;
 uniform float uPx, uRot, uLight, uGloom, uAlpha, uMoon;
+uniform float uKin;        // ağaçtayken 1: rengi ve parlaması resimdeki öbür elmalarınkiyle bir olur, sapı görünür
 const vec2 MID = vec2(.5,.55);
 void main(){
   // s: ekrandaki duruşu, a: kabuğun dönmüş hali; dönüş gövdenin ortasındandır ki elma yalpalamasın
@@ -400,7 +403,18 @@ void main(){
   skin *= dark;
   // gözlemevinde ay ışığı yukarıdan vurur, altı masanın gölgesinde kalır
   skin *= mix(vec3(1.), mix(vec3(1.30,1.25,1.26), vec3(.34,.33,.44), smoothstep(.12,.98,s.y+(.5-s.x)*.22)), uMoon);
-  o = vec4(skin,t.a)*uAlpha;
+  float a1 = t.a;
+  if(uKin>0.){
+    vec2 k = (s-vec2(.685,.36))/vec2(.075,.095);
+    vec3 kin = mix(skin*vec3(1.20,1.75,1.05), vec3(1.86,.68,.36)*luma(skin)*1.42, .72)*mix(.84,1.12,smoothstep(.15,.75,s.x))+vec3(.006,.010,.002);
+    kin += vec3(.62,.50,.40)*exp(-pow(dot(k,k),1.5));
+    skin = mix(skin, kin, uKin);
+    float stem = (1.-smoothstep(.013,.030,abs(a.x-.5-.10*pow(.24-a.y,2.)*4.)))*(1.-smoothstep(.19,.24,a.y))*uKin;
+    skin = mix(skin, vec3(.17,.125,.055)*(1.-t.a*.5), stem);
+    a1 = max(a1, stem);
+    skin *= a1/max(t.a,a1);
+  }
+  o = vec4(skin,a1)*uAlpha;
 }`;
 
 

@@ -7,15 +7,17 @@ import { Weightless } from './weightless';
 import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { PLAQUE } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HANG, HIT, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, HOVER, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STILLS, STOPS, STOP_FADE, STOP_FROM, SWAP, T, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
 /** 4. resimdeki Newton'un, resmin tamamı içindeki yeri (build.py yazar). */
 const IDEA_RECT = [0.24516369, 0.5542328, 0.24330357, 0.38558201];
-/** Düşen elma: x, dalda durduğu y, başa değdiği y. */
+/** Düşen elma: x, yaprakların altında asılı durduğu y, başa değdiği y. Kapanışta da aynı yere döner. */
 const FRUIT = [0.33296, 0.3765, 0.5835];
+/** Boyu: başa değerken ve ağaçta, öbür elmalar kadarken. */
 const FRUIT_SIZE = 0.0246;
+const HUNG_SIZE = 0.0238;
 /** Elmanın düşerken attığı tam tur ve bunun daldan başa kadar olan payı. */
 const TURN = -2 * Math.PI;
 const FALLING = 0.75;
@@ -818,21 +820,18 @@ export class Film {
     return left > 0 ? TURN * (1 - (1 - FALLING) * left * left) : 0;
   }
 
-  /** Aynı turun tersi: geri sarmada elma başın üstünde dik durur, yükseldikçe döner, dala yine dik oturur. */
-  private unturn(t: number) {
-    const f = T.fall(t) / T.fall(T.back(HANG));
-    return f < 1 ? TURN * f * f : 0;
-  }
-
-  /** Dalındaki ya da düşmekte olan elma. hook: kapanışta takıldığı dal altı. */
-  fruit(t: number, hook?: Pt) {
+  /**
+   * Dalındaki, düşmekte ya da geri yükselmekte olan elma. low: kapanışta dalından ne kadar aşağıda (1 = başın üstü);
+   * verilmezse açılıştaki düşüş. Yükselirken aynı turu tersine atar: başın üstünde de ağaçta da dimdiktir.
+   */
+  fruit(t: number, low?: number) {
     const cam = this.newtonCam(t);
-    const f = T.fall(t);
-    const x = hook ? lerp(hook.x, FRUIT[0], ramp(f, 0.3, 1)) : FRUIT[0];
+    const q = low ?? T.fall(t) ** 2;
     return {
-      at: cam.at(x, lerp(hook?.y ?? FRUIT[1], FRUIT[2], f * f)),
-      px: FRUIT_SIZE * cam.h,
-      rot: hook ? this.unturn(t) : this.turn(t),
+      at: cam.at(FRUIT[0], lerp(FRUIT[1], FRUIT[2], q)),
+      px: lerp(HUNG_SIZE, FRUIT_SIZE, ramp(q, 0, 0.6)) * cam.h,
+      rot: low === undefined ? this.turn(t) : low < HOVER ? (TURN * low) / HOVER : 0,
+      kin: 1 - ramp(q, 0.1, 0.9),
     };
   }
   /** Çayırdaki bir yerin ekrandaki konumu. */
@@ -840,15 +839,12 @@ export class Film {
     return this.newtonCam(t).at(x, y);
   }
 
-  /**
-   * Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız;
-   * hook: elmanın takıldığı dal altı; shake: takılınca titreyen yapraklar.
-   */
-  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; hook?: Pt; shake?: number } = {}) {
+  /** Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız; low: elmanın yeri (fruit); shake: yaprakların titreyişi. */
+  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; low?: number; shake?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
     if (o.zoom && o.to) {
-      const y = lerp(o.hook?.y ?? FRUIT[1], FRUIT[2], T.fall(t) ** 2);
+      const y = lerp(FRUIT[1], FRUIT[2], o.low ?? T.fall(t) ** 2);
       cam.h *= o.zoom;
       cam.ax = o.to.x - (FRUIT[0] - cam.fx) * cam.h * ASPECT;
       cam.ay = o.to.y - (y - cam.fy) * cam.h;
@@ -860,15 +856,25 @@ export class Film {
     gl.uniform1f(p.u('uIdea'), this.idea);
     gl.uniform1f(p.u('uDim'), ramp(t, 4.35, 4.86));
     gl.uniform1f(p.u('uTall'), this.tall ? 1 : 0);
-    gl.uniform3f(p.u('uShake'), o.hook?.x ?? 0, o.hook?.y ?? 0, o.shake ?? 0);
+    // elma koparken yapraklar silkinir
+    const shake = o.shake ?? 0.8 * range(t, DROP_AT, DROP_AT + 0.05) * (1 - ramp(t, DROP_AT + 0.05, DROP_AT + 0.4));
+    gl.uniform3f(p.u('uShake'), FRUIT[0], FRUIT[1], shake);
+    gl.uniform1f(p.u('uOver'), 0);
     this.fill();
 
     if (t >= HIT || o.bare) return;
-    const a = this.fruit(t, o.hook);
-    this.apple(a.at, a.px, a.rot, 0, 0, 1);
+    const a = this.fruit(t, o.low);
+    this.apple(a.at, a.px, a.rot, 0, 0, 1, 0, a.kin);
+    if (a.kin < 0.8) return;
+    // önündeki yaprakların arasından sarkar
+    this.use('newton');
+    this.plane(p, 'newton', 'newtonDepth', cam);
+    this.bind(p, 'uIdeaTex', this.tex.idea, 3);
+    gl.uniform1f(p.u('uOver'), 1);
+    this.box(a.at.x, a.at.y, a.px * 1.3, a.px * 1.3, () => this.fill());
   }
 
-  apple(at: Pt, px: number, rot: number, light: number, gloom: number, alpha: number, moon = 0) {
+  apple(at: Pt, px: number, rot: number, light: number, gloom: number, alpha: number, moon = 0, kin = 0) {
     const { gl } = this;
     const p = this.use('apple');
     this.bind(p, 'uApple', this.tex.apple, 0);
@@ -880,6 +886,7 @@ export class Film {
     gl.uniform1f(p.u('uGloom'), gloom);
     gl.uniform1f(p.u('uAlpha'), alpha);
     gl.uniform1f(p.u('uMoon'), moon);
+    gl.uniform1f(p.u('uKin'), kin);
     this.box(at.x, at.y, px * 1.45, px * 1.45, () => this.fill());
   }
 

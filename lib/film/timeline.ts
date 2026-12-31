@@ -24,8 +24,8 @@ import { range, track, zoomTrack, type Track } from './math';
  * 22.5 – 23.1  (ALONE) masada yalnız elma kalır, oda loşlaşır, yıldız ışığı onda toplanır
  * 23.1 – 23.7  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
  * 23.7 – 24.1  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
- * 24.1 – 24.6  elma yukarı çıkar, dalın altına asılır; Newton kitabına döner
- * 24.6 – 25.4  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
+ * 24.1 – 24.8  elma kalın dalın önünden geçip yaprakların altındaki yerine çıkar; o yükselirken kamera uzaklaşmaya başlar
+ * 24.5 – 25.4  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
  * 25.4 – 26.1  müze kapalıdır: karanlık, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
  */
 export { TOTAL };
@@ -93,6 +93,10 @@ export const APPLE_END = FALL_IN + 0.52;
 /** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
 const E = APPLE_END;
 export const HANG = E + 0.45;
+/** Havada asılıyken dalından ne kadar aşağıda (1 = başa değdiği yer). */
+export const HOVER = 0.955;
+/** Elmanın yaprakların altındaki yerine oturduğu an: kamera uzaklaşmayı neredeyse bitirmiştir. */
+export const HOME = E + 1.1;
 /** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
 export const WALL_AT = E + 1.75;
 /** Plakanın sağ vidasının düştüğü an. */
