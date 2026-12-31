@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
 import { HEIGHT } from '@/lib/film/clock';
-import { clock, ROOM_END, sectionAt, shareAt, STILLS, T, TARGETS, TOTAL } from '@/lib/film/timeline';
+import { clock, onWall, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
@@ -54,7 +54,7 @@ const toEnd = () => {
 /** Klavyeyle bir projeye gelen kişi, tuvalin bütünüyle okunduğu yere götürülür. */
 const toCanvas = (e: { currentTarget: HTMLElement }) => {
   if (Number(e.currentTarget.closest<HTMLElement>('li')?.style.opacity) > 0.6) return;
-  const h = document.querySelector('main canvas')?.clientHeight || innerHeight;
+  const h = document.querySelector('canvas')?.clientHeight || innerHeight;
   scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
@@ -95,7 +95,9 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
   }, [lang]);
 
   useEffect(() => {
-    if (mode === 'stills') bar.current?.setAttribute('data-on', '');
+    if (mode !== 'stills') return;
+    bar.current?.setAttribute('data-on', '');
+    bar.current?.setAttribute('data-dark', '');
   }, [mode, bar]);
 
   useEffect(() => {
@@ -344,7 +346,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     };
 
     let here: Section | null = null;
-    let light = '';
+    let dark = false;
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
       leaping(ms);
@@ -369,11 +371,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (!film.ready(t)) return void (last = ms);
       const now = sectionAt(t);
       if (now !== here) onSection((here = now));
-      const lit = T.lamp(t).toFixed(2);
-      if (lit !== light) {
-        bar.current?.style.setProperty('--lamp', (light = lit));
-        bar.current?.style.setProperty('--cast', T.cast(t).toFixed(2));
-      }
+      if (dark === onWall(t)) bar.current?.toggleAttribute('data-dark', (dark = !dark));
 
       const e = 1 - Math.exp(-dt / 260);
       const px = ptr.x;

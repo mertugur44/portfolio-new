@@ -122,6 +122,9 @@ export const TARGETS: Record<Section, number> = {
 export const sectionAt = (t: number): Section | null =>
   t < HOLE ? null : t < ROOM ? 'deneyim' : t < BURST ? 'projeler' : t < APPLE_END ? 'yetenekler' : t < WALL_AT ? null : 'iletisim';
 
+/** Üstteki iki yazının arkasında aydınlık duvar mı var? Öbür her yer koyudur. */
+export const onWall = (t: number) => t < 0.24;
+
 export const T = {
   // çerçeve + Dünya
   earthZ: zoomTrack([[0, 1], [0.45, 1.1], [0.9, 1.34], [1.5, 2.2], [2.2, 3.9]]),
@@ -131,12 +134,6 @@ export const T = {
   hang: track([[0, 0], [0.45, 0.4], [1.25, 1]]),
   sweep: track([[0, -0.5], [0.95, 0.8]]),
   haze: track([[1.5, 0], [2.15, 0.75]]),
-
-  /** Üstteki iki plakaya sahnenin vurduğu ışık (1 = girişteki sergi ışığı) ve arkalarına düşürdükleri gölge. */
-  lamp: track([
-    [0.3, 1], [1.3, 0.84], [2.0, 0.8], [2.6, 0.56], [4.4, 0.54], [HOLE, 0.44], [PRISM, 0.48], [ROOM, 0.34], [12.4, 0.5], [ROOM_END, 0.6],
-    [BURST, 0.64], [16.6, 0.52], [REVEAL, 0.52], [LIFT, 0.56], [ALONE[1], 0.44], [HANG, 0.52], [E + 1.1, 0.56], [E + 1.3, 0.66], [WALL_AT - 0.1, 0.4]]),
-  cast: track([[0.3, 1], [1.1, 0.45], [E + 1.3, 0.45], [WALL_AT, 1]]),
 
   // bulutlar
   cloudZ: track([[1.25, 0], [1.72, 1.15], [2.0, 2.5], [2.32, 4.0], [2.75, 5.5], [3.25, 6.5]]),
