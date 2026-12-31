@@ -637,14 +637,14 @@ export class Film {
     this.fill();
   }
 
-  /** Tablonun duvardaki yeri. Plaka, çerçevenin altıyla görünen ekranın altı arasında ortalanır; yazısı keskin kalsın diye piksele oturtulur. */
+  /** Tablonun duvardaki yeri. Plaka, çerçevenin altından çerçeve boyunun %4,3'ü kadar aşağıdadır; yazısı keskin kalsın diye piksele oturtulur. */
   hanging() {
     const { W, tall, open } = this;
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
     const cy = open * 0.045 + h / 2;
     const ph = Math.round(Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.612);
-    return { w, h, cy, ph, py: Math.round((cy + h / 2 + open) / 2 - ph * 0.52) + ph / 2 };
+    return { w, h, cy, ph, py: Math.round(cy + h / 2 + h * 0.043) + ph / 2 };
   }
 
   /** Çerçevenin o anki büyüklüğü, duvardaki boyunun katı. */
