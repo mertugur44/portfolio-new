@@ -16,8 +16,10 @@ const IDEA_RECT = [0.24516369, 0.5542328, 0.24330357, 0.38558201];
 /** Düşen elma: x, yaprakların altında asılı durduğu y, başa değdiği y. Kapanışta da aynı yere döner. */
 const FRUIT = [0.33296, 0.3765, 0.5835];
 /** Boyu: başa değerken ve ağaçta, öbür elmalar kadarken. */
-const FRUIT_SIZE = 0.0246;
+export const FRUIT_SIZE = 0.0246;
 const HUNG_SIZE = 0.0238;
+/** Deliğe dönüşen elmanın son boyu, ekran boyuna göre. */
+const BIG = 1.75;
 /** Elmanın düşerken attığı tam tur ve bunun daldan başa kadar olan payı. */
 const TURN = -2 * Math.PI;
 const FALLING = 0.75;
@@ -616,7 +618,7 @@ export class Film {
     gl.clearColor(0.012, 0.01, 0.01, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    this.lean = t >= APPLE_END ? T.lean(t) : 0;
+    this.close = 0;
     if (t >= APPLE_END) this.end.draw(t);
     else if (t < SWAP) this.earth(t);
     else if (t < HOLE) this.newton(t);
@@ -780,10 +782,15 @@ export class Film {
 
   // ---------------------------------------------------------------- Newton
 
-  /** Kapanışta kameranın Newton'a fazladan yakınlığı (0..1). */
-  lean = 0;
+  /** Geri sarmada kameranın çayıra yakınlığı: 1 = resmin tamamı, 2 = iki kat yakın. 0: açılıştayız. */
+  close = 0;
+  /** Resmin tamamı göründüğünde çayırın boyu; geri sarmanın vardığı kadraj. */
+  get meadowH() {
+    return this.tall ? this.H * T.newtonZTall(SWAP) : this.cover * T.newtonZ(SWAP);
+  }
   private newtonCam(t: number) {
     const { W, H, tall } = this;
+    if (this.close > 0) return this.backCam(t);
     const zoom = tall ? T.newtonZTall : T.newtonZ;
     const h = (tall ? H : this.cover) * zoom(t);
     const dolly = T.newtonDolly(t);
@@ -797,16 +804,24 @@ export class Film {
     }
     const ax = W / 2;
     const ay = H / 2;
-    if (this.lean > 0) {
-      const mid = [FRUIT[0] + 0.02, 0.548];
-      const big = h * (1 + 0.42 * this.lean);
-      const sx = lerp(ax + (mid[0] - c.x) * h * ASPECT, W * 0.5, this.lean);
-      const sy = lerp(ay + (mid[1] - c.y) * h, H * 0.5, this.lean);
-      const bx = sx - (mid[0] - c.x) * big * ASPECT;
-      const by = sy - (mid[1] - c.y) * big;
-      return { fx: c.x, fy: c.y, ax: bx, ay: by, h: big, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: bx + (x - c.x) * big * ASPECT, y: by + (y - c.y) * big }) };
-    }
     return { fx: c.x, fy: c.y, ax, ay, h, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: ax + (x - c.x) * h * ASPECT, y: ay + (y - c.y) * h }) };
+  }
+
+  /** Geri sarmanın çayır kamerası: tek bir noktadan dümdüz uzaklaşır; yakınken elma ve Newton, sonunda resmin tamamı kadrajdadır. */
+  private backCam(t: number) {
+    const { W, H, tall, close } = this;
+    const full = this.meadowH;
+    const h = full * close;
+    const dolly = T.newtonDolly(t);
+    const end = tall ? { x: T.newtonXTall(SWAP), y: T.newtonYTall(SWAP) } : this.hold(T.newtonX(SWAP), T.newtonY(SWAP), full, T.newtonDolly(SWAP), 0.6);
+    // NEAR kat yakınken MID ekranın ortasındadır
+    const NEAR = 2.7;
+    const from = (mid: number, last: number) => (mid - last / NEAR) / (1 - 1 / NEAR);
+    const x0 = from(FRUIT[0] + 0.02, end.x);
+    const y0 = from(0.548, end.y);
+    const fx = x0 + (end.x - x0) / close;
+    const fy = y0 + (end.y - y0) / close;
+    return { fx, fy, ax: W / 2, ay: H / 2, h, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: W / 2 + (x - fx) * h * ASPECT, y: H / 2 + (y - fy) * h }) };
   }
 
   /**
@@ -838,13 +853,12 @@ export class Film {
     return this.newtonCam(t).at(x, y);
   }
 
-  /** Kapanış için ekler. zoom ve to: elma öndeyken çayırın büyüklüğü; bare: elmasız; low: elmanın yeri (fruit); shake: yaprakların titreyişi. */
-  newton(t: number, o: { zoom?: number; to?: Pt; bare?: boolean; low?: number; shake?: number } = {}) {
+  /** Kapanış için ekler. to: elma öndeyken ekrandaki yeri, çayır ona göre durur; bare: elmasız; low: elmanın yeri (fruit); shake: yaprakların titreyişi. */
+  newton(t: number, o: { to?: Pt; bare?: boolean; low?: number; shake?: number } = {}) {
     const { gl } = this;
     const cam = this.newtonCam(t);
-    if (o.zoom && o.to) {
+    if (o.to) {
       const y = lerp(FRUIT[1], FRUIT[2], o.low ?? T.fall(t) ** 2);
-      cam.h *= o.zoom;
       cam.ax = o.to.x - (FRUIT[0] - cam.fx) * cam.h * ASPECT;
       cam.ay = o.to.y - (y - cam.fy) * cam.h;
     }
@@ -895,8 +909,10 @@ export class Film {
     const from = this.newtonCam(t).at(FRUIT[0], FRUIT[2]);
     const start = FRUIT_SIZE * this.newtonCam(HIT).h;
     const unit = tall ? W * 1.5 : H;
-    const px = T.appleSize(t) * lerp(start / 0.042, unit, ramp(t, HIT, 4.45));
-    const near = range(px, start, T.appleSize(HOLE) * unit);
+    // büyüklük üstel artar: her eşit kaydırmada aynı oranda büyür
+    const grown = (u: number) => start * ((BIG * unit) / start) ** T.come(u);
+    const px = grown(t);
+    const near = range(px, start, grown(HOLE));
     // başa değince tek küçük sekme, sonra dosdoğru kameraya
     const up = range(t, HIT, 4.4);
     const hop = 6.75 * up * (1 - up) ** 2 * H * 0.055;
@@ -915,7 +931,7 @@ export class Film {
     const cam = this.shopCam(t);
     const f = this.flight(Math.min(t, HOLE));
     const at = t < HOLE ? { x: f.x + HILITE[0] * f.px, y: f.y + HILITE[1] * f.px } : cam.at(LIGHT_A[0], LIGHT_A[1], LIGHT_A[2]);
-    const px = T.appleSize(t) * (this.tall ? this.W * 1.5 : H);
+    const px = this.flight(t).px;
     const j = ramp(t, 4.7, 5.0);
     if (at.x < -H * 0.4) return;
     const p = this.use('glow');

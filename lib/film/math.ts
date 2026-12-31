@@ -50,6 +50,20 @@ export function zoomTrack(points: [number, number][]): Track {
   return (x) => Math.exp(t(x));
 }
 
+/**
+ * Tek nefeslik hareket: yavaş kalkar, sabit hızla akar, yumuşak durur. x: geçen süre, dönen: alınan yol (0..1).
+ * up, down: hızlanmanın ve yavaşlamanın süredeki payı. Büyütmenin logaritmasına uygulanınca her eşit kaydırma aynı oranda büyütür.
+ */
+export function glide(x: number, up: number, down: number): number {
+  const v = 1 / (1 - (up + down) / 2);
+  const rise = (k: number) => k * k * k * (1 - k / 2);
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  if (x < up) return v * up * rise(x / up);
+  if (x > 1 - down) return 1 - v * down * rise((1 - x) / down);
+  return v * (x - up / 2);
+}
+
 export type Pt = { x: number; y: number };
 
 /**

@@ -1,6 +1,6 @@
-import type { Film, Mark } from './film';
-import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, DROP, HANG, HOME, HOVER, SWAP, T, WALL_AT } from './timeline';
+import { FRUIT_SIZE, type Film, type Mark } from './film';
+import { clamp, lerp, ramp, range, smooth, type Pt } from './math';
+import { DROP, HANG, HOVER, rewind, SWAP, WALL_AT } from './timeline';
 
 /** Plakanın enine göre yarısı ve sol vidasının kenardan payı (plaka boyu cinsinden; gölgelendiriciyle aynı). */
 const HALF = 1.75;
@@ -9,6 +9,11 @@ const PIN = 0.2;
 /** Örtünün kesimi ve 15 numaralı görselde altındaki çerçeve; o görselin pikseli. sheet-*.webp bu kesimdir (build.py). */
 const SHEET = { x: 300, y: 185, w: 1432, h: 1077, right: 1703 };
 const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
+
+/** Çayırdan uzaklaşırken açılışın saati bu hızla geri akar; bulutlar SWAP'in iki yanında aynı hızda geçer. */
+const CLOUDY = 1.18;
+/** Elmanın dalına kalktığı aralık, resmin tamamına kalan yol olarak. */
+const RISE = [2.35, 0.62];
 
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
@@ -34,7 +39,38 @@ export class Finale {
 
   /** Newton'un başındaki aydınlanma: elma geri kalkınca kitabına döner. */
   awake(t: number) {
-    return T.back(t) > 3.9;
+    return t < WALL_AT && this.risen(this.way(t).left) < 0.06;
+  }
+
+  private road?: { key: string; meadow: number; all: number };
+  /**
+   * Geri sarmanın yolu: elmanın kabuğundan duvara kadar bütün uzaklaşma, büyütmenin logaritması olarak tek bir çizgidedir.
+   * Kamera bu çizgide tek hızla gider; önce çayır, bulutların içinde SWAP, sonra çerçeve aynı oranda küçülür.
+   * left: resmin tamamına kalan yol (eksi: çerçeveye geçildi). u: açılışın o yere denk düşen anı.
+   */
+  private way(t: number) {
+    const { f } = this;
+    const key = `${f.W} ${f.H}`;
+    if (this.road?.key !== key) {
+      const meadow = Math.log(f.after.last().px / (FRUIT_SIZE * f.meadowH));
+      this.road = { key, meadow, all: meadow + Math.log(f.zoomOf(SWAP)) };
+    }
+    const { meadow, all } = this.road;
+    const gone = all * rewind(t);
+    const left = meadow - gone;
+    if (left >= 0) return { left, u: Math.min(3.93, SWAP + left * CLOUDY) };
+    let [a, b] = [0, SWAP];
+    for (let i = 0; i < 30; i++) {
+      const m = (a + b) / 2;
+      if (Math.log(f.zoomOf(m)) < all - gone) a = m;
+      else b = m;
+    }
+    return { left, u: t >= WALL_AT ? 0 : Math.min(b, SWAP - 1e-6) };
+  }
+
+  /** Elmanın yükselişi, yolun neresinde olduğumuza göre (0..1). */
+  private risen(left: number) {
+    return range(-left, -RISE[0], -RISE[1]);
   }
 
   /**
@@ -121,8 +157,8 @@ export class Finale {
 
   draw(t: number) {
     const { f } = this;
-    const u = T.back(t);
-    if (u >= SWAP) this.meadow(t, u);
+    const { left, u } = this.way(t);
+    if (left >= 0) this.meadow(t, left, u);
     else {
       const s = this.shut(t);
       f.earth(u, s, () => this.sheet(u, s));
@@ -161,43 +197,38 @@ export class Finale {
     f.fill();
   }
 
-  /** Elmanın yükselişi (0..1): kendi temposuyla çıkar, kamera uzaklaşırken de sürer, yavaşlayarak yerine oturur. */
-  private rise(t: number) {
-    // hareketi azalt açıkken ara duruşta havada kalmaz
-    if (this.f.reduced) return t > HANG + 0.1 ? 1 : 0;
-    return ramp(t, HANG, HOME);
-  }
-
-  /** Kabuktan geri çekiliş, havada asılı elma ve dalına dönüşü. */
-  private meadow(t: number, u: number) {
+  /** Kabuktan geri çekiliş; elma küçülürken başın üstünden kalkar, dalın önünden geçip yaprakların altındaki yerine oturur. */
+  private meadow(t: number, left: number, u: number) {
     const { f } = this;
-    const { W, H } = f;
-    const low = HOVER * (1 - this.rise(t));
-    const goal = f.fruit(u, low);
-    if (t >= HANG) {
-      f.newton(u, { low, shake: f.reduced ? 0 : 0.7 * ramp(t, HOME - 0.2, HOME - 0.06) * (1 - ramp(t, HOME - 0.04, HOME + 0.1)) });
-      this.leaves(t, u);
-      return;
-    }
-    const from = f.after.last();
-    const e = ramp(t, APPLE_END, HANG - 0.02);
-    const px = Math.exp(lerp(Math.log(from.px), Math.log(goal.px), e));
-    const s = px / from.px;
-    const near: Pt = { x: W / 2 + (from.at.x - W / 2) * s, y: H / 2 + (from.at.y - H / 2) * s };
-    const w = ramp(e, 0.35, 1);
-    const at = { x: lerp(near.x, goal.at.x, w), y: lerp(near.y, goal.at.y, w) };
-    // elma önde, çayır arkada: ikisi ayrı hızla uzaklaşır
-    f.newton(u, { zoom: (px / goal.px) ** 0.42, to: at, low, bare: true });
-    f.apple(at, px, 0, 1 - ramp(e, 0.5, 1), 0, 1, 0.25 * (1 - ramp(e, 0.1, 0.8)), goal.kin * w);
+    const { W, H, reduced } = f;
+    const r = reduced ? (t > HANG + 0.1 ? 1 : 0) : this.risen(left);
+    const low = HOVER * (1 - smooth(r));
+    // elma bize yakınken çayırdan hızlı küçülür; dalına yaklaştıkça ikisi aynı düzleme oturur
+    const x = Math.max(0, left - 0.7);
+    const ahead = (0.65 * x * x) / (x + 0.5);
+    f.close = Math.exp(left - ahead);
+    if (ahead > 0) {
+      const from = f.after.last();
+      const goal = f.fruit(u, low);
+      const px = goal.px * Math.exp(ahead);
+      const s = px / from.px;
+      const w = 1 - ramp(left, 0.7, 3.6);
+      const at = {
+        x: lerp(W / 2 + (from.at.x - W / 2) * s, goal.at.x, w),
+        y: lerp(H / 2 + (from.at.y - H / 2) * s, goal.at.y, w),
+      };
+      f.newton(u, { to: at, low, bare: true });
+      f.apple(at, px, goal.rot, 1 - ramp(-left, -3.2, -1.6), 0, 1, 0.25 * (1 - ramp(-left, -4.4, -2.4)), goal.kin * w);
+    } else f.newton(u, { low, shake: reduced ? 0 : 0.7 * ramp(r, 0.8, 0.93) * (1 - ramp(-left, -0.68, -0.4)) });
+    if (!reduced) this.leaves(r, u);
   }
 
   /** Elmayla birlikte yerden dala dönen yaprak ve çimen kırıntıları. */
-  private leaves(t: number, u: number) {
+  private leaves(k: number, u: number) {
     const { f } = this;
     const { H, seeds, time } = f;
-    const on = ramp(t, HANG - 0.02, HANG + 0.08) * range(u, 2.95, 3.3);
+    const on = ramp(k, 0, 0.15) * (1 - ramp(k, 0.8, 1));
     if (on <= 0) return;
-    const k = range(t, HANG, HOME - 0.08);
     for (let i = 0; i < 70; i++) {
       const q = i * 5;
       const go = clamp(k * 1.5 - seeds[q] * 0.5);

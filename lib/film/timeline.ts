@@ -1,11 +1,11 @@
 import type { Section } from '../content';
 import { clockPoints, screens, TOTAL } from './clock';
-import { range, track, zoomTrack, type Track } from './math';
+import { glide, range, track, zoomTrack, type Track } from './math';
 
 /**
  * Filmin saati. Kaydırmanın bu saate nasıl çevrildiği clock.ts'tedir.
  *
- *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, plaka ve çerçeve ekrandan çıkar
+ *  0.0 –  0.9  müze duvarındaki tablo büyür; duvar, etiket ve çerçeve ekrandan çıkar
  *  0.9 –  2.1  İngiltere'ye dalış, bulutlar (SWAP'te ekran tamamen buluttur)
  *  2.1 –  3.2  manzaranın tamamı
  *  3.2 –  4.0  yaklaşma, elma düşer (HIT)
@@ -21,12 +21,11 @@ import { range, track, zoomTrack, type Track } from './math';
  * 19.0 – 20.1  altısı birlikte, yazılarıyla
  * 20.0 – 21.1  gökyüzünün, açık kubbeli bir gözlem odasından göründüğü anlaşılır
  * 21.2 – 22.9  (LIFT) her şey titrer; önce kâğıtlar ve tüy, sonra masadakiler, en son ağırlar havalanır
- * 22.5 – 23.1  (ALONE) masada yalnız elma kalır, oda loşlaşır, yıldız ışığı onda toplanır
- * 23.1 – 23.7  elmanın içine giriş (APPLE_END'de ekran elmanın kırmızı kabuğudur)
- * 23.7 – 24.1  kabuktan geri çekiliş; elma Newton'un başının üstünde asılı (HANG)
- * 24.1 – 24.8  elma kalın dalın önünden geçip yaprakların altındaki yerine çıkar; o yükselirken kamera uzaklaşmaya başlar
- * 24.5 – 25.4  açılışın tersi: ağaç, bulutlar, Dünya, çerçeve, duvar (T.back filmi geri okur)
- * 25.4 – 26.1  müze kapalıdır: karanlık, örtülü tablo; plakanın vidası düşer, plaka dik sarkar, arkasındaki logolar yanar
+ * 22.6 – 22.9  (ALONE) masada yalnız elma kalır, oda loşlaşır, yıldız ışığı onda toplanır
+ * 22.9 – 23.7  elmanın içine giriş: yavaş başlar, aynı oranda büyür, yumuşar (APPLE_END'de ekran elmanın kırmızı kabuğudur)
+ * 23.7 – 25.5  geri sarma, tek hareket (rewind): kabuktan geri çekiliş, elmanın başın üstünden dalına kalkışı,
+ *              çayır, bulutlar, Dünya, çerçeve, duvar aynı oranda küçülür; duvarda uzun ve yumuşak bir duruş
+ * 25.6 – 26.1  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
  */
 export { TOTAL };
 /** Tuval sahnesinin bittiği an. */
@@ -87,20 +86,20 @@ export const LIFT = REVEAL + 1.3;
 /** Masada yalnız elmanın kaldığı, odanın loşlaşıp ışığın onda toplandığı aralık. */
 export const ALONE: [number, number] = [LIFT + 1.3, LIFT + 1.62];
 /** Elmaya girişin başladığı an. */
-export const FALL_IN = LIFT + 1.95;
+export const FALL_IN = LIFT + 1.67;
 /** Gözlem odası bölümünün bittiği an. */
-export const APPLE_END = FALL_IN + 0.52;
-/** Elmanın havada asılı kaldığı an; sonra zaman geri akar. */
+export const APPLE_END = FALL_IN + 0.8;
 const E = APPLE_END;
-export const HANG = E + 0.45;
+/** Hareketi azalt açıkken gösterilen duruş: elma Newton'un başının üstünde asılı. */
+export const HANG = E + 0.57;
 /** Havada asılıyken dalından ne kadar aşağıda (1 = başa değdiği yer). */
 export const HOVER = 0.955;
-/** Elmanın yaprakların altındaki yerine oturduğu an: kamera uzaklaşmayı neredeyse bitirmiştir. */
-export const HOME = E + 1.1;
-/** Geri sarmanın müze duvarında durduğu an: elmadan çıkıştan buraya 1,75 ekran sürer. */
+/** Geri sarmanın müze duvarında durduğu an. */
 export const WALL_AT = E + 1.75;
-/** Plakanın sağ vidasının düştüğü an. */
-export const DROP = WALL_AT + 0.14;
+/** Elmadan duvara alınan yol (0..1): tek hareket, duvarda uzun ve yumuşak bir duruş. Yolun ne gösterdiği finale.ts'tedir. */
+export const rewind = (t: number) => glide(range(t, E, WALL_AT), 0.18, 0.42);
+/** Etiketin sağ vidasının düştüğü an. */
+export const DROP = WALL_AT + 0.06;
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
 export const STOP_FADE = 0.12;
@@ -154,12 +153,12 @@ export const T = {
 
   // elma (ekran boyuna göre)
   fall: track([[DROP_AT, 0], [HIT, 1]]),
-  // önce sekme ve dönüşün sonu, sonra kameraya geliş
-  appleSize: zoomTrack([[HIT, 0.042], [4.1, 0.048], [4.24, 0.105], [4.45, 0.4], [4.7, 0.98], [HOLE, 1.55], [5.15, 1.95]]),
+  /** Başa değen elmanın kameraya gelişi (0..1): sekerken yavaş kalkar, düzgün büyür, deliğe dönüşürken yumuşar. */
+  come: (t: number) => glide(range(t, HIT, 5.12), 0.42, 0.34),
 
   // atölye (1 = resmin boyu ekranı kaplar)
-  shopZ: zoomTrack([[4.7, 3.1], [HOLE, 2.7], [5.25, 1.95], [STOPS[0][0], 1.4], [STOPS[2][1], 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
-  shopZTall: zoomTrack([[4.7, 2.6], [HOLE, 2.2], [5.25, 1.5], [STOPS[0][0], 1.07], [STOPS[2][1], 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
+  shopZ: zoomTrack([[4.7, 2.7], [4.9, 2.69], [5.1, 2.45], [5.3, 1.97], [5.55, 1.55], [STOPS[0][0], 1.4], [STOPS[2][1], 1.4], [PRISM, 1.34], [ROOM, 1.32]]),
+  shopZTall: zoomTrack([[4.7, 2.2], [4.9, 2.19], [5.1, 1.97], [5.3, 1.55], [5.55, 1.2], [STOPS[0][0], 1.07], [STOPS[2][1], 1.07], [PRISM, 1.03], [ROOM, 1.02]]),
 
   // tuval
   roomZ: zoomTrack([[ROOM, 0.96], [ROOM_END, 1.05], [BURST, 1.081]]),
@@ -172,13 +171,6 @@ export const T = {
   skyZ: zoomTrack([[BURST, 1.4], [TOUR_END, 1.13], [REVEAL, 1.0], [FALL_IN, 0.99]]),
   /** Oda, son duruşuna göre kaç kat yakında: önce kubbenin dibindeyiz, geri çekiliriz. */
   obsBack: zoomTrack([[REVEAL, 17], [REVEAL + 0.26, 7], [REVEAL + 0.55, 2.5], [REVEAL + 0.82, 1.3], [REVEAL + 1.1, 1.02], [FALL_IN, 1]]),
-  obsZ: zoomTrack([[LIFT, 1], [FALL_IN, 1.03], [FALL_IN + 0.24, 1.9], [FALL_IN + 0.42, 9], [APPLE_END, 50]]),
-
-  /** Elma yükselirken kamera Newton'la dala yakın durur; geri sarma başlayınca bırakır. */
-  lean: track([[APPLE_END, 1], [E + 0.76, 1], [E + 1.06, 0], [E + 1.3, 0]]),
-  /** Son bölümde filmin okunduğu eski an: elmanın başa değdiği yerden açılışa kadar geriye. */
-  back: track([
-    [APPLE_END, 3.935], [HANG, 3.928], [E + 0.55, 3.82], [E + 0.66, 3.64], [E + 0.78, DROP_AT], [E + 0.89, 3.32],
-    // buradan sonrası tek nefes: yavaş kalkar, ortada sabit hızla akar, duvarda yumuşak durur
-    [E + 1.0, 3.06], [E + 1.12, 2.62], [E + 1.24, 2.12], [E + 1.36, 1.6], [E + 1.48, 1.08], [E + 1.59, 0.6], [E + 1.68, 0.24], [WALL_AT, 0]]),
+  /** Masadaki elmaya yaklaşma: yavaş başlar, düzgün hızlanır, kabuğun içine yumuşakça girer. */
+  obsZ: (t: number) => (1 + 0.03 * range(t, LIFT, FALL_IN)) * 36 ** glide(range(t, FALL_IN, APPLE_END), 0.42, 0.3),
 };

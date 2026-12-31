@@ -12,18 +12,22 @@ const START: [number, number][] = [
   [1.88, 2.6],
   [1.97, 2.7],
   [2.306, 3.45],
-  [3.694, 5],
-  [4.1275, 5.6],
-  [7.379, 10.1],
-  [7.668, 10.5],
-  [8.348, 11.2],
-  [8.528, 11.56],
+  // elma başa değdikten sonra: kameraya geliş uzundur ki ağır ağır büyüsün
+  [2.675, 3.95],
+  [2.8, 4.073],
+  [3.85, 4.915],
+  [3.939, 5],
+  [4.3725, 5.6],
+  [7.624, 10.1],
+  [7.913, 10.5],
+  [8.593, 11.2],
+  [8.773, 11.56],
   // altı ışık eşit aralıkla vurur, saat bu bölümde hiç hız değiştirmez
-  [11.0, 14.457],
-  [11.122, 14.6],
-  [12.156, 15.72],
+  [11.245, 14.457],
+  [11.367, 14.6],
+  [12.401, 15.72],
 ];
-const BURST_AT = 12.156;
+const BURST_AT = 12.401;
 
 /**
  * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Dışındakiler buradadır.
@@ -46,8 +50,8 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   { from: 20.12, to: 20.85, rate: 1.16 },
   // oda yerinde, eşyalar henüz kalkmamış
   { from: 21.08, to: 21.5, rate: 0.72 },
-  // geri sarma: çayırdan duvara
-  { from: 24.68, to: 25.42, rate: 1.28 },
+  // elmanın içine giriş, sonra elmadan duvara geri sarma: hız hep aynı, eğrisini timeline.ts verir
+  { from: 22.95, to: 25.5, rate: 1.36 },
   // plaka düştükten sonra kaydıracak bir şey kalmaz
   { from: 25.66, to: TOTAL, rate: 0.6 },
 ];

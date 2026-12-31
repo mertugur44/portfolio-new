@@ -77,7 +77,7 @@ export class Weightless {
       const planet = i < PLANETS.length;
       let ax = -1.5 * push[q] - 1.7 * push[q + 2];
       let ay = -1.5 * push[q + 1] - 1.7 * push[q + 3];
-      if (hand.on && (planet ? t > TOUR : t > LIFT + 0.4) && t < FALL_IN + 0.2) {
+      if (hand.on && (planet ? t > TOUR : t > LIFT + 0.4) && t < FALL_IN + 0.3) {
         const b = planet ? this.planet(t, i) : this.thing(t, i - PLANETS.length);
         if (b) {
           const dx = b.x - hand.x;
@@ -104,7 +104,8 @@ export class Weightless {
     const back = T.obsBack(t);
     const base = Math.max(H, W / ASPECT) * (tall ? 1 : 1.015);
     const h = base * back * T.obsZ(t);
-    const into = ramp(t, FALL_IN - 0.05, FALL_IN + 0.42);
+    // elma büyüdükçe ortaya yürür: ekrandaki uzaklığı da aynı oranda küçülür
+    const into = 1 - (T.obsZ(t) / T.obsZ(Math.min(t, FALL_IN))) ** -1.6;
     const skin = this.skin();
     // geri çekilirken kubbe ortada durur, sonra resmin üst kenarı ekranın üstüne oturur
     const k = (base * back) / H;
@@ -229,7 +230,7 @@ export class Weightless {
     const out = Math.hypot(fx - 0.5, fy - 0.6) || 1;
     fx += ((fx - 0.5) / out) * 0.018 * on;
     fy += ((fy - 0.6) / out) * 0.03 * on - 0.012 * on;
-    const away = g.sky ? ramp(t, b - 0.12, Math.min(b + 0.75, FALL_IN + 0.05)) : 0;
+    const away = g.sky ? ramp(t, b - 0.12, Math.min(b + 0.75, FALL_IN + 0.33)) : 0;
     if (g.sky) {
       const [sx, sy, ss] = g.sky[tall ? 1 : 0];
       fx = lerp(fx, sx, away);
@@ -407,7 +408,7 @@ export class Weightless {
     const b = this.thing(t, i);
     if (!b) return;
     const h = clamp((b.foot.y - b.y - b.size / 2) / (f.H * 0.55));
-    const a = (1 - h) ** 1.2 * b.alpha * (1 - ramp(t, FALL_IN, FALL_IN + 0.2));
+    const a = (1 - h) ** 1.2 * b.alpha * (1 - ramp(t, FALL_IN + 0.1, FALL_IN + 0.4));
     if (a <= 0.01) return;
     const p = f.use('shade');
     const w = b.foot.w * lerp(1, 0.45, h);
@@ -426,7 +427,7 @@ export class Weightless {
     const { f } = this;
     const cam = this.cam(t);
     const at = cam.at(APPLE.x, APPLE.base + (0.5 - APPLE.foot) * APPLE.size);
-    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 0.8 + 0.1 * this.hush(t) - 0.7 * ramp(t, FALL_IN + 0.2, APPLE_END - 0.08));
+    f.apple(at, APPLE.size * cam.h, 0, 1, 0, 1, 0.8 + 0.1 * this.hush(t) - 0.7 * ramp(t, FALL_IN + 0.35, APPLE_END - 0.08));
   }
 
   private drawThing(t: number, i: number) {
@@ -651,7 +652,7 @@ export class Weightless {
       }
       f.dots();
     }
-    const on = ramp(t, REVEAL + 0.55, LIFT) * (1 - ramp(t, FALL_IN + 0.35, FALL_IN + 0.5));
+    const on = ramp(t, REVEAL + 0.55, LIFT) * (1 - ramp(t, FALL_IN + 0.42, FALL_IN + 0.66));
     if (on <= 0) return;
     const cam = this.cam(t);
     for (let i = 0; i < 220; i++) {

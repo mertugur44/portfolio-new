@@ -55,7 +55,7 @@ const DEFS: Record<TexName, Def> = {
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 25.3], earth: [0.5, 25.3], sheet: [24.8], dabs: [0], strokes: [0],
+  frame: [0, 25], earth: [0.5, 24.8], sheet: [24.8], dabs: [0], strokes: [4.9],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
   newton: [3.2, 24], newtonDepth: [3.2, 24], idea: [4, 23.9], apple: [3.5, 20.8, 23.8],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
