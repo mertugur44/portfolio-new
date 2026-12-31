@@ -54,7 +54,7 @@ const toEnd = () => {
 /** Klavyeyle bir projeye gelen kişi, tuvalin bütünüyle okunduğu yere götürülür. */
 const toCanvas = (e: { currentTarget: HTMLElement }) => {
   if (Number(e.currentTarget.closest<HTMLElement>('li')?.style.opacity) > 0.6) return;
-  const h = document.querySelector('canvas')?.clientHeight || innerHeight;
+  const h = document.querySelector('main canvas')?.clientHeight || innerHeight;
   scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * shareAt(ROOM_END, h));
 };
 
