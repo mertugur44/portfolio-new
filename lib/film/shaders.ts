@@ -406,7 +406,7 @@ void main(){
   float a1 = t.a;
   if(uKin>0.){
     vec2 k = (s-vec2(.685,.36))/vec2(.075,.095);
-    vec3 kin = mix(skin*vec3(1.20,1.75,1.05), vec3(1.86,.68,.36)*luma(skin)*1.42, .72)*mix(.84,1.12,smoothstep(.15,.75,s.x))+vec3(.006,.010,.002);
+    vec3 kin = mix(skin*vec3(1.20,1.75,1.05), vec3(1.93,.58,.31)*luma(skin)*1.42, .72)*mix(.84,1.12,smoothstep(.15,.75,s.x))+vec3(.006,.010,.002);
     kin += vec3(.62,.50,.40)*exp(-pow(dot(k,k),1.5));
     skin = mix(skin, kin, uKin);
     float stem = (1.-smoothstep(.013,.030,abs(a.x-.5-.10*pow(.24-a.y,2.)*4.)))*(1.-smoothstep(.19,.24,a.y))*uKin;
