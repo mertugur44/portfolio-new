@@ -326,7 +326,7 @@ body {
   position: absolute;
   transform: translateX(-50%);
   width: max-content;
-  max-width: calc(var(--w, 20rem) * 1.04);
+  max-width: calc(var(--w, 20rem) * 1.08);
   font-family: var(--font-caslon), Georgia, serif;
   font-size: clamp(0.78rem, 0.44rem + 0.48vw, 1.2rem);
   line-height: 1.18;

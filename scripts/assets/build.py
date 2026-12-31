@@ -520,16 +520,68 @@ def job_sheet():
     save(out, 'sheet-s', (760, 572), 84)
 
 
+def rail(img, to, end):
+    """Cercevenin iki kosesi arasindaki kenari (yatay) 'to' piksele getirir. Agac gerilmez: soldan ve sagdan alinan iki parca,
+    en az gorunen yerden (en ucuz dikis) birlesir; koselere (end) dokunulmaz.
+    Isigin kenar boyunca degisimi dokudan ayrilir ve yeni boya yayilir ki dikisin iki yani ayni aydinlikta olsun."""
+    h, w = img.shape[:2]
+    light = cv2.GaussianBlur(img, (0, 0), sigmaX=38, sigmaY=0.6, borderType=cv2.BORDER_REPLICATE)[..., :3] + 6
+    img = np.dstack([(img[..., :3] + 6) / light * 128, img[..., 3:]]).astype(np.float32)
+    x = np.arange(to, dtype=np.float32)
+    at = np.interp(x, [0, end, to - end, to - 1], [0, end, w - end, w - 1]).astype(np.float32)
+    # koselerden ortaya geciste isigin egimi kirilmasin
+    at = np.where((x > end) & (x < to - end), cv2.GaussianBlur(at[None], (0, 0), 12, borderType=cv2.BORDER_REPLICATE)[0], at)
+    light = cv2.remap(light, np.tile(at, (h, 1)).astype(np.float32), np.repeat(np.arange(h, dtype=np.float32)[:, None], to, 1), cv2.INTER_LINEAR)
+    both = min(w, to) if to <= w else 2 * w - to
+    lap = min(both - 2 * end, 220)
+    if lap < 24:
+        raise ValueError(f'kenar cok uzuyor: {w} -> {to}')
+    x0 = (to - lap) // 2
+    left, right = img[:, x0:x0 + lap], img[:, w - to + x0:w - to + x0 + lap]
+    cost = np.abs(cv2.GaussianBlur(left, (0, 0), 2) - cv2.GaussianBlur(right, (0, 0), 2)).sum(2)
+    # dikis yukaridan asagi, her satirda en cok bir piksel kayar
+    sums = cost.copy()
+    for y in range(1, h):
+        up = np.pad(sums[y - 1], 1, constant_values=1e9)
+        sums[y] += np.minimum(np.minimum(up[:-2], up[1:-1]), up[2:])
+    seam = np.zeros(h, int)
+    seam[-1] = 6 + sums[-1, 6:-6].argmin()
+    for y in range(h - 2, -1, -1):
+        lo = max(6, seam[y + 1] - 1)
+        seam[y] = lo + sums[y, lo:min(lap - 6, seam[y + 1] + 2)].argmin()
+    k = np.clip((np.arange(lap)[None] - seam[:, None]) / 8 + 0.5, 0, 1)[..., None]
+    out = np.hstack([img[:, :x0], left * (1 - k) + right * k, img[:, w - to + x0 + lap:]]).astype(np.float32)
+    out[..., :3] = out[..., :3] / 128 * light - 6
+    return out
+
+
+def refit(img, w, h, end):
+    """Cerceveyi w x h yapar; koseler oldugu gibi kalir, yalniz aradaki duz kenarlar uzar ya da kisalir."""
+    top, low = rail(img[:end], w, end), rail(img[-end:], w, end)
+    side = lambda a: rail(a.transpose(1, 0, 2), h, end).transpose(1, 0, 2)
+    lft, rgt = side(img[:, :end]), side(img[:, -end:])
+    out = np.zeros((h, w, img.shape[2]), np.float32)
+    out[end:-end, :end], out[end:-end, -end:] = lft[end:-end], rgt[end:-end]
+    out[:end], out[-end:] = top, low
+    return out
+
+
 def job_certificates():
-    """20-sertifika-cerceve: bes cerceve, icinde sertifikalar (pdf.ps1 ciktisi). Hepsi tek dokuda; kutulari certificates.ts'tedir."""
+    """20-sertifika-cerceve: bes cerceve, icinde sertifikalar (pdf.ps1 ciktisi). Hepsi tek dokuda; kutulari certificates.ts'tedir.
+    Cercevenin acikligi belgenin oranina birebir uydurulur; belge dort kenara oturur."""
     a = load('20-sertifika-cerceve.jpeg').astype(np.float32)
     # onizlemede cercevelerin kutusu; ceyrek donus dikey belge icindir
     shots = {'ibm': (948, 786, 1629, 1306, 0), 'oracle': (146, 146, 826, 666, 0), 'cisco': (1751, 786, 2431, 1304, 0),
              'sap': (951, 148, 1625, 664, 1), 'hp': (146, 786, 826, 1306, 0)}
+    # belgenin kendi tasariminin disinda kalan bos kagit: soldan, ustten, sagdan, alttan (piksel)
+    blank = {'ibm': (0, 0, 0, 86), 'oracle': (132, 115, 132, 118), 'cisco': (44, 44, 42, 48), 'sap': (0, 0, 0, 57), 'hp': (0, 0, 0, 0)}
     # dokudaki yeri: sol ust kose ve en
-    LW, LH, GAP = 704, 538, 12
-    seats = {'ibm': (GAP, GAP), 'oracle': (2 * GAP + LW, GAP), 'cisco': (3 * GAP + 2 * LW, GAP), 'hp': (GAP, 2 * GAP + LH), 'sap': (2 * GAP + LW, 2 * GAP + LH)}
-    sheet = np.zeros((2 * GAP + LH + 740 + GAP, 4 * GAP + 3 * LW, 4), np.float32)
+    LW, GAP = 704, 12
+    # cercevenin kalinligi, asil gorseldekine oran (en LW iken); kose parcasi asil gorselin pikselidir
+    THIN, END = 0.74, 118
+    row = 2 * GAP + 576
+    seats = {'ibm': (GAP, GAP), 'oracle': (2 * GAP + LW, GAP), 'cisco': (3 * GAP + 2 * LW, GAP), 'hp': (GAP, row), 'sap': (2 * GAP + LW, row)}
+    sheet = np.zeros((row + 776 + GAP, 4 * GAP + 3 * LW, 4), np.float32)
     disc = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
     rng = np.random.default_rng(7)
     for name, (x0, y0, x1, y1, turn) in shots.items():
@@ -559,39 +611,39 @@ def job_certificates():
         ox, oy = np.where(cut.max(0))[0], np.where(cut.max(1))[0]
         box = slice(oy[0] - 1, oy[-1] + 2), slice(ox[0] - 1, ox[-1] + 2)
         wood, alpha, cut = wood[box], alpha[box], cut[box]
-        h, w = cut.shape
-        tw = 560 if turn else LW
-        th = round(h * tw / w)
+        doc = cv2.imread(os.path.join(RAW, f'cert-{name}.png')).astype(np.float32)
+        l, t, r, b = blank[name]
+        doc = doc[t:doc.shape[0] - b, l:doc.shape[1] - r]
+        ratio = doc.shape[1] / doc.shape[0]
         # iki kat boyda dizilir, sonra kucultulur
-        W2, H2 = 2 * tw, 2 * th
-        wood = cv2.resize(wood, (W2, H2), interpolation=cv2.INTER_CUBIC)
-        alpha = cv2.resize(alpha, (W2, H2), interpolation=cv2.INTER_LINEAR)
-        _, il, ist, _ = cv2.connectedComponentsWithStats((alpha < 0.5).astype(np.uint8))
-        n = il[H2 // 2, W2 // 2]
-        ix, iy, iw, ih = ist[n, :4]
-        # paspartu: eski kagit
+        tw = 560 if turn else LW
+        k = 2 * THIN * LW / 710
+        ring = np.dstack([wood, alpha * 255])
+        ring = cv2.resize(ring, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
+        W2, H2 = 2 * tw, 2 * round(tw / ratio)
+        # aciklik olculur, boy belgenin oranina gelene kadar duzeltilir
+        for _ in range(4):
+            made = refit(ring, W2, H2, round(END * k))
+            _, il, ist, _ = cv2.connectedComponentsWithStats((made[..., 3] < 128).astype(np.uint8))
+            n = il[H2 // 2, W2 // 2]
+            ix, iy, iw, ih = ist[n, :4]
+            if abs(ih - iw / ratio) <= 1:
+                break
+            H2 += 2 * round((iw / ratio - ih) / 2)
+        th = H2 // 2
+        wood, alpha = made[..., :3].clip(0, 255), (made[..., 3] / 255).clip(0, 1)
         grain = cv2.GaussianBlur(rng.normal(0, 1, (H2, W2)).astype(np.float32), (0, 0), 1.6)
         stain = cv2.resize(rng.normal(0, 1, (7, 9)).astype(np.float32), (W2, H2), interpolation=cv2.INTER_CUBIC)
         tone = 1 + 0.035 * grain / grain.std() * 0.5 + 0.018 * stain
-        inside = np.ones((H2, W2, 3), np.float32) * np.array([150, 186, 205], np.float32) * tone[..., None]
-        # belge: esnetmeden, kirpmadan; cevresinde ince bir kenarlik kalir
-        doc = cv2.imread(os.path.join(RAW, f'cert-{name}.png')).astype(np.float32)
-        rim = 0.018 * min(iw, ih)
-        s = min((iw - 2 * rim) / doc.shape[1], (ih - 2 * rim) / doc.shape[0])
-        dw, dh = round(doc.shape[1] * s), round(doc.shape[0] * s)
-        doc = cv2.resize(doc, (dw, dh), interpolation=cv2.INTER_AREA)
-        dx, dy = ix + (iw - dw) // 2, iy + (ih - dh) // 2
-        # belgenin kesik kenari paspartuya ince bir golge dusurur
-        m = np.zeros((H2, W2), np.float32)
-        m[dy:dy + dh, dx:dx + dw] = 1
-        inside *= (1 - 0.42 * cv2.GaussianBlur(np.roll(m, (3, 2), (0, 1)), (0, 0), 4))[..., None]
+        # belge acikligin tam boyundadir; altina tasan pay kendi kenarinin rengidir
+        doc = cv2.resize(doc, (iw, ih), interpolation=cv2.INTER_AREA)
+        doc = cv2.copyMakeBorder(doc, iy, H2 - iy - ih, ix, W2 - ix - iw, cv2.BORDER_REPLICATE)
         # beyaz sicak ve mat bir kagida doner; koyu yazilar koyu kalir
-        paper = doc * np.array([0.800, 0.885, 0.930], np.float32) * tone[dy:dy + dh, dx:dx + dw, None] + np.array([4, 6, 8], np.float32)
-        inside[dy:dy + dh, dx:dx + dw] = paper
+        inside = doc * np.array([0.800, 0.885, 0.930], np.float32) * tone[..., None] + np.array([4, 6, 8], np.float32)
         # cercevenin ic kenari, isik yukaridan geldigi icin en cok uste golge birakir
-        rail = (il != n).astype(np.float32)
-        for (sx, sy), blur, k in [((0, 9), 9, 0.50), ((0, 0), 5, 0.35)]:
-            inside *= (1 - k * cv2.GaussianBlur(np.roll(rail, (sy, sx), (0, 1)), (0, 0), blur))[..., None]
+        edge = (il != n).astype(np.float32)
+        for (sx, sy), blur, dark in [((0, 7), 7, 0.42), ((0, 0), 4, 0.30)]:
+            inside *= (1 - dark * cv2.GaussianBlur(np.roll(edge, (sy, sx), (0, 1)), (0, 0), blur))[..., None]
         room = (cv2.dilate((il == n).astype(np.uint8), disc(15)) > 0).astype(np.float32)
         rgb = wood * alpha[..., None] + inside * (1 - alpha[..., None])
         out = np.where(room[..., None] > 0, rgb, wood)
@@ -607,7 +659,7 @@ def job_certificates():
         around[..., 3] = cv2.copyMakeBorder(tile[..., 3], 6, 6, 6, 6, cv2.BORDER_CONSTANT, value=0)
         sheet[y - 6:y + th + 6, x - 6:x + tw + 6] = around
         SH, SW = sheet.shape[:2]
-        print(f"{name}: rect [{x / SW:.5f}, {y / SH:.5f}, {tw / SW:.5f}, {th / SH:.5f}], aspect {tw / th:.4f}, mat {(iw - dw) / 2 / iw:.3f} {(ih - dh) / 2 / ih:.3f}")
+        print(f"{name}: rect [{x / SW:.5f}, {y / SH:.5f}, {tw / SW:.5f}, {th / SH:.5f}], aspect {tw / th:.4f}, belge {ratio:.4f}, aciklik {iw / ih:.4f}, eni {iw / W2:.3f}")
     out = sheet.clip(0, 255).astype(np.uint8)
     SH, SW = out.shape[:2]
     print('doku', SW, SH)
