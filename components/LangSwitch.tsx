@@ -1,17 +1,14 @@
-import { LANGS, say, UI, type Lang } from '@/lib/content';
+import { say, UI, type Lang } from '@/lib/content';
+import Brass from './Brass';
 
-/** Sol üstteki dil seçimi: seçili olan parlak, öbürü sönük. */
-export default function LangSwitch({ lang, onPick }: { lang: Lang; onPick: (lang: Lang) => void }) {
+/** Sol üstteki plaka: basınca geçilecek dil. picked: seçilen dil; lang: yazıların o anki dili (arada yazı söner). */
+export default function LangSwitch({ lang, picked, onPick }: { lang: Lang; picked: Lang; onPick: (lang: Lang) => void }) {
+  const other = (l: Lang): Lang => (l === 'tr' ? 'en' : 'tr');
+  const to = other(lang);
   return (
-    <div role="group" aria-label={say(UI.language, lang)} className="plate langs">
-      {LANGS.map((l, i) => (
-        <span key={l}>
-          {i > 0 && <i aria-hidden>/</i>}
-          <button type="button" lang={l} aria-label={say(UI.languages, l)} aria-pressed={l === lang} onClick={() => onPick(l)}>
-            {l.toUpperCase()}
-          </button>
-        </span>
-      ))}
-    </div>
+    <button type="button" className="plate lang" lang={to} aria-label={say(UI.languages, to)} onClick={() => onPick(other(picked))}>
+      <Brass screws />
+      <span className="words">{to.toUpperCase()}</span>
+    </button>
   );
 }

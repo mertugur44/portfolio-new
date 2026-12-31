@@ -48,7 +48,7 @@ export default function Site({ first }: { first: Lang }) {
   return (
     <div className={picked === lang ? undefined : 'turning'}>
       <header ref={bar} className="bar" data-warm="">
-        <LangSwitch lang={picked} onPick={pick} />
+        <LangSwitch lang={lang} picked={picked} onPick={pick} />
         <Menu lang={lang} here={here} onOpen={() => stage.current?.prepare()} onGo={(to) => stage.current?.go(to)} />
       </header>
       <main>

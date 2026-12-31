@@ -182,8 +182,7 @@ export type Section = (typeof SECTIONS)[number]['id'];
 /** Düğmeler ve yalnız ekran okuyucunun duyduğu metinler. */
 export const UI = {
   menu: { tr: 'Menü', en: 'Menu' },
-  /** Dil düğmelerinin adı kendi dilindedir. */
-  language: { tr: 'Dil', en: 'Language' },
+  /** Dil düğmesinin adı, geçilecek dildedir. */
   languages: { tr: 'Türkçe', en: 'English' },
   newTab: { tr: '(yeni sekmede açılır)', en: '(opens in a new tab)' },
   film: {

@@ -128,8 +128,11 @@ export const T = {
   sweep: track([[0, -0.5], [0.95, 0.8]]),
   haze: track([[1.5, 0], [2.15, 0.75]]),
 
-  /** Üstteki düğmelerin arkası açık renkli mi: 1 girişteki duvar, 0 karanlık sahneler. */
-  day: track([[0.1, 1], [0.22, 0]]),
+  /** Üstteki iki plakaya sahnenin vurduğu ışık (1 = girişteki sergi ışığı) ve arkalarına düşürdükleri gölge. */
+  lamp: track([
+    [0.3, 1], [1.3, 0.84], [2.0, 0.8], [2.6, 0.56], [4.4, 0.54], [HOLE, 0.44], [PRISM, 0.48], [ROOM, 0.34], [12.4, 0.5], [ROOM_END, 0.6],
+    [BURST, 0.64], [16.6, 0.52], [REVEAL, 0.52], [LIFT, 0.56], [ALONE[1], 0.44], [HANG, 0.52], [E + 1.1, 0.56], [E + 1.3, 0.66], [WALL_AT - 0.1, 0.4]]),
+  cast: track([[0.3, 1], [1.1, 0.45], [E + 1.3, 0.45], [WALL_AT, 1]]),
 
   // bulutlar
   cloudZ: track([[1.25, 0], [1.72, 1.15], [2.0, 2.5], [2.32, 4.0], [2.75, 5.5], [3.25, 6.5]]),

@@ -344,7 +344,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     };
 
     let here: Section | null = null;
-    let day = '';
+    let light = '';
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
       leaping(ms);
@@ -369,8 +369,11 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (!film.ready(t)) return void (last = ms);
       const now = sectionAt(t);
       if (now !== here) onSection((here = now));
-      const lit = T.day(t).toFixed(2);
-      if (lit !== day) bar.current?.style.setProperty('--day', (day = lit));
+      const lit = T.lamp(t).toFixed(2);
+      if (lit !== light) {
+        bar.current?.style.setProperty('--lamp', (light = lit));
+        bar.current?.style.setProperty('--cast', T.cast(t).toFixed(2));
+      }
 
       const e = 1 - Math.exp(-dt / 260);
       const px = ptr.x;

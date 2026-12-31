@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as KeyPress } from 'react';
 import { say, SECTIONS, UI, type Lang, type Section } from '@/lib/content';
+import Brass from './Brass';
 
 /** Bu kadar kaydırılınca açık menü kapanır (piksel). */
 const NUDGE = 8;
@@ -12,7 +13,7 @@ interface Props {
   onGo: (to: Section) => void;
 }
 
-/** Sağ üstteki menü: dört bölüm, bulunulan bölüm işaretli. */
+/** Sağ üstteki plaka; basınca altından dört bölümün yazılı olduğu levha iner. */
 export default function Menu({ lang, here, onOpen, onGo }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLElement>(null);
@@ -61,24 +62,28 @@ export default function Menu({ lang, here, onOpen, onGo }: Props) {
   return (
     <nav ref={box} aria-label={say(UI.menu, lang)} className="menu" onKeyDown={step}>
       <button ref={button} type="button" className="plate" aria-expanded={open} aria-controls="bolumler" onClick={show}>
+        <Brass screws />
         <span className="words">{say(UI.menu, lang)}</span>
       </button>
-      <ul id="bolumler" inert={!open} data-open={open || undefined}>
-        {SECTIONS.map((s) => (
-          <li key={s.id}>
-            <button
-              type="button"
-              aria-current={s.id === here ? 'true' : undefined}
-              onClick={() => {
-                setOpen(false);
-                onGo(s.id);
-              }}
-            >
-              <span className="words">{say(s.name, lang)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="drop" inert={!open} data-open={open || undefined}>
+        <ul id="bolumler">
+          <Brass />
+          {SECTIONS.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                aria-current={s.id === here ? 'true' : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  onGo(s.id);
+                }}
+              >
+                <span className="words">{say(s.name, lang)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </nav>
   );
 }
