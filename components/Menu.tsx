@@ -63,7 +63,7 @@ export default function Menu({ lang, here, onOpen, onGo }: Props) {
       <button ref={button} type="button" className="plate" aria-expanded={open} aria-controls="bolumler" onClick={show}>
         <span className="words">{say(UI.menu, lang)}</span>
       </button>
-      <ul id="bolumler" data-open={open || undefined}>
+      <ul id="bolumler" inert={!open} data-open={open || undefined}>
         {SECTIONS.map((s) => (
           <li key={s.id}>
             <button

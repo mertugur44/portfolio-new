@@ -24,14 +24,17 @@ body {
   font-size: clamp(0.8125rem, 0.74rem + 0.2vw, 1.0625rem);
   line-height: 1;
   color: var(--brass);
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 0.9s, visibility 0s 0.9s;
-}
-.bar[data-on] {
-  visibility: visible;
-  opacity: 0.998;
+  /* baştan çizilir, yalnız görünmez: belirirken ilk kez çizilseydi ekran kartı 0,1 saniye takılırdı. Daha küçük değeri tarayıcı hiç çizmez. */
+  opacity: 0.01;
+  will-change: opacity;
   transition: opacity 0.9s;
+}
+.bar[data-on],
+.bar:focus-within {
+  opacity: 0.998;
+}
+.bar:not([data-on]) * {
+  pointer-events: none;
 }
 .plate {
   position: relative;
@@ -139,17 +142,18 @@ body {
   transform-origin: top right;
   visibility: hidden;
   opacity: 0;
-  clip-path: inset(0 0 100% 0 round 4px);
-  translate: 0 -0.4rem;
-  transition: opacity 0.2s, clip-path 0.28s, translate 0.28s, visibility 0s 0.28s;
+  /* clip-path ile açmak ekran kartını ilk açılışta 0,1 saniye durduruyordu */
+  translate: 0 -0.5rem;
+  scale: 1 0.86;
+  transition: opacity 0.18s, translate 0.24s, scale 0.24s, visibility 0s 0.24s;
 }
 .menu ul[data-open] {
   visibility: visible;
   pointer-events: auto;
   opacity: 1;
-  clip-path: inset(-3rem -3rem -3rem -3rem round 4px);
   translate: 0 0;
-  transition: opacity 0.2s, clip-path 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.34s cubic-bezier(0.2, 0.7, 0.2, 1);
+  scale: 1 1;
+  transition: opacity 0.22s, translate 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), scale 0.34s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .menu li button {
   position: relative;
@@ -192,10 +196,16 @@ body {
 .menu .words {
   display: inline-block;
 }
+/* liste de sayfa açılırken bir kez görünmeden çizilir, film başlamadan kapanır (Site.tsx) */
+.bar[data-warm] .menu ul {
+  visibility: visible;
+  opacity: 1;
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .menu ul {
-    clip-path: none;
     translate: none;
+    scale: none;
   }
 }
 
@@ -487,6 +497,18 @@ body {
 }
 .still-projects .project a {
   margin-inline: 0;
+}
+/* yetenek satırları bölünmez; sütunlar satırlara göre genişler */
+.still-skills {
+  grid-template-columns: repeat(3, max-content);
+  justify-content: space-between;
+}
+@media (max-width: 860px) {
+  .still-skills {
+    grid-template-columns: max-content;
+    justify-content: start;
+    gap: 0.7em;
+  }
 }
 .still-name {
   text-align: center;

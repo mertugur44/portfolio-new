@@ -31,6 +31,12 @@ export default function Site({ first }: { first: Lang }) {
     document.querySelector('meta[name="description"]')?.setAttribute('content', say(META.description, lang));
   }, [lang]);
 
+  // açılır liste ilk karelerde görünmeden çizildi; ilk açılışı takılmasın diye
+  useEffect(() => {
+    const id = setTimeout(() => bar.current?.removeAttribute('data-warm'), 60);
+    return () => clearTimeout(id);
+  }, []);
+
   const pick = (to: Lang) => {
     if (to === picked) return;
     setPicked(to);
@@ -41,7 +47,7 @@ export default function Site({ first }: { first: Lang }) {
 
   return (
     <div className={picked === lang ? undefined : 'turning'}>
-      <header ref={bar} className="bar">
+      <header ref={bar} className="bar" data-warm="">
         <LangSwitch lang={picked} onPick={pick} />
         <Menu lang={lang} here={here} onOpen={() => stage.current?.prepare()} onGo={(to) => stage.current?.go(to)} />
       </header>

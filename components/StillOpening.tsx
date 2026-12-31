@@ -40,7 +40,7 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
     file: 'sky',
     part: 'yetenekler',
     note: (
-      <ul className="still-projects">
+      <ul className="still-projects still-skills">
         {SKILLS.map((s) => (
           <li key={say(s.field, 'tr')}>
             <SkillNote skill={s} lang={lang} />

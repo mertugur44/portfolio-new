@@ -475,7 +475,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           ))}
         </ul>
         <ContactLinks ref={contact} lang={lang} onFocus={toEnd} hidden />
-        <div ref={veil} aria-hidden className="pointer-events-none invisible absolute inset-0 bg-[#050404] opacity-0" />
+        <div ref={veil} aria-hidden className="veil pointer-events-none invisible absolute inset-0 bg-[#050404] opacity-0" />
       </div>
     </section>
   );
