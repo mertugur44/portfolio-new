@@ -288,7 +288,14 @@ export class Weightless {
   /** Durakta yazı büyük gezegenin yanında biraz iridir; dar pencerede daha az, arkadaki gezegene değmesin. */
   private big(t: number) {
     const { W, H, tall } = this.f;
-    return t < TOUR_END ? (tall ? 1.15 : lerp(1.12, 1.3, range(W / H, 1.33, 1.6))) : 1;
+    return t < TOUR_END ? (tall ? 1.15 : lerp(1.12, 1.3, range(W / H, 1.33, 1.6))) : tall ? this.fit() : 1;
+  }
+
+  /** Dikey ekranda altısı birlikteyken en uzun satır, sağda soldaki kadar boşluk bırakır; çok dar ekranda altısı birden küçülür. */
+  private fit() {
+    const { W, open, scale } = this.f;
+    const unit = Math.min(W, open * 0.5);
+    return Math.min(1, ...PLANETS.map(({ all, reach }, i) => (W * 0.93 - all[1][0] * W - all[1][2] * unit * reach - this.gap()) / ((this.boxes[i]?.[0] || 1) * scale)));
   }
 
   /** Yazının görünürlüğü: turda yalnız kendi durağında, sonra altısı birlikte. */
