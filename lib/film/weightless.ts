@@ -33,6 +33,8 @@ const coming = (u: number) => 1 + 0.8 * u - 0.4 * u * u;
 /** Durağından ayrılanın uzaklaşma payı: sıradaki gelene kadar yolun çoğunu alır, sonra ağırca sürer. */
 const leaving = (u: number) => 0.13 * u + 0.8 * ramp(u, -0.25, 1.05) - 0.8 * ramp(0, -0.25, 1.05);
 const CLOSEST = 0.16;
+/** Altı gezegen birlikteyken yazının küçülmesi. */
+const TOGETHER = 0.75;
 /** Eşyaların kendi saati: sertifikalar okunurken havada ağırlaşır, sonra aynı süzülüşü sürdürürler. */
 const own = (t: number) => t - glide(range(t, LIFT + 1.45, LIFT + 2.95), 0.3, 0.3);
 /** Sertifikalar göğe yükselirken eşyalar da kalkar: hafifler önce ve hızlı, ağırlar arkalarından. LIFT'ten başlangıç ve bitiş. */
@@ -317,15 +319,23 @@ export class Weightless {
       return { x: (right ? at.x + off : at.x - off - w) + slide, y: at.y };
     }
     const b = this.planet(t, i);
-    const off = b.size * reach + this.gap();
+    const off = b.size * reach + this.gap() * this.together();
     // oda belirirken gezegen kenara kayar; sönmekte olan yazı ekrandan taşmaz
     return { x: Math.min(b.x + off, W * 0.985 - w), y: b.y };
   }
 
-  /** Durakta yazı büyük gezegenin yanında biraz iridir; dar pencerede daha az, arkadaki gezegene değmesin. */
+  /**
+   * Durakta yazı büyük gezegenin yanında biraz iridir; dar pencerede daha az, arkadaki gezegene değmesin.
+   * Toplu görünümde küçülür ki ekran yazıyla dolmasın: belirirken bir tık iridir, okunurken yerine oturur.
+   */
   private big(t: number) {
     const { W, H, tall } = this.f;
-    return t < TOUR_END ? (tall ? 1.15 : lerp(1.12, 1.3, range(W / H, 1.33, 1.6))) : tall ? this.fit() : 1;
+    if (t < TOUR_END) return tall ? 1.15 : lerp(1.12, 1.3, range(W / H, 1.33, 1.6));
+    return this.together() * lerp(tall ? 1.05 : 1.14, 1, ramp(t, ALL_AT, ALL_AT + 0.32));
+  }
+  /** Toplu görünümdeki yazının boyu, globals.css'tekine oranla. Dikeyde 13 piksellik yazı 12'nin altına inmez. */
+  private together() {
+    return this.f.tall ? Math.max(12 / 13, Math.min(TOGETHER, this.fit())) : TOGETHER;
   }
 
   /** Dikey ekranda altısı birlikteyken en uzun satır, sağda soldaki kadar boşluk bırakır; çok dar ekranda altısı birden küçülür. */
