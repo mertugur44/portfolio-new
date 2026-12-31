@@ -3,9 +3,11 @@ import { paintBrass } from '@/lib/film/brass';
 
 /** Vidanın seçilir büyüklükte çıktığı en küçük plaka boyu (CSS pikseli). */
 const SCREWED = 36;
+/** Daha dar levhada kenar çizgisi yazıya değerdi. */
+const LINED = 80;
 
 /** İçinde durduğu düğmenin ya da levhanın pirinç yüzü; boyu değişince piksel piksel yeniden boyanır. */
-export default function Brass({ screws = false }: { screws?: boolean }) {
+export default function Brass({ screws = false, sheet = false }: { screws?: boolean; sheet?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current;
@@ -19,12 +21,12 @@ export default function Brass({ screws = false }: { screws?: boolean }) {
       const key = `${w} ${h} ${tall}`;
       if (!w || !h || key === done) return;
       done = key;
-      paintBrass(c, w, h, tall * dpr, dpr, screws && tall >= SCREWED);
+      paintBrass(c, w, h, tall * dpr, dpr, screws && tall >= SCREWED, !sheet || c.offsetWidth >= LINED);
     };
     paint();
     const ro = new ResizeObserver(paint);
     ro.observe(c);
     return () => ro.disconnect();
-  }, [screws]);
+  }, [screws, sheet]);
   return <canvas ref={ref} aria-hidden className="brass" />;
 }

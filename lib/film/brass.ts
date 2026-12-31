@@ -27,8 +27,8 @@ const box = (x: number, y: number, w: number, h: number, r: number) => {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 };
 
-/** w, h: ekran pikseli. unit: pahın ve çizginin ölçüsünü veren plaka boyu, ekran pikseli. dpr: bir CSS pikselinin eni. */
-export function paintBrass(c: HTMLCanvasElement, w: number, h: number, unit: number, dpr: number, screws: boolean) {
+/** w, h: ekran pikseli. unit: pahın ve çizginin ölçüsünü veren plaka boyu, ekran pikseli. dpr: bir CSS pikselinin eni. lined: kenar çizgisi. */
+export function paintBrass(c: HTMLCanvasElement, w: number, h: number, unit: number, dpr: number, screws: boolean, lined: boolean) {
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
@@ -53,8 +53,8 @@ export function paintBrass(c: HTMLCanvasElement, w: number, h: number, unit: num
       const grain = streak(i / (22 * dpr) + hash(7, j) * 9, j) * 0.62 + streak(i / (7 * dpr), j + 999) * 0.38;
       let lum = 1.1 - 0.26 * v + gloss + grain * 0.13;
       // kenara çekilmiş ince oyuk ve alt dudağındaki ışık
-      lum *= 1 - 0.55 * bell(box(x, y, w / 2 - inset, h / 2 - inset, round * 0.6) / fine);
-      const lip = 0.16 * bell(box(x, y - dpr, w / 2 - inset, h / 2 - inset, round * 0.6) / fine);
+      lum *= 1 - (lined ? 0.55 : 0) * bell(box(x, y, w / 2 - inset, h / 2 - inset, round * 0.6) / fine);
+      const lip = (lined ? 0.16 : 0) * bell(box(x, y - dpr, w / 2 - inset, h / 2 - inset, round * 0.6) / fine);
       // pah: üst kenar ışığı tutar, alt kenar gölgede
       const top = step(h / 2 - rim, h / 2 - rim * 0.2, -y) - step(h / 2 - rim, h / 2 - rim * 0.2, y);
       lum *= 1 + step(-rim, -rim * 0.27, d) * top * 0.75;
@@ -68,6 +68,9 @@ export function paintBrass(c: HTMLCanvasElement, w: number, h: number, unit: num
         const tone = (1 - (y / head) * 0.45) * (1 - 0.8 * (1 - step(unit * 0.007, unit * 0.007 + 1, Math.abs(cut))));
         rgb = [0.82, 0.63, 0.33].map((k, n) => rgb[n] * dip * (1 - disc) + k * tone * disc);
       }
+      // parlayan yer sarıya kaymadan, kendi renginde açılır; plaka kararınca da pirinç kalır
+      const most = Math.max(...rgb);
+      if (most > 1) rgb = rgb.map((k) => k / most + (most - 1) * 0.34);
       const o = (j * w + i) * 4;
       out[o] = rgb[0] * 255;
       out[o + 1] = rgb[1] * 255;

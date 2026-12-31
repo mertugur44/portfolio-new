@@ -67,7 +67,7 @@ export default function Menu({ lang, here, onOpen, onGo }: Props) {
       </button>
       <div className="drop" inert={!open} data-open={open || undefined}>
         <ul id="bolumler">
-          <Brass />
+          <Brass sheet />
           {SECTIONS.map((s) => (
             <li key={s.id}>
               <button
