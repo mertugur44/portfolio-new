@@ -1,8 +1,9 @@
 import type { TexName } from './assets';
 import { BANDS } from './bands';
 import { PLANETS, THINGS } from './bodies';
+import { CERTS, named, pose, quiet, riseOf, seats, type Seat } from './certificates';
 import type { Film, Mark } from './film';
-import { clamp, lerp, ramp, range, type Pt } from './math';
+import { clamp, glide, lerp, ramp, range, type Pt } from './math';
 import { ALL_AT, ALONE, APPLE_END, BURST, DIVE, FALL_IN, GATHER, LIFT, REVEAL, SKILL_END, STEP, T, TOUR, TOUR_END } from './timeline';
 
 const ASPECT = 16 / 9;
@@ -32,6 +33,12 @@ const coming = (u: number) => 1 + 0.8 * u - 0.4 * u * u;
 /** Durağından ayrılanın uzaklaşma payı: sıradaki gelene kadar yolun çoğunu alır, sonra ağırca sürer. */
 const leaving = (u: number) => 0.13 * u + 0.8 * ramp(u, -0.25, 1.05) - 0.8 * ramp(0, -0.25, 1.05);
 const CLOSEST = 0.16;
+/** Eşyaların kendi saati: sertifikalar okunurken havada ağırlaşır, sonra aynı süzülüşü sürdürürler. */
+const own = (t: number) => t - glide(range(t, LIFT + 1.45, LIFT + 2.95), 0.3, 0.3);
+/** Göğe çıkan sertifikanın son boyu, karşımızda durduğu boyuna oranla. */
+const GONE = 0.075;
+/** Üstteki düğmelerin altı, CSS pikseli: geniş ve dikey ekranda. */
+const BAR = [68, 69];
 
 const softMin = (a: number, b: number, p: number) => (a ** -p + b ** -p) ** (-1 / p);
 const fract = (x: number) => x - Math.floor(x);
@@ -58,6 +65,8 @@ export class Weightless {
   light = false;
   /** Yetenek yazılarının eni ve boyu, CSS pikseli. */
   boxes: [number, number][] = [];
+  /** Sertifika adlarının eni ve boyu, CSS pikseli. */
+  notes: [number, number][] = [];
 
   constructor(private f: Film) {}
 
@@ -219,18 +228,19 @@ export class Weightless {
     if (t < REVEAL + 0.1 || (tall && !g.tall)) return null;
     const cam = this.cam(t);
     const q = (PLANETS.length + i) * 4;
+    const s = own(t);
     const a = LIFT + g.lift[0];
     const b = LIFT + g.lift[1];
     const grow = this.near(t, g.depth);
     if (grow <= 0) return null;
-    const e = range(t, a, b);
+    const e = range(s, a, b);
     // havada da durmaz: kaydırdıkça ortadan uzağa süzülmeyi sürdürür
-    const on = Math.max(0, t - lerp(a, b, 0.7));
+    const on = Math.max(0, s - lerp(a, b, 0.7));
     let [fx, fy, fs] = tall ? g.tall! : g.float;
     const out = Math.hypot(fx - 0.5, fy - 0.6) || 1;
     fx += ((fx - 0.5) / out) * 0.018 * on;
     fy += ((fy - 0.6) / out) * 0.03 * on - 0.012 * on;
-    const away = g.sky ? ramp(t, b - 0.12, Math.min(b + 0.75, FALL_IN + 0.33)) : 0;
+    const away = g.sky ? ramp(s, b - 0.12, b + 0.75) : 0;
     if (g.sky) {
       const [sx, sy, ss] = g.sky[tall ? 1 : 0];
       fx = lerp(fx, sx, away);
@@ -312,14 +322,102 @@ export class Weightless {
     return ramp(t, at, at + 0.12) * (1 - ramp(t, SKILL_END, SKILL_END + 0.16));
   }
 
-  /** Altı yetenek yazısı. */
+  /** Altı yetenek yazısı, sonra beş sertifikanın adı. */
   marks(t: number, k: number): Mark[] {
+    return this.skills(t, k).concat(this.names(t, k));
+  }
+
+  private skills(t: number, k: number): Mark[] {
     const { scale } = this.f;
     return PLANETS.map((_, i) => {
       const a = k * this.shown(t, i);
       const p = a > 0 ? this.label(t, i) : { x: 0, y: 0 };
       return { x: p.x / scale, y: p.y / scale, a, s: this.big(t) };
     });
+  }
+
+  // ---------------------------------------------------------------- sertifikalar
+
+  private laid?: { key: string; seats: Seat[] };
+  /** Sertifikaların birlikte durduğu yer, ekran pikseli. */
+  private get seats() {
+    const { W, H, open, tall, scale } = this.f;
+    const key = [W, H, open, scale, ...this.notes].join();
+    if (this.laid?.key !== key) this.laid = { key, seats: seats(W, H, open, tall, BAR[tall ? 1 : 0] * scale, this.notes.map((n) => n[1] * scale)) };
+    return this.laid.seats;
+  }
+  /** Çerçevelerin eni, CSS pikseli; adları buna göre satırlara bölünür. */
+  get spans() {
+    return this.seats.map((s) => s.w / this.f.scale);
+  }
+
+  /** Bir sertifikanın o anki yeri, boyu ve eğikliği. */
+  private certificate(t: number, i: number) {
+    const { W, H, tall, time, tex } = this.f;
+    const seat = this.seats[i];
+    const c = CERTS[i];
+    const p = tex.certificates.full ? pose(i, t - LIFT, seat, W, H, tall) : null;
+    // elmaya yaklaşırken oda gibi onlar da büyüyüp açılır
+    const zoom = p ? this.near(t, 1) : 0;
+    if (!p || zoom <= 0) return null;
+    // çok hafif süzülür; dururken yüzü bize dönük kalır
+    const bob = H * 0.0032;
+    const at = this.through(t, { x: p.x + Math.cos(time * c.sway * 1.2 + i * 1.7) * bob, y: p.y + Math.sin(time * c.sway * 1.6 + i * 2.3) * bob }, zoom);
+    const sky = this.cam(t).at(...c.sky);
+    const sway = Math.sin(time * c.sway + i * 2.1);
+    return {
+      x: lerp(at.x, sky.x, p.away ** 1.25) - this.f.ptrX * H * 0.004,
+      y: lerp(at.y, sky.y, 1 - (1 - p.away) ** 1.45) - this.f.ptrY * H * 0.003,
+      w: seat.w * p.grow * GONE ** p.away * zoom,
+      roll: c.tilt[0] * p.turn + 0.0035 * sway,
+      yaw: c.tilt[1] * p.turn + 0.012 * sway,
+      pitch: c.tilt[2] * p.turn,
+      alpha: 1 - ramp(p.away, 0.8, 1),
+      away: p.away,
+    };
+  }
+
+  private names(t: number, k: number): Mark[] {
+    const { W, scale } = this.f;
+    return CERTS.map((c, i) => {
+      const a = this.f.tex.certificates.full ? k * named(i, t - LIFT, this.f.tall) : 0;
+      const b = a > 0 ? this.certificate(t, i) : null;
+      // dar ekranda çerçeveden geniş olan ad kenardan taşmaz
+      const half = (this.notes[i]?.[0] ?? 0) / 2 + 6;
+      return b ? { x: clamp(b.x / scale, half, W / scale - half), y: (b.y + b.w / c.aspect / 2) / scale + BAR[0] * 0.09, a } : { x: 0, y: 0, a: 0 };
+    });
+  }
+
+  private drawCertificate(t: number, i: number) {
+    const { f } = this;
+    const { gl, H } = f;
+    const b = this.certificate(t, i);
+    if (!b || b.alpha <= 0) return;
+    const c = CERTS[i];
+    const p = f.use('certificate');
+    f.bind(p, 'uTex', f.tex.certificates, 0);
+    gl.uniform4f(p.u('uRect'), ...c.rect);
+    gl.uniform2f(p.u('uAt'), b.x, b.y);
+    gl.uniform1f(p.u('uW'), b.w);
+    gl.uniform1f(p.u('uAspect'), c.aspect);
+    const [cr, sr, cy, sy, cp, sp] = [b.roll, b.yaw, b.pitch].flatMap((a) => [Math.cos(a), Math.sin(a)]);
+    // önce öne, sonra yana, en son düzlemde döner
+    gl.uniform3f(p.u('uU'), cr * cy, sr * cy, sy);
+    gl.uniform3f(p.u('uV'), -sr * cp - cr * sy * sp, cr * cp - sr * sy * sp, cy * sp);
+    const dome = this.cam(t).at(DOME.x, DOME.y);
+    const dx = dome.x - b.x;
+    const dy = dome.y - H * 0.25 - b.y;
+    const l = Math.hypot(dx, dy) || 1;
+    gl.uniform2f(p.u('uMoon'), dx / l, dy / l);
+    // dipte odanın loşluğundadır, karşımıza gelince aydınlanır, uzaklaşınca göğe karışır
+    const [r0, r1] = riseOf(i, f.tall);
+    const here = ramp(t, LIFT + r0, LIFT + r1);
+    gl.uniform1f(p.u('uLit'), lerp(0.62, 1.04, here) * lerp(1, 0.62, ramp(b.away, 0.1, 0.9)));
+    gl.uniform1f(p.u('uCool'), lerp(0.3, 0.46, 1 - ramp(b.y / H, 0.1, 0.8)) + 0.45 * b.away);
+    gl.uniform1f(p.u('uAlpha'), b.alpha);
+    gl.uniform1f(p.u('uShadow'), 0.62 * (1 - ramp(b.away, 0.15, 0.6)));
+    const s = b.w * (1.34 + 0.4 * Math.abs(b.roll));
+    f.box(b.x, b.y + b.w * 0.03, s, s * Math.max(1, 1 / c.aspect), () => f.fill());
   }
 
   /** Bölümün son karesinde elmanın yeri ve boyu; sonraki bölüm buradan geri çekilir. */
@@ -341,7 +439,11 @@ export class Weightless {
         const all = THINGS.map((_, i) => i).sort((a, b) => THINGS[b].depth - THINGS[a].depth);
         all.forEach((i) => this.shadow(t, i));
         this.apple(t);
+        // sertifikalar en öndedir; göğe çıkarken eşyaların arkasında kalır
+        const certs = CERTS.map((c, i) => ({ i, far: (this.certificate(t, i)?.away ?? 0) > 0.6 }));
+        certs.forEach((c) => c.far && this.drawCertificate(t, c.i));
         all.forEach((i) => this.drawThing(t, i));
+        certs.forEach((c) => c.far || this.drawCertificate(t, c.i));
       }
     }
     if (t < BURST + 0.8)
@@ -368,7 +470,7 @@ export class Weightless {
     const on = ramp(t, BURST + 0.05, BURST + 0.5);
     const px = H / 900;
     const small = Math.min(1, c.m);
-    const notes = this.marks(t, 1).map((m, i) => [m.x * f.scale, m.y * f.scale, (this.boxes[i]?.[0] ?? 0) * f.scale, ((this.boxes[i]?.[1] ?? 0) * f.scale) / 2, m.a]);
+    const notes = this.skills(t, 1).map((m, i) => [m.x * f.scale, m.y * f.scale, (this.boxes[i]?.[0] ?? 0) * f.scale, ((this.boxes[i]?.[1] ?? 0) * f.scale) / 2, m.a]);
     for (let i = 0; i < STARS; i++) {
       const q = i * 5;
       const layer = i % 3;
@@ -417,9 +519,9 @@ export class Weightless {
     f.box(b.foot.x, b.foot.y, w * 2.4, w * 1.0, () => f.fill());
   }
 
-  /** Masada yalnız elma kaldığında odanın loşluğu; elmaya girilirken göz yine alışır. */
+  /** Masada yalnız elma kaldığında odanın loşluğu; elmaya girilirken göz yine alışır. Sertifikalar öndeyken yarı yarıya loştur. */
   private hush(t: number) {
-    return ramp(t, ...ALONE);
+    return lerp(0.55 * quiet(t - LIFT), 1, ramp(t, ...ALONE));
   }
 
   /** Masadaki elma. Her şey uçarken yalnızca o kıpırdamaz. */

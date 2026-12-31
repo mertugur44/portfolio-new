@@ -768,6 +768,53 @@ void main(){
   c *= mix(.80,1.08,smoothstep(.05,.6,luma(t.rgb)));
   o = vec4(c,t.a)*uAlpha;
 }`;
+
+/** Çerçeveli sertifika: uzayda dönen düz bir levha. Işık kubbeden gelir; altındaki boşluğa yumuşak bir gölge düşer. */
+export const CERTIFICATE = HEAD + `
+uniform sampler2D uTex;
+uniform vec4 uRect;               // dokudaki kutu
+uniform vec3 uU, uV;              // levhanın sağa ve aşağıya bakan kenarlarının uzaydaki yönü
+uniform vec2 uAt, uMoon;
+uniform float uW, uAspect, uLit, uCool, uAlpha, uShadow;
+/** Ekrandaki noktanın levhadaki yeri (eni 1): bakış ışınıyla levhanın kesiştiği yer. */
+vec2 onto(vec2 p){
+  const float D = 2.6;
+  vec2 a = uU.xy-p*uU.z/D, b = uV.xy-p*uV.z/D;
+  return vec2(p.x*b.y-p.y*b.x, a.x*p.y-a.y*p.x)/(a.x*b.y-a.y*b.x);
+}
+void main(){
+  vec2 p = (P()-uAt)/uW;
+  vec2 q = onto(p);
+  vec2 half_ = vec2(.5,.5/uAspect);
+  // gölge: levhanın biraz altında ve gerisinde
+  vec2 s = abs(onto(p-vec2(.006,.050)))-half_+.045;
+  float drop = length(max(s,0.))+min(max(s.x,s.y),0.);
+  float shade = uShadow*(1.-smoothstep(-.035,.095,drop));
+  vec2 g = q*vec2(1.,uAspect)+.5;
+  vec2 dx = dFdx(g), dy = dFdy(g);
+  // küçük yazılar okunsun diye piksel başına dört örnek
+  vec4 t = vec4(0.);
+  vec2 k = vec2(.125,.375);
+  for(int i=0;i<4;i++){
+    k = vec2(k.y,-k.x);
+    vec2 at = clamp(g+dx*k.x+dy*k.y, 0., 1.);
+    t += texture(uTex, uRect.xy+uRect.zw*at, -.9);
+  }
+  t *= .25;
+  vec2 e = abs(g-.5)-.5;
+  float edge = max(e.x/max(length(vec2(dx.x,dy.x)),1e-5), e.y/max(length(vec2(dx.y,dy.y)),1e-5));
+  t *= 1.-smoothstep(-.6,.6,edge);
+  if(t.a+shade<.004) discard;
+  // yüzü ışığa döndükçe açılır, yana döndükçe koyulur; üstü altından biraz aydınlıktır
+  vec3 n = normalize(cross(uU,uV));
+  float face = .74+.26*abs(n.z)+.5*dot(n.xy,uMoon)*sign(n.z);
+  float lit = uLit*face*(1.05-.13*g.y+.05*dot(g-.5,uMoon));
+  vec3 tint = mix(vec3(1.,.93,.84), vec3(.84,.90,1.), uCool);
+  vec3 c = t.rgb*tint*lit;
+  // üst kenarın pahında kubbenin serin ışığı
+  c += t.rgb*vec3(.35,.48,.75)*exp(-g.y*30.)*.35*uLit;
+  o = vec4(c, t.a+shade*(1.-t.a))*uAlpha;
+}`;
 export const PLANET = HEAD + `
 uniform sampler2D uTex, uDabs;
 uniform vec3 uSrc, uGlow;         // dokudaki merkez ve yarıçap; atmosferinin rengi

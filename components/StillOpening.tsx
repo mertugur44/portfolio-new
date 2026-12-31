@@ -1,14 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { PLAQUE, PROJECTS, say, SKILLS, STATIONS, type Lang, type Section } from '@/lib/content';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { CERTIFICATES, PLAQUE, PROJECTS, say, SKILLS, STATIONS, type Lang, type Section } from '@/lib/content';
+import { CERTS } from '@/lib/film/certificates';
 import type { Stage } from './Opening';
+import CertificateNote from './CertificateNote';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
 import StationNote from './StationNote';
 
-const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; /** Müze kapalı: loş ve örtülü. */ shut?: true; /** Menüdeki bölümü. */ part?: Section; note?: ReactNode }[] => [
+/** Sertifikanın ortak resimdeki kutusu, CSS olarak. */
+const cut = (i: number): CSSProperties => {
+  const { rect: [x, y, w, h], aspect } = CERTS[i];
+  return { aspectRatio: aspect, backgroundSize: `${100 / w}% ${100 / h}%`, backgroundPosition: `${(100 * x) / (1 - w)}% ${(100 * y) / (1 - h)}%` };
+};
+
+const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerinden görünen. */ back?: string; /** Müze kapalı: loş ve örtülü. */ shut?: true; /** Öndekiler okunsun diye loş. */ dim?: true; /** Menüdeki bölümü. */ part?: Section; note?: ReactNode }[] => [
   {
     id: 'dunya',
     file: 'earth',
@@ -50,6 +58,23 @@ const stills = (lang: Lang): { id: string; file: string; /** Resmin saydam yerin
     ),
   },
   { id: 'gozlem-odasi', file: 'observatory', back: 'sky' },
+  {
+    id: 'sertifikalar',
+    file: 'observatory',
+    back: 'sky',
+    part: 'yetenekler',
+    dim: true,
+    note: (
+      <ul className="still-certificates">
+        {CERTIFICATES.map((c, i) => (
+          <li key={c.id}>
+            <div aria-hidden className="still-certificate" style={cut(i)} />
+            <CertificateNote certificate={c} lang={lang} />
+          </li>
+        ))}
+      </ul>
+    ),
+  },
   {
     id: 'kapanis',
     file: 'earth',
@@ -102,10 +127,11 @@ export default function StillOpening({ lang, stage, onSection }: { lang: Lang; s
   return (
     <section ref={section} className="relative" style={{ height: `${count * 100}lvh` }}>
       <div className="sticky top-0 h-lvh overflow-hidden">
-        {STILLS.map(({ id, file, back, shut, note }, i) => (
+        {STILLS.map(({ id, file, back, shut, dim, note }, i) => (
           <div key={id} className="absolute inset-0 transition-opacity duration-700" inert={i !== at} style={{ opacity: i <= at ? 1 : 0 }}>
             {back && <img src={`/film/${back}-m.webp`} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />}
             <img src={`/film/${file}-m.webp`} alt="" className={`relative h-full w-full object-cover`} />
+            {dim && <div className="absolute inset-0 bg-black/55" />}
             {shut && (
               <div className="still-wall">
                 <div className="still-frame">

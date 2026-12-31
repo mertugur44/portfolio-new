@@ -67,11 +67,11 @@ const CLOUDS: { t: number; x: number; y: number; z: number; s: number; f: 0 | 1 
 const MOTES = 320;
 const DUST = 640;
 /** Önceden ısıtılan anlar: her gölgelendirici ve her görsel en az birinde geçer. */
-const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.6, 23.9, 24.4, 24.8, 25.3, TOTAL];
+const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_END, 15.5, 16.1, 16.4, 17.1, 18, 19.5, 20.2, 21, 21.8, 22.8, 23.3, 25, 25.3, 25.8, 26.2, 26.7, TOTAL];
 /** Açılış karesinin gölgelendiricileri. */
 const FIRST = ['earth', 'frame', 'museum', 'plaque', 'vignette'];
 /** Sahnelerin ekran kartına yükü: güçlü bir kartta, 2560 x 1230'da ölçülen süre (ms). Zayıf kartta sıradaki bölümü kestirmeye yarar. */
-const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], [20, 0.16], [21, 0.32], [23.6, 0.32], [24, 0.18], [26.2, 0.33]]);
+const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], [20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42], [25, 0.32], [25.4, 0.18], [27.6, 0.33]]);
 /** Zayıf kartta bulut katmanının ekrana oranı. */
 const HALF = 0.5;
 /** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
@@ -167,8 +167,9 @@ export class Film {
     this.tex = createTextures(gl);
     // indirme, gölgelendiriciler derlenirken arkada sürer
     let ready = false;
-    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => [Math.max(0, this.lastT), ...this.ahead], new Promise((go) => (this.go = go)), (done, total) => {
+    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => [Math.max(0, this.lastT), ...this.ahead], new Promise((go) => (this.go = go)), (done, total, late) => {
       this.version++;
+      if (late) return void this.warming.push(late);
       if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
         ready = true;
         opt.onReady?.();
@@ -192,6 +193,7 @@ export class Film {
       sky: program(gl, S.SKY),
       shade: program(gl, S.SHADE),
       thing: program(gl, S.THING),
+      certificate: program(gl, S.CERTIFICATE),
       planet: program(gl, S.PLANET),
       puff: program(gl, S.PUFF),
       paint: program(gl, S.PAINT),
@@ -460,6 +462,7 @@ export class Film {
       return;
     }
     // Hareketi azalt: duruşlar arasında zamanla yumuşak solma
+    this.lastT = t;
     let near = 0;
     STILLS.forEach((s, i) => (near = Math.abs(s - t) < Math.abs(STILLS[near] - t) ? i : near));
     const st = this.still;

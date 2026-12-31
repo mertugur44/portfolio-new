@@ -5,7 +5,7 @@
  * Tuvalden önceki karanlık (11.2 – 11.56) kısa geçilir: boş ekranda kaydırılmaz.
  */
 /** Filmin son anı. */
-export const TOTAL = 26.16;
+export const TOTAL = 27.56;
 const START: [number, number][] = [
   [0, 0],
   [0.62, 0.85],
@@ -32,7 +32,7 @@ const BURST_AT = 12.401;
 /**
  * Patlamadan (15.72) sonrası bire birdir: bir ekran, bir birim. Dışındakiler buradadır.
  * slope: okuma süresi kaydırılan piksele bağlıdır; 1230 piksel ve üstü boyda bir birim bir ekrandır, daha kısa ekranda
- * yolu uzar, slope ekran kısaldıkça kaç kat fazla uzadığıdır. Tur (16 – 19), sonra toplu görünüm (19 – 20.12).
+ * yolu uzar, slope ekran kısaldıkça kaç kat fazla uzadığıdır. Tur (16 – 19), sonra toplu görünüm (19 – 20.12) ve sertifikalar (22.94 – 23.92).
  * more: yazısı uzun olan yer bu kadar kat uzun sürer.
  * rate: bir birimin kaç ekran sürdüğü. Az şey değişen yer kısalır, çok şey değişen yer uzar.
  */
@@ -50,10 +50,12 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   { from: 20.12, to: 20.85, rate: 1.16 },
   // oda yerinde, eşyalar henüz kalkmamış
   { from: 21.08, to: 21.5, rate: 0.72 },
+  // beş sertifika karşımızda durur ve okunur (certificates.ts HOLD)
+  { from: 22.94, to: 23.92, slope: 0, more: 1.1 },
   // elmanın içine giriş, sonra elmadan duvara geri sarma: hız hep aynı, eğrisini timeline.ts verir
-  { from: 22.95, to: 25.5, rate: 1.36 },
+  { from: 24.35, to: 26.9, rate: 1.36 },
   // plaka düştükten sonra kaydıracak bir şey kalmaz
-  { from: 25.66, to: TOTAL, rate: 0.6 },
+  { from: 27.06, to: TOTAL, rate: 0.6 },
 ];
 type Zone = (typeof PACED)[number];
 const span = (z: Zone) => z.to - z.from;

@@ -520,6 +520,102 @@ def job_sheet():
     save(out, 'sheet-s', (760, 572), 84)
 
 
+def job_certificates():
+    """20-sertifika-cerceve: bes cerceve, icinde sertifikalar (pdf.ps1 ciktisi). Hepsi tek dokuda; kutulari certificates.ts'tedir."""
+    a = load('20-sertifika-cerceve.jpeg').astype(np.float32)
+    # onizlemede cercevelerin kutusu; ceyrek donus dikey belge icindir
+    shots = {'ibm': (948, 786, 1629, 1306, 0), 'oracle': (146, 146, 826, 666, 0), 'cisco': (1751, 786, 2431, 1304, 0),
+             'sap': (951, 148, 1625, 664, 1), 'hp': (146, 786, 826, 1306, 0)}
+    # dokudaki yeri: sol ust kose ve en
+    LW, LH, GAP = 704, 538, 12
+    seats = {'ibm': (GAP, GAP), 'oracle': (2 * GAP + LW, GAP), 'cisco': (3 * GAP + 2 * LW, GAP), 'hp': (GAP, 2 * GAP + LH), 'sap': (2 * GAP + LW, 2 * GAP + LH)}
+    sheet = np.zeros((2 * GAP + LH + 740 + GAP, 4 * GAP + 3 * LW, 4), np.float32)
+    disc = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
+    rng = np.random.default_rng(7)
+    for name, (x0, y0, x1, y1, turn) in shots.items():
+        pad = 14
+        c = a[int(y0 * K) - pad:int(y1 * K) + pad, int(x0 * K) - pad:int(x1 * K) + pad]
+        if turn:
+            c = cv2.rotate(c, cv2.ROTATE_90_CLOCKWISE)
+        # yesil zemin hem disarida hem icerdedir; kenarin yesile calan pikselleri de atilir, rengi icerdeki ahsaptan gelir
+        green = c[..., 1] - np.maximum(c[..., 0], c[..., 2])
+        body = (green < 16).astype(np.uint8)
+        _, lab, st, _ = cv2.connectedComponentsWithStats(body)
+        body = (lab == 1 + np.argmax(st[1:, cv2.CC_STAT_AREA])).astype(np.uint8)
+        holes, hl, hs, _ = cv2.connectedComponentsWithStats(1 - body, connectivity=4)
+        for n in range(1, holes):
+            if hs[n, 4] < 4000 and hs[n, 0] > 0:
+                body[hl == n] = 1
+        cut = cv2.erode(body, disc(5))
+        # duz kenar duz kalsin: tek tek piksellerin girintisi yumusatilir
+        alpha = np.clip((cv2.GaussianBlur(cut.astype(np.float32), (0, 0), 3) - 0.5) * 4 + 0.5, 0, 1)
+        solid = cv2.erode(body, disc(9))
+        _, idx = cv2.distanceTransformWithLabels(1 - solid, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        ys, xs = np.where(solid > 0)
+        look = np.zeros((idx.max() + 1, 3), np.float32)
+        look[idx[ys, xs]] = c[ys, xs]
+        wood = np.where(solid[..., None] > 0, c, look[idx])
+        wood[..., 1] = np.minimum(wood[..., 1], np.maximum(wood[..., 0], wood[..., 2]))
+        ox, oy = np.where(cut.max(0))[0], np.where(cut.max(1))[0]
+        box = slice(oy[0] - 1, oy[-1] + 2), slice(ox[0] - 1, ox[-1] + 2)
+        wood, alpha, cut = wood[box], alpha[box], cut[box]
+        h, w = cut.shape
+        tw = 560 if turn else LW
+        th = round(h * tw / w)
+        # iki kat boyda dizilir, sonra kucultulur
+        W2, H2 = 2 * tw, 2 * th
+        wood = cv2.resize(wood, (W2, H2), interpolation=cv2.INTER_CUBIC)
+        alpha = cv2.resize(alpha, (W2, H2), interpolation=cv2.INTER_LINEAR)
+        _, il, ist, _ = cv2.connectedComponentsWithStats((alpha < 0.5).astype(np.uint8))
+        n = il[H2 // 2, W2 // 2]
+        ix, iy, iw, ih = ist[n, :4]
+        # paspartu: eski kagit
+        grain = cv2.GaussianBlur(rng.normal(0, 1, (H2, W2)).astype(np.float32), (0, 0), 1.6)
+        stain = cv2.resize(rng.normal(0, 1, (7, 9)).astype(np.float32), (W2, H2), interpolation=cv2.INTER_CUBIC)
+        tone = 1 + 0.035 * grain / grain.std() * 0.5 + 0.018 * stain
+        inside = np.ones((H2, W2, 3), np.float32) * np.array([150, 186, 205], np.float32) * tone[..., None]
+        # belge: esnetmeden, kirpmadan; cevresinde ince bir kenarlik kalir
+        doc = cv2.imread(os.path.join(RAW, f'cert-{name}.png')).astype(np.float32)
+        rim = 0.018 * min(iw, ih)
+        s = min((iw - 2 * rim) / doc.shape[1], (ih - 2 * rim) / doc.shape[0])
+        dw, dh = round(doc.shape[1] * s), round(doc.shape[0] * s)
+        doc = cv2.resize(doc, (dw, dh), interpolation=cv2.INTER_AREA)
+        dx, dy = ix + (iw - dw) // 2, iy + (ih - dh) // 2
+        # belgenin kesik kenari paspartuya ince bir golge dusurur
+        m = np.zeros((H2, W2), np.float32)
+        m[dy:dy + dh, dx:dx + dw] = 1
+        inside *= (1 - 0.42 * cv2.GaussianBlur(np.roll(m, (3, 2), (0, 1)), (0, 0), 4))[..., None]
+        # beyaz sicak ve mat bir kagida doner; koyu yazilar koyu kalir
+        paper = doc * np.array([0.800, 0.885, 0.930], np.float32) * tone[dy:dy + dh, dx:dx + dw, None] + np.array([4, 6, 8], np.float32)
+        inside[dy:dy + dh, dx:dx + dw] = paper
+        # cercevenin ic kenari, isik yukaridan geldigi icin en cok uste golge birakir
+        rail = (il != n).astype(np.float32)
+        for (sx, sy), blur, k in [((0, 9), 9, 0.50), ((0, 0), 5, 0.35)]:
+            inside *= (1 - k * cv2.GaussianBlur(np.roll(rail, (sy, sx), (0, 1)), (0, 0), blur))[..., None]
+        room = (cv2.dilate((il == n).astype(np.uint8), disc(15)) > 0).astype(np.float32)
+        rgb = wood * alpha[..., None] + inside * (1 - alpha[..., None])
+        out = np.where(room[..., None] > 0, rgb, wood)
+        full = np.where(room > 0, 1, alpha)
+        tile = cv2.resize(np.dstack([out * full[..., None], full * 255]), (tw, th), interpolation=cv2.INTER_AREA)
+        tile[..., :3] /= np.maximum(tile[..., 3:] / 255, 1e-3)
+        # kucuk yazilar bir tik keskinlesir
+        soft = cv2.GaussianBlur(tile[..., :3], (0, 0), 0.8)
+        tile[..., :3] = np.where(tile[..., 3:] > 250, tile[..., :3] + 0.45 * (tile[..., :3] - soft), tile[..., :3])
+        x, y = seats[name]
+        # kenarin rengi saydam yere tasar ki kucultulunce koyu ya da yesil cizgi cikmasin
+        around = cv2.copyMakeBorder(tile, 6, 6, 6, 6, cv2.BORDER_REPLICATE)
+        around[..., 3] = cv2.copyMakeBorder(tile[..., 3], 6, 6, 6, 6, cv2.BORDER_CONSTANT, value=0)
+        sheet[y - 6:y + th + 6, x - 6:x + tw + 6] = around
+        SH, SW = sheet.shape[:2]
+        print(f"{name}: rect [{x / SW:.5f}, {y / SH:.5f}, {tw / SW:.5f}, {th / SH:.5f}], aspect {tw / th:.4f}, mat {(iw - dw) / 2 / iw:.3f} {(ih - dh) / 2 / ih:.3f}")
+    out = sheet.clip(0, 255).astype(np.uint8)
+    SH, SW = out.shape[:2]
+    print('doku', SW, SH)
+    save(out, 'certificates-l', None, 88, exact=True)
+    save(out, 'certificates-m', (round(SW * 0.75), round(SH * 0.75)), 88, exact=True)
+    save(out, 'certificates-s', (round(SW * 0.6), round(SH * 0.6)), 86, exact=True)
+
+
 def job_placeholders():
     import base64
     import io

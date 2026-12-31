@@ -7,7 +7,8 @@ import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/l
 import { Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
-import { PLAQUE, say, SKILLS, STATIONS, UI, type Lang, type Section } from '@/lib/content';
+import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, UI, type Lang, type Section } from '@/lib/content';
+import CertificateNote from './CertificateNote';
 import ContactLinks from './ContactLinks';
 import ProjectNote from './ProjectNote';
 import SkillNote from './SkillNote';
@@ -22,7 +23,7 @@ const STEPS = [1, 0.9, 0.81, 0.73, 0.65, 0.58, 0.52];
 const SLOW = 20;
 const WINDOW = 24;
 /** Bölümlerin başladığı anlar. Ağır bir sahnede düşen çözünürlük yalnız o bölümde kalır; ötekiler tam çözünürlükle başlar. */
-const PARTS = [5, 15.1, 16.6, 19.9, 23.7];
+const PARTS = [5, 15.1, 16.6, 19.9, 25.1];
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
 /** Görünen yazı tam opak yapılmaz: tarayıcı opak katman için ayrı bir çizim yolu hazırlarken takılır. Fark göze görünmez. */
@@ -32,6 +33,10 @@ const PRIME = 0.004;
 const PRIMING = 24;
 /** İlk kareden sonra üstteki düğmelerin belirdiği an (ms): önce resim açılır. */
 const ARRIVE = 1300;
+
+/** Yazıların listedeki yeri: duraklar, projeler, yetenekler, sertifikalar. */
+const SKILL_AT = STATIONS.length + BANDS.length;
+const CERT_AT = SKILL_AT + SKILLS.length;
 
 /** Menüden geçiş (ms): kararma, açılma; görsel inmemişse karanlıkta en çok beklenen süre. */
 const DIM = 240;
@@ -185,12 +190,20 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     /** Yazıların ölçüsü: film, kamera yolunu ve gezegenlerin yanındaki yerleri buna göre kurar. */
     const measure = () => {
       film.widths = STATIONS.map((_, i) => (tags[i]?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0);
-      const first = tags.length - SKILLS.length;
       film.after.boxes = SKILLS.map((_, i) => {
-        const note = tags[first + i]?.firstElementChild as HTMLElement | null;
+        const note = tags[SKILL_AT + i]?.firstElementChild as HTMLElement | null;
         const w = Math.max(0, ...[...(note?.querySelectorAll<HTMLElement>('h2, span') ?? [])].map((e) => e.offsetWidth));
         return [w, note?.offsetHeight ?? 0];
       });
+      // adlar çerçevenin enine göre satırlara bölünür, çerçeveler de adların boyuna göre yerleşir
+      film.after.notes = [];
+      for (let pass = 0; pass < 2; pass++) {
+        film.after.spans.forEach((w, i) => tags[CERT_AT + i]?.style.setProperty('--w', `${w.toFixed(1)}px`));
+        film.after.notes = CERTIFICATES.map((_, i) => {
+          const note = tags[CERT_AT + i]?.firstElementChild as HTMLElement | null;
+          return [note?.offsetWidth ?? 0, note?.offsetHeight ?? 0];
+        });
+      }
     };
     const fit = () => {
       const w = el.clientWidth;
@@ -249,7 +262,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           film.ahead = [];
           leap = { ...leap, stage: 'rise', at: ms };
           // klavye ve ekran okuyucu da oradan sürer
-          const place = { deneyim: tags[0], projeler: tags[STATIONS.length], yetenekler: tags[tags.length - SKILLS.length], iletisim: contact.current }[leap.to];
+          const place = { deneyim: tags[0], projeler: tags[STATIONS.length], yetenekler: tags[SKILL_AT], iletisim: contact.current }[leap.to];
           place?.focus({ preventScroll: true });
         }
       } else if (leap.stage === 'rise') {
@@ -468,6 +481,11 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           {SKILLS.map((s) => (
             <li key={say(s.field, 'tr')} tabIndex={-1} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">
               <SkillNote skill={s} lang={lang} />
+            </li>
+          ))}
+          {CERTIFICATES.map((c) => (
+            <li key={c.id} className="absolute left-0 top-0 translate-x-[50vw] translate-y-[50lvh] opacity-[0.001] outline-none will-change-[translate,opacity]">
+              <CertificateNote certificate={c} lang={lang} />
             </li>
           ))}
         </ul>

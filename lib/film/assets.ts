@@ -4,7 +4,7 @@ import { PLACEHOLDERS } from './placeholders';
 export type TexName =
   | 'frame' | 'earth' | 'newton' | 'newtonDepth' | 'idea' | 'apple'
   | 'workshop' | 'workshopDepth' | 'room' | 'roomDepth'
-  | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets' | 'sheet'
+  | 'sky' | 'observatory' | 'observatoryDepth' | 'objects' | 'objects2' | 'planets' | 'sheet' | 'certificates'
   | 'cloud0' | 'cloud1' | 'cloud2' | 'cloud3' | 'cloud4' | 'wall' | 'strokes' | 'dabs';
 
 export type Tier = 'l' | 'm' | 's';
@@ -18,6 +18,8 @@ interface Def {
   fill?: number[];
   /** Yerine geçici olarak konacak minik kopya. */
   lq?: string;
+  /** Açılışta inmez: sahnesine LATE kadar yaklaşılınca istenir. */
+  late?: true;
 }
 
 const cropped = (x0: number, x1: number) => (t: Tier): Rect => (t === 's' ? [x0, 0, x1 - x0, 1] : [0, 0, 1, 1]);
@@ -51,16 +53,21 @@ const DEFS: Record<TexName, Def> = {
   planets: { file: sized('planets'), alpha: true, lq: 'planets' },
   objects: { file: sized('objects'), alpha: true, lq: 'objects' },
   objects2: { file: sized('objects2'), alpha: true, lq: 'objects2' },
+  certificates: { file: sized('certificates'), alpha: true, late: true },
 };
 
 /** Her görselin gerektiği an (film saati). Yükleme, bakılan yere en yakın olandan başlar. */
 const NEEDED: Partial<Record<TexName, number[]>> = {
-  frame: [0, 25], earth: [0.5, 24.8], sheet: [24.8], dabs: [0], strokes: [4.9],
+  frame: [0, 26.4], earth: [0.5, 26.2], sheet: [26.2], dabs: [0], strokes: [4.9],
   wall: [2, 15.8], cloud0: [2, 15.5], cloud1: [2, 15.5], cloud2: [2, 15.5], cloud3: [2, 15.5], cloud4: [2, 15.5],
-  newton: [3.2, 24], newtonDepth: [3.2, 24], idea: [4, 23.9], apple: [3.5, 20.8, 23.8],
+  newton: [3.2, 25.4], newtonDepth: [3.2, 25.4], idea: [4, 25.3], apple: [3.5, 20.8, 23.3, 25.2],
   workshop: [5, 8, 10.5], workshopDepth: [5, 8, 10.5], room: [11.5, 14.5], roomDepth: [11.5, 14.5],
-  sky: [16, 18, 20, 22.5], planets: [16.1, 18, 20], observatory: [19.9, 21, 22.8], observatoryDepth: [19.9, 21, 22.8], objects: [20.5, 21.8, 23], objects2: [20.5, 21.8, 23],
+  sky: [16, 18, 20, 22.5, 24], planets: [16.1, 18, 20], observatory: [19.9, 21, 22.8, 24.2], observatoryDepth: [19.9, 21, 22.8, 24.2], objects: [20.5, 21.8, 23, 24.4], objects2: [20.5, 21.8, 23, 24.4],
+  certificates: [22, 23.3],
 };
+
+/** Geç inen görsel, sahnesine bu kadar (film saati) kala istenir: gezegen turunun ortası. */
+const LATE = 5;
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
 const FIRST: TexName[] = ['frame', 'earth', 'dabs'];
@@ -132,9 +139,11 @@ export async function loadTextures(
   now: () => number[],
   /** Ekran kartı hazır olunca çözülür; ondan önce gönderilen veri sayfayı bekletir. */
   open: Promise<void>,
-  onChange: (done: number, total: number) => void,
+  /** late: geç inen bir görsel hazır; anı verilir. */
+  onChange: (done: number, total: number, late?: number) => void,
 ) {
   const entries = Object.entries(DEFS) as [TexName, Def][];
+  const first = entries.filter(([, d]) => !d.late);
   const full = new Set<TexName>();
   let done = 0;
   const gate = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -170,8 +179,9 @@ export async function loadTextures(
         tex[name].full = true;
         tex[name].rect = d.rect?.(tier) ?? [0, 0, 1, 1];
         if ('close' in src) src.close();
-        onChange(++done, entries.length);
-      } else onChange(done, entries.length);
+        if (d.late) onChange(done, first.length, NEEDED[name]!.at(-1));
+        else onChange(++done, first.length);
+      } else onChange(done, first.length);
       await breathe();
     });
     return chain;
@@ -184,24 +194,30 @@ export async function loadTextures(
     await img.decode().catch(() => undefined);
     if (img.naturalWidth) await put(name, img, false);
   });
-  const queue = [...entries];
-  const worker = async () => {
-    while (queue.length && !signal.aborted) {
-      const at = now();
-      const gap = (name: TexName) => Math.min(...at.map((t) => far(name, t)));
-      const next = queue.reduce((a, b) => (gap(b[0]) < gap(a[0]) ? b : a));
-      queue.splice(queue.indexOf(next), 1);
-      const [name, d] = next;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal, gap(name) < 1.6), true);
-          break;
-        } catch {
-          if (signal.aborted) return;
-          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-        }
+  const gap = (name: TexName) => Math.min(...now().map((t) => far(name, t)));
+  const fetchOne = async ([name, d]: [TexName, Def]) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await put(name, await decode(`/film/${d.file(tier)}.webp`, !!d.alpha, signal, gap(name) < 1.6), true);
+        break;
+      } catch {
+        if (signal.aborted) return;
+        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
       }
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), ...lq()]);
+  /** Sahnesine yaklaşılana kadar bekler, sonra indirir. */
+  const later = async (e: [TexName, Def]) => {
+    while (!signal.aborted && gap(e[0]) > LATE) await new Promise((r) => setTimeout(r, 250));
+    if (!signal.aborted) await fetchOne(e);
+  };
+  const queue = [...first];
+  const worker = async () => {
+    while (queue.length && !signal.aborted) {
+      const next = queue.reduce((a, b) => (gap(b[0]) < gap(a[0]) ? b : a));
+      queue.splice(queue.indexOf(next), 1);
+      await fetchOne(next);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), ...entries.filter(([, d]) => d.late).map(later), ...lq()]);
 }

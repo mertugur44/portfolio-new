@@ -6,3 +6,5 @@ next-env.d.ts
 .env*
 .claude/
 .venv/
+# sertifikalarin asil PDF leri yerelde kalir
+gorseller/*.pdf
