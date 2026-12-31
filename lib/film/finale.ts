@@ -91,7 +91,7 @@ export class Finale {
       lamp: 0.42,
       paint: 0.4,
       gold: 0.34,
-      plate: 0.4,
+      plate: 0.5,
       tilt: reduced ? (down ? Math.PI / 2 : 0) : this.swing.a,
       lit: reduced ? (down ? 1 : 0) : this.swing.lit,
       screw: { x: 0.35 * fell, y: 9.5 * fell * fell - 0.4 * fell, turn: fell * 9 },

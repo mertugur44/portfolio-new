@@ -2,8 +2,8 @@
 const FINE = 4;
 
 /**
- * Plakanın kazınacak yazısını, plakanın ekrandaki boyuna göre bir dokuya çizer; metal görünümünü gölgelendirici verir.
- * w, h: plakanın ölçüsü, piksel. size, role: iki satırın harf boyu, plaka boyunun yüzdesi.
+ * Etiketin yazısını, ekrandaki boyuna göre bir dokuya çizer; levhayı ve mürekkebi gölgelendirici verir.
+ * w, h: etiketin ölçüsü, piksel. size, role: iki satırın harf boyu, etiket boyunun yüzdesi.
  */
 export async function drawPlaque(text: { name: string; role: string }, w: number, h: number, size = 40, role = 20.5) {
   const family = getComputedStyle(document.documentElement).getPropertyValue('--font-caslon') || 'Georgia, serif';
@@ -22,7 +22,7 @@ export async function drawPlaque(text: { name: string; role: string }, w: number
     g.font = `${height * u}px ${family}`;
     if ('letterSpacing' in g) g.letterSpacing = `${spacing * u}px`;
     g.fillText(s, c.width / 2 + (spacing * u) / 2, y * u);
-    // kalem ucu kadar kalınlık: küçük boyda da kazı kaybolmaz
+    // küçük boyda ince çizgiler kaybolmasın
     g.lineWidth = bold * u;
     g.strokeText(s, c.width / 2 + (spacing * u) / 2, y * u);
   };

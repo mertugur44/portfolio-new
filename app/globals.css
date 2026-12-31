@@ -13,7 +13,7 @@ body {
 .bar {
   --ink: 58 48 40;
   --rest: 0.42;
-  --ground: 236 230 219;
+  --ground: 224 216 201;
   position: fixed;
   z-index: 10;
   inset: 0 0 auto;
@@ -118,13 +118,13 @@ body {
 
 /* Menü: yazının altında beliren dört ad; zemini yumuşak kenarlı, yarı saydamdır. */
 .menu .drop {
-  --wide: 8.6em;
+  --wide: 11em;
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% - 4px);
   /* yazının altında ortalanır, ekranın kenarını aşmaz */
   right: max(50% - var(--wide) / 2, 1px - var(--edge));
   width: var(--wide);
-  padding: 14px 0;
+  padding: 24px 0;
   font-size: max(15px, 1.05em);
   visibility: hidden;
   transition: visibility 0s 0.25s;
@@ -137,8 +137,8 @@ body {
   background-color: rgb(var(--ground) / 0);
   transition: background-color 0.25s;
   mask:
-    linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent),
-    linear-gradient(transparent, #000 15%, #000 85%, transparent);
+    linear-gradient(90deg, transparent, rgb(0 0 0 / 0.75) 14%, #000 28%, #000 72%, rgb(0 0 0 / 0.75) 86%, transparent),
+    linear-gradient(transparent, rgb(0 0 0 / 0.75) 9%, #000 18%, #000 82%, rgb(0 0 0 / 0.75) 91%, transparent);
   mask-composite: intersect;
 }
 .menu .drop[data-open] {
@@ -146,7 +146,7 @@ body {
   transition: none;
 }
 .menu .drop[data-open]::before {
-  background-color: rgb(var(--ground) / 0.86);
+  background-color: rgb(var(--ground) / 0.9);
 }
 .menu li button {
   position: relative;
@@ -159,7 +159,7 @@ body {
   transition: color 0.25s;
 }
 .menu .drop[data-open] button {
-  color: rgb(var(--ink) / 0.82);
+  color: rgb(var(--ink) / 0.88);
   pointer-events: auto;
 }
 .menu .drop[data-open] button[aria-current],
@@ -184,7 +184,7 @@ body {
   visibility: visible;
 }
 .bar[data-warm] .drop::before {
-  background-color: rgb(var(--ground) / 0.86);
+  background-color: rgb(var(--ground) / 0.9);
 }
 .bar[data-warm] .drop button {
   color: rgb(var(--ink));

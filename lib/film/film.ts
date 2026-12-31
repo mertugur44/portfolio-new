@@ -721,8 +721,7 @@ export class Film {
       const q = this.use('plaque');
       this.bind(q, 'uText', this.plate, 0);
       this.bind(q, 'uDabs', this.tex.dabs, 1);
-      this.bind(q, 'uStrokes', this.tex.strokes, 2);
-      this.bind(q, 'uWorn', this.worn, 3);
+      this.bind(q, 'uWorn', this.worn, 2);
       gl.uniform1f(q.u('uOld'), 1 - ramp(this.now - this.wornAt, 0, WORN));
       gl.uniform2f(q.u('uAt'), cx, py);
       gl.uniform2f(q.u('uSize'), pw, ph);

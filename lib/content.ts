@@ -60,7 +60,7 @@ export const STATIONS: Station[] = [
   },
 ];
 
-/** Girişteki ve kapanıştaki pirinç plaka. */
+/** Girişteki ve kapanıştaki müze etiketi. */
 export const PLAQUE: { name: string; role: Text } = { name: 'Mert Uğur', role: { tr: 'Yazılım Mühendisi', en: 'Software Engineer' } };
 
 export interface Project {
