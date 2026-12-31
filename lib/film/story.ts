@@ -18,6 +18,11 @@ const IN = 260;
 const PAD = 1.7;
 /** Işıma ve koyulaşma bu kadar küçük çizilir: ikisi de buğudur. */
 const SMALL = 4;
+/** Yazı hazırlığının bir karede alabileceği süre (ms); yazısı gelmek üzereyse fazlası. */
+const BUDGET = 3;
+const HURRY = 8;
+/** Bir seferde okunan satır. */
+const ROWS = 32;
 
 /** Ekranın enine ve boyuna oran: yazının ortası, en çok eni, harf boyu (geniş ekranda boya, dikeyde ene oran). */
 interface Seat {
@@ -93,7 +98,8 @@ export class Story {
   private turned = -1e9;
   private sets = new Map<string, Set>();
   private family = '';
-  private tick = 0;
+  /** Yarıda kalan hazırlık: her karede biraz ilerler, hiçbir kare uzamaz. */
+  private job: { name: string; id: Tale; key: string; run: Generator<void, Set> } | null = null;
 
   constructor(private f: Film, lang: Lang) {
     this.lang = this.shown = lang;
@@ -110,12 +116,13 @@ export class Story {
     this.lang = lang;
     this.turned = performance.now();
   }
-  /** Dil değişimi sürüyor mu? */
+  /** Dil değişimi ya da yazı hazırlığı sürüyor mu? */
   busy(ms: number) {
-    return ms - this.turned < OUT + IN;
+    return ms - this.turned < OUT + IN || !!this.job;
   }
 
   destroy() {
+    this.job = null;
     this.sets.forEach((s) => this.drop(s));
     this.sets.clear();
   }
@@ -148,9 +155,9 @@ export class Story {
     return { x: (s.x + s.ink.x) * k, y: (s.y + s.ink.y) * k, w: s.ink.w * k, h: s.ink.h * k, a: ramp(now.p, 0.1, 0.8) * (1 - ramp(now.q, 0.2, 0.9)) };
   }
 
-  /** Her çağrıda en çok bir yazıyı hazırlar, yakındaki önce: okunacağı ana iş kalmaz. */
+  /** Yazıları sırayla ve azar azar hazırlar, yakındaki önce: okunacağı ana iş kalmaz. */
   prepare(t: number) {
-    if (!this.family || this.tick++ % 4) return;
+    if (!this.family) return;
     const { view } = this.f;
     const size = `${view.w} ${view.h}`;
     const far = (id: Tale) => {
@@ -160,11 +167,17 @@ export class Story {
     const missing = (lang: Lang) => IDS.filter((id) => this.sets.get(`${id} ${lang}`)?.key !== size).sort((a, b) => far(a) - far(b))[0];
     const lang = missing(this.lang) ? this.lang : this.lang === 'tr' ? 'en' : 'tr';
     const id = missing(lang);
-    if (!id) return;
+    if (!id) return void (this.job = null);
     const name = `${id} ${lang}`;
+    if (this.job?.name !== name || this.job.key !== size) this.job = { name, id, key: size, run: this.build(id, lang, size) };
+    const end = performance.now() + (lang === this.lang && far(id) < 0.3 ? HURRY : BUDGET);
+    let step = this.job.run.next();
+    while (!step.done && performance.now() < end) step = this.job.run.next();
+    if (!step.done) return;
+    this.job = null;
+    const set = step.value;
     const old = this.sets.get(name);
     if (old) this.drop(old);
-    const set = this.build(id, lang, size);
     this.sets.set(name, set);
     this.f.version++;
     // ilk çizim, görünmeden: sürücünün hazırlığı okunacağı ana kalmaz
@@ -175,8 +188,8 @@ export class Story {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  /** Yazıyı dizer, dokusunu ve ışımasını çizer, zerrelerin harflerdeki yerlerini seçer. */
-  private build(id: Tale, lang: Lang, key: string): Set {
+  /** Yazıyı dizer, dokusunu ve ışımasını çizer, zerrelerin harflerdeki yerlerini seçer. Ekran kartına ancak sonda dokunur; yarıda bırakılabilir. */
+  private *build(id: Tale, lang: Lang, key: string): Generator<void, Set> {
     const { f, family } = this;
     const { gl, tall } = f;
     const { w: W, h: H } = f.view;
@@ -212,12 +225,22 @@ export class Story {
     g.lineJoin = 'round';
     // küçük boyda ince çizgiler kaybolmasın
     g.lineWidth = Math.max(0.012 * em, 0.35);
-    lines.forEach((line, i) => {
+    yield;
+    for (const [i, line] of lines.entries()) {
       const y = pad + em * 0.74 + step * i;
       g.fillText(line, w / 2, y);
+      yield;
       g.strokeText(line, w / 2, y);
-    });
-    const ink = g.getImageData(0, 0, w, h).data;
+      yield;
+    }
+    // yalnız harflerin olduğu satırlar okunur; pay boştur
+    const cover = new Uint8Array(w * h);
+    const [top, end] = [Math.floor(pad * 0.6), Math.ceil(h - pad * 0.6)];
+    for (let y = top; y < end; y += ROWS) {
+      const { data } = g.getImageData(0, y, w, Math.min(ROWS, end - y));
+      for (let i = 0, k = y * w; i < data.length; i += 4) cover[k++] = data[i + 3];
+      yield;
+    }
 
     // zerrelerin evi: harflerin kapladığı pikseller
     let r = 9241 + words.length;
@@ -226,19 +249,22 @@ export class Story {
     const grains = new Float32Array(want * 6);
     let n = 0;
     for (let tries = 0; tries < want * 60 && n < want; tries++) {
+      if (tries % 4096 === 4095) yield;
       const x = pad + rnd() * (w - 2 * pad);
       const y = pad * 0.8 + rnd() * (h - 1.6 * pad);
-      if (ink[(Math.floor(y) * w + Math.floor(x)) * 4 + 3] < 120) continue;
+      if (cover[Math.floor(y) * w + Math.floor(x)] < 120) continue;
       grains.set([x, y, rnd(), rnd(), rnd(), rnd()], n++ * 6);
     }
 
+    const buff = yield* this.haze(cover, w, h, em);
+    yield;
+
     const text = this.texture(w, h, gl.LINEAR);
-    const cover = new Uint8Array(w * h);
-    for (let i = 0; i < cover.length; i++) cover[i] = ink[i * 4 + 3];
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, cover);
-    const haze = this.haze(ink, w, h, em);
+    const haze = this.texture(w / SMALL, h / SMALL, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w / SMALL, h / SMALL, 0, gl.RGBA, gl.UNSIGNED_BYTE, buff);
 
     const vao = gl.createVertexArray()!;
     const buf = gl.createBuffer()!;
@@ -265,12 +291,14 @@ export class Story {
   }
 
   /** Harflerin yumuşatılmış iki kopyası: dar olanı ışıma, geniş olanı arkadaki resmin koyulaşması. */
-  private haze(ink: Uint8ClampedArray, w: number, h: number, em: number) {
-    const { gl } = this.f;
+  private *haze(cover: Uint8Array, w: number, h: number, em: number): Generator<void, Uint8Array<ArrayBuffer>> {
     const [sw, sh] = [w / SMALL, h / SMALL];
     const base = new Float32Array(sw * sh);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) base[((y / SMALL) | 0) * sw + ((x / SMALL) | 0)] += ink[(y * w + x) * 4 + 3] / (255 * SMALL * SMALL);
-    const blur = (r: number) => {
+    for (let y = 0; y < h; y++) {
+      if (y % ROWS === 0) yield;
+      for (let x = 0; x < w; x++) base[((y / SMALL) | 0) * sw + ((x / SMALL) | 0)] += cover[y * w + x] / (255 * SMALL * SMALL);
+    }
+    function* blur(r: number) {
       let a = base.slice();
       const n = Math.max(1, Math.round(r));
       // art arda üç kutu, çan eğrisine çok yakındır
@@ -286,11 +314,12 @@ export class Story {
             }
           }
           a = b;
+          yield;
         }
       return a;
-    };
-    const near = blur((0.07 * em) / SMALL);
-    const wide = blur((0.36 * em) / SMALL);
+    }
+    const near = yield* blur((0.07 * em) / SMALL);
+    const wide = yield* blur((0.36 * em) / SMALL);
     const top = wide.reduce((a, b) => Math.max(a, b), 1e-6);
     const out = new Uint8Array(sw * sh * 4);
     for (let i = 0; i < base.length; i++) {
@@ -298,9 +327,7 @@ export class Story {
       out[i * 4 + 1] = 255 * clamp((wide[i] / top) * 1.25);
       out[i * 4 + 3] = 255;
     }
-    const id = this.texture(sw, sh, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, sw, sh, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
-    return id;
+    return out;
   }
 
   /** Sahnenin üstüne, tuvalin kendi çözünürlüğünde çizer: sahne küçük çizilse de yazı keskindir. */
