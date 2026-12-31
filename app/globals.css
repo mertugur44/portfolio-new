@@ -192,20 +192,21 @@ body {
   position: absolute;
   inset: 5px 7px;
   border-radius: 2px;
-  opacity: 0;
-  background: rgb(255 238 190 / 0.32);
-  transition: opacity 0.2s;
+  /* saydamlık değil renk değişir: saydam katman ilk çizilişinde ekran kartını 0,2 saniye durduruyordu */
+  background-color: rgb(255 238 190 / 0);
+  transition: background-color 0.2s;
 }
 .menu li button:hover::before {
-  opacity: 1;
+  background-color: rgb(255 238 190 / 0.32);
 }
-/* bulunulan bölüm: levhaya basılmış yuva */
-.menu li button[aria-current]::before {
-  opacity: 1;
-  background: rgb(74 42 8 / 0.24);
-  box-shadow:
-    inset 0 1px 3px rgb(40 20 4 / 0.75),
-    0 1px 0 rgb(255 228 158 / 0.5);
+/* bulunulan bölüm: levhaya basılmış yuva; ilk görünüşü takılmasın diye açılışta bir satırda önceden çizilir */
+.menu li button[aria-current]::before,
+.bar[data-warm] .menu li:first-child button::before {
+  background:
+    linear-gradient(rgb(40 20 4 / 0.55), transparent 4px),
+    linear-gradient(90deg, rgb(40 20 4 / 0.4), transparent 3px, transparent calc(100% - 3px), rgb(40 20 4 / 0.4)),
+    rgb(74 42 8 / 0.24);
+  border-bottom: 1px solid rgb(255 228 158 / 0.5);
 }
 .menu li button:focus-visible {
   outline: 2px solid #2a1606;
