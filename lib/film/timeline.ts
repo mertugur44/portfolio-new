@@ -103,20 +103,18 @@ export const FILL = LIFT + 3.25 + LONE;
 /** Gözlem odası bölümünün bittiği an. */
 export const APPLE_END = FILL + 0.62;
 const E = APPLE_END;
-/** Geri sarmada elmanın Newton'un başından ayrılıp dalına kalkmaya başladığı ve dalına oturduğu an. */
-export const LEAVE = E + 0.72;
+/** Geri sarmada elmanın Newton'un başından ayrıldığı an (çarpma kadrajı; kamera o sırada geri çekiliyordur) ve dalına oturduğu an. */
+export const LEAVE = E + 0.42;
 export const HOME = E + 1.24;
-/** Geri sarmada elmanın Newton'un başına değdiği an; hareketi azalt açıkken gösterilen duruş. */
-export const HANG = E + 0.64;
+/** Hareketi azalt açıkken gösterilen duruş: elma Newton'un başında. */
+export const HANG = LEAVE - 0.01;
 /** Geri sarmanın müze duvarında durduğu an. */
 export const WALL_AT = E + 1.75 + READING;
 /**
- * Geri sarmanın dört payı (0..1), birbirine yumuşakça karışır: elmadan, Newton'un başına çarptığı ana; elma dalına kalkarken
- * Newton'un okuduğu manzaraya; orada çok yavaş geri çekiliş; manzaradan duvara (uzun ve yumuşak bir duruşla). Yolun ne gösterdiği finale.ts'tedir.
+ * Geri sarmanın üç payı (0..1), birbirine yumuşakça karışır: elmadan Newton'un okuduğu manzaraya tek çekiliş (elma bu sırada dalına kalkar); orada çok yavaş geri çekiliş; manzaradan duvara (uzun ve yumuşak bir duruşla). Yolun ne gösterdiği finale.ts'tedir.
  */
 export const rewind = (t: number) => ({
-  hit: glide(range(t, E, E + 0.68), 0.2, 0.42),
-  back: glide(range(t, E + 0.5, E + 1.36), 0.45, 0.45),
+  back: glide(range(t, E, E + 1.36), 0.14, 0.6),
   stay: glide(range(t, E + 1.1, E + 1.95), 0.2, 0.2),
   out: glide(range(t, E + 1.68, WALL_AT), 0.34, 0.42),
 });

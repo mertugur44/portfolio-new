@@ -88,46 +88,60 @@ export class Spring {
 }
 
 /**
- * Fare tekerleğinin tıkları. Tarayıcı sayfayı her tıkta kısa bir sıçramayla kaydırıp durur; burada her tıkın yolu,
- * tıkların kendi aralığı kadar süreye eşit hızla yayılır. Biri biterken öbürü başladığı için art arda tıklar tek ve sabit
- * hızlı bir harekete birleşir; tık kesilince hareket en çok bir aralık sonra biter. Hızlanıp yavaşlamasını Spring yumuşatır.
+ * Fare tekerleğinin tıkları. Tarayıcı sayfayı her tıkta kısa bir sıçramayla kaydırıp durur; el de tekerleği üç beş tık çevirip
+ * parmağını yeniden yerleştirir. Burada her tıkın yolu span() kadar süreye eşit hızla yayılır: o süre içinde gelen tıklar ve
+ * aralarındaki duraklar tek, kesintisiz bir harekete karışır. Başını ve sonunu Spring yumuşatır.
  */
 export class Clicks {
   private parts: { by: number; age: number; span: number }[] = [];
-  private beat = FIRST_BEAT;
-  private at = -1e9;
+  /** Son tıkların anı ve kaydırdığı yol (piksel). */
+  private hits: { at: number; px: number }[] = [];
+  private since = -1e9;
   private smooth = -1e9;
-  private known = false;
+  private span = LONE_SPAN;
+  private get at() {
+    return this.hits.at(-1)?.at ?? -1e9;
+  }
   /** Tekerlek olayı geldi (ms). Dokunmatik yüzeyin sürekli adımlarına karışılmaz. */
   hear(e: WheelEvent, now: number) {
     // deltaMode önce okunur: Firefox birimi ancak böyle satır olarak verir
     if (e.ctrlKey || (e.deltaMode === 0 && !e.deltaY)) return;
     if (!clicked(e)) this.smooth = now;
-    if (now - this.smooth < 300) this.at = -1e9;
+    if (now - this.smooth < 300) this.hits = [];
     else this.hit(now);
   }
   hit(now: number) {
     const gap = now - this.at;
-    this.at = now;
-    // uzun aradan sonraki tık tek başınadır; art arda gelenlerin aralığı ölçülür, tek bir aksama hızı bozmaz
-    const alone = gap > ALONE_GAP;
-    if (alone) this.beat = FIRST_BEAT;
-    else this.beat = lerp(this.beat, clamp(gap, MIN_BEAT, MAX_BEAT), !this.known ? 1 : gap < this.beat ? 0.7 : 0.5);
-    this.known = !alone;
-    // el hızlanınca yolda olan tıklar da yeni aralığa sığar; birikip geride kalmaz
-    for (const p of this.parts) {
-      p.by *= 1 - p.age / p.span;
-      p.span = Math.min(p.span - p.age, this.beat);
-      p.age = 0;
+    if (gap > REST) {
+      this.hits = [];
+      this.since = now;
     }
+    this.hits = [...this.hits.filter((h) => now - h.at < MEMORY), { at: now, px: 0 }];
+    // ilk tık hemen yanıt verir; el çevirmeyi sürdürdükçe hareket uzun soluklu olur
+    const turned = now - this.since;
+    const speed = this.hits.reduce((a, h) => a + h.px, 0) / Math.max(400, now - this.hits[0].at);
+    const calm = clamp(speed > 0 ? TRAIL / speed : LONG, SHORT, Math.max(LONG, Math.min(LONGEST, gap * 1.2)));
+    this.span = lerp(LONE_SPAN, calm, ramp(turned, 0, 450));
+    // el hızlanınca yolda olan tıklar da yeni süreye sığar; birikip geride kalmaz
+    for (const p of this.parts) if (p.span - p.age > this.span) this.squeeze(p, this.span);
+  }
+  private squeeze(p: { by: number; age: number; span: number }, ms: number) {
+    p.by *= 1 - p.age / p.span;
+    p.age = 0;
+    p.span = ms;
   }
   /** Sayfa şu an tekerlekle mi kayıyor? */
   turning(now: number) {
     return now - this.at < 400;
   }
-  /** Sayfanın bu karede tekerlekle kaydığı yol. */
-  add(by: number) {
-    if (by) this.parts.push({ by, age: 0, span: this.beat });
+  /** Sayfanın bu karede tekerlekle kaydığı yol: pay ve piksel olarak. */
+  add(by: number, px: number) {
+    if (!by) return;
+    const hit = this.hits.at(-1);
+    if (hit) hit.px += Math.abs(px);
+    // yön değişince eski yönün kalanı beklenmez
+    for (const p of this.parts) if (p.by * by < 0 && p.span - p.age > TURN) this.squeeze(p, TURN);
+    this.parts.push({ by, age: 0, span: this.span });
   }
   /** Süreyi ilerletir; sayfanın gittiği ama kameranın henüz almadığı yolu verir. */
   step(dt: number) {
@@ -143,11 +157,16 @@ export class Clicks {
     this.parts = [];
   }
 }
-/** Tek tıkın süresi ve ölçülen aralığın sınırları (ms). */
-const FIRST_BEAT = 260;
-const MIN_BEAT = 90;
-const MAX_BEAT = 460;
-const ALONE_GAP = 700;
+/** Bir tıkın yayıldığı süre (ms): tek tıkta; sakin, çok seyrek ve hızlı çevirmede. TRAIL: kameranın elden en çok kaldığı yolun iki katı (piksel). */
+const LONE_SPAN = 380;
+const LONG = 560;
+const LONGEST = 1050;
+const SHORT = 150;
+const TRAIL = 560;
+const TURN = 110;
+/** Hızın ölçüldüğü süre; bundan uzun ara, elin tekerleği bıraktığı anlamına gelir (ms). */
+const MEMORY = 900;
+const REST = 1100;
 
 /** Olay bir fare tekerleğinin tıkı mı? Bir tık 120 birimdir; dokunmatik yüzey ise ara değerlerle dolu, sürekli adımlar yollar. */
 function clicked(e: WheelEvent) {

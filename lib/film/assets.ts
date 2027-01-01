@@ -43,7 +43,7 @@ const DEFS: Record<TexName, Def> = {
   cloud4: { file: small('cloud4'), alpha: true, lq: 'cloud0' },
   newton: { file: sized('newton'), rect: cropped(0, 0.86), lq: 'newton' },
   newtonDepth: { file: () => 'newton-depth', fill: [153, 153, 153, 255] },
-  idea: { file: () => 'idea', alpha: true, fill: [0, 0, 0, 0] },
+  idea: { file: () => 'strike', alpha: true, fill: [0, 0, 0, 0] },
   apple: { file: sized('apple'), alpha: true, lq: 'apple' },
   workshop: { file: sized('workshop'), lq: 'workshop' },
   workshopDepth: { file: () => 'workshop-depth', fill: [190, 190, 190, 255] },

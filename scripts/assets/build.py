@@ -106,8 +106,17 @@ def job_newton():
     m = cv2.GaussianBlur(cv2.dilate(m, np.ones((9, 9), np.uint8)).astype(np.float32) / 255, (0, 0), 7)
     ys, xs = np.where(m > 0.004)
     x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    # kadraj buraya cok yaklasir: yamanin gogundeki ince firca cizikleri cizik gibi gorunur, gok duzlenir
+    f = b.astype(np.float32)
+    sky = ((f[..., 0] - f[..., 2] > 3) & (f.max(2) < 120)).astype(np.uint8)
+    sky[y0 + 168:] = 0
+    sky = cv2.morphologyEx(cv2.medianBlur(sky, 5), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    sky = cv2.erode(sky, np.ones((3, 3), np.uint8)).astype(np.float32)
+    calm = cv2.GaussianBlur(f * sky[..., None], (0, 0), 9) / np.maximum(cv2.GaussianBlur(sky, (0, 0), 9), 1e-3)[..., None]
+    k = cv2.GaussianBlur(sky, (0, 0), 1.2)[..., None] * sky[..., None] * 0.9
+    b = np.clip(f + (calm - f) * k, 0, 255)
     p = np.dstack([b, np.clip(m * 1.04, 0, 1) * 255]).astype(np.uint8)[y0:y1, x0:x1]
-    save(p, 'idea', q=86, exact=True)
+    save(p, 'strike', q=86, exact=True)
     print('idea', x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H, p.shape)
     crown = poly([(40, 560), (50, 400), (230, 190), (470, 90), (820, 60), (1010, 150), (1190, 210), (1250, 330), (1200, 440), (1390, 510), (1390, 750), (1340, 840), (1270, 920),
                   (1160, 870), (1050, 840), (860, 770), (790, 850), (720, 830), (560, 910), (430, 940), (270, 860), (80, 810), (40, 740)])

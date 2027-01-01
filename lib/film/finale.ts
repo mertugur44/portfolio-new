@@ -22,8 +22,9 @@ const ROLL = 0.5;
 /** Newton'un kitap okuduğu manzara, resmin tamamına kalan yol olarak: geniş ve dikey ekranda; orada kamera DRIFT kadar geri çekilir. */
 const VIEW = [0.13, 0.1];
 const DRIFT = 0.08;
-/** Elmanın Newton'un başına çarptığı an, aynı ölçüyle: kadraj açılışta çarptığı anınkidir. */
-const STRUCK = [0.46, 0.6];
+/** Kapanışta çerçevenin üstünde ve sarkan plakanın altında kalan duvar, ekranın boyuna oran. */
+const ABOVE = 0.026;
+const BELOW = 0.024;
 
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
@@ -79,23 +80,22 @@ export class Finale {
   /** t anına kadar alınan yol. */
   private gone(t: number) {
     const { meadow, all } = this.road!;
-    const { hit, back, stay, out } = rewind(t);
-    const v = this.f.tall ? 1 : 0;
-    const struck = meadow - STRUCK[v];
-    const view = meadow - VIEW[v];
-    return struck * hit + (view - struck) * back + DRIFT * stay + (all - view - DRIFT) * out;
+    const { back, stay, out } = rewind(t);
+    const view = meadow - VIEW[this.f.tall ? 1 : 0];
+    return view * back + DRIFT * stay + (all - view - DRIFT) * out;
   }
 
   /**
-   * Son karenin yerleşimi: girişteki duvarın aynısı, tek oranla küçülmüş; plakanın çerçeveye uzaklığı da aynı orandadır.
-   * Üstte örtünün çerçeveden kıvrıldığı yer görünür, altta dik sarkan plaka kadrajın içinde kalır.
+   * Son karenin yerleşimi: girişteki duvarın aynısı. Yalnız dik sarkan plaka kadraja sığsın diye biraz yukarı çıkar ve sığdığı kadar küçülür;
+   * plakanın çerçeveye uzaklığı da aynı orandadır. Üstte örtünün çerçeveden kıvrıldığı yer görünür.
    */
   private wall() {
     const { open } = this.f;
     const base = this.f.hanging();
-    const g = 0.925;
+    const all = base.py - base.cy + base.h / 2 + base.ph * (PLATE - PIN);
+    const g = Math.min(1, (open * (1 - ABOVE - BELOW)) / all);
     const h = base.h * g;
-    const top = open * 0.02;
+    const top = open * ABOVE;
     return { g, w: base.w * g, h, cy: top + h / 2, ph: base.ph * g, mark: base.mark * g, py: top + h / 2 + (base.py - base.cy) * g };
   }
 
@@ -112,7 +112,7 @@ export class Finale {
     const inward = clamp(w / 3 - h * 0.9133, 0, w / 6 - h * 0.29);
     const first = w / 6 + inward - h * 0.29;
     // çok basık ekranda logolar sarkan plakaya değmesin
-    const x = Math.max(mid + h * 0.38 - w / 2, mid + (ph / scale) * (PIN + 0.5 - HALF) + h * 0.15 - first);
+    const x = Math.max(mid + h * 0.38 - w / 2, mid + (ph / scale) * (PIN + 0.5 - HALF) + h * 0.44 - first);
     return { x, y: py / scale, w, h };
   }
 
@@ -226,7 +226,7 @@ export class Finale {
   private meadow(t: number, left: number, u: number) {
     const { f } = this;
     const { W, H, reduced } = f;
-    // başından ağırca kopar, dalına yumuşakça oturur
+    // kamerayla birlikte kalkar, dalına yumuşakça oturur
     const r = range(t, LEAVE, HOME);
     const low = 1 - glide(r, 0.36, 0.46);
     // elma bize yakınken çayırdan hızlı küçülür; dalına yaklaştıkça ikisi aynı düzleme oturur

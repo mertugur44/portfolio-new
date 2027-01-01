@@ -418,13 +418,11 @@ export class Film {
     return this.easy && t > DIVE && t < BURST + 0.8 ? 0.3 + Math.max(0, c - 0.3) * HALF * HALF : c;
   }
   private get easy() {
-    return this.weak || this.slowness >= 4;
+    return this.weak || this.slowness >= 12;
   }
-  /** Bir bölümün en ağır karesinin tam çözünürlükte süreceği tahmini süre, ms. 0: bilinmiyor. */
-  expected(from: number, to: number) {
-    let most = 0;
-    for (let t = from; t <= to; t += 0.05) most = Math.max(most, this.cost(t));
-    return this.slowness * most;
+  /** t anındaki karenin tam çözünürlükte ekran kartında süreceği tahmini süre, ms. 0: bilinmiyor. */
+  expected(t: number) {
+    return this.slowness * this.cost(t);
   }
 
   /** t: filmin saati (0..TOTAL). ms: gerçek zaman. */
@@ -436,7 +434,7 @@ export class Film {
     if (!this.opt.reduced) {
       this.time = ms / 1000;
       // iki poz üst üste binmesin: değiştiği kare, elmanın başa değdiği karedir
-      this.idea = this.awake(t) ? 1 : 0;
+      this.idea = this.awake(t);
       this.lastT = t;
       this.after.step(t, ms - this.last);
       this.end.step(t, ms - this.last);
@@ -457,7 +455,7 @@ export class Film {
     if (near !== st.to && k >= 1) this.still = { from: st.to, to: near, at: ms };
     const f = ramp(ms - this.still.at, 0, 700);
     const draw = (i: number) => {
-      this.idea = this.awake(STILLS[i]) ? 1 : 0;
+      this.idea = this.awake(STILLS[i]);
       this.time = 4;
       this.scene(STILLS[i]);
       this.story.draw(STILLS[i], ms);
@@ -474,9 +472,9 @@ export class Film {
     gl.uniform1f(p.u('uAlpha'), f);
     this.fill();
   }
-  /** Newton'un başındaki aydınlanma. Geri sarmada elma başından ayrıldığı karede kitabına döner; açılıştaki çarpmanın tersi. */
+  /** Newton'un başındaki aydınlanma. Geri sarmada elma başından ayrılırken kitabına döner; kamera o sırada yakın olduğu için geçiş çok kısa bir erimedir. */
   private awake(t: number) {
-    return t >= HIT && t < LEAVE;
+    return t < HIT ? 0 : 1 - ramp(t, LEAVE + 0.02, LEAVE + 0.05);
   }
   private last = 0;
   /** Son çizilen an. */
@@ -642,10 +640,11 @@ export class Film {
     const { W, tall, open } = this;
     const w = W * 0.86;
     const h = open * (tall ? 0.8 : 0.805);
-    const mark = Math.round(Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.612);
+    const mark = Math.round(Math.min(open * (tall ? 0.082 : 0.083), W * 0.2) * 0.51);
     const ph = Math.round(mark * 0.73);
-    const drop = h * 0.043 + mark / 2;
-    const cy = (open - h - drop - ph / 2) / 2 + h / 2;
+    const drop = h * 0.034 + mark / 2;
+    // kaydırma işareti altta durur; grup göze ortada görünsün diye biraz yukarıdadır
+    const cy = (open - h - drop - ph / 2) * 0.4 + h / 2;
     return { w, h, cy, ph, mark, py: Math.round(cy + h / 2 + drop - ph / 2) + ph / 2 };
   }
 

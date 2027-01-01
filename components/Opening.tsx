@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Film } from '@/lib/film/film';
-import { HEIGHT, LONE, SPACE } from '@/lib/film/clock';
+import { HEIGHT } from '@/lib/film/clock';
 import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
 import { Clicks, Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
@@ -17,14 +17,15 @@ import StationNote from './StationNote';
 import StillOpening from './StillOpening';
 
 /** Çözünürlük tavanı: büyük ekranda da kare başına en fazla bu kadar piksel boyanır. */
-const MAX_PIXELS = 3_300_000;
-/** Zayıf cihazda çözünürlük bu basamaklarla iner; aralar küçüktür ki geçiş göze çarpmasın. */
-const STEPS = [1, 0.9, 0.81, 0.73, 0.65, 0.58, 0.52];
-/** Bir kare en çok bu kadar sürsün (ms): 50 kare. Ölçü, son WINDOW karenin ortancasıdır; tek takılma sayılmaz. */
-const SLOW = 20;
-const WINDOW = 24;
-/** Bölümlerin başladığı anlar. Ağır bir sahnede düşen çözünürlük yalnız o bölümde kalır; ötekiler tam çözünürlükle başlar. */
-const PARTS = [5, 15.1, 16.6, 19.9 + SPACE, 25.1 + SPACE + LONE];
+const MAX_PIXELS = 5_200_000;
+/** Film tam çözünürlükte çizilir. Yalnız gerçekten yetişemeyen ekran kartında, yavaşlık sürdükçe bu basamaklara iner. */
+const STEPS = [1, 0.85, 0.72, 0.6, 0.52];
+/** Bir kare en çok bu kadar sürsün (ms). Ölçü, SPELL süresince gelen karelerin ortancasıdır; PROOF ölçüm üst üste yavaşsa inilir. */
+const SLOW = 28;
+const SPELL = 900;
+const PROOF = 2;
+/** İndikten bu kadar sonra (ms) tam çözünürlük yeniden denenir; yetişemezse bekleme her seferinde üç katına çıkar. */
+const RETRY = 2500;
 /** Gizli yazının saydamlığı: göze görünmez ama katmanı hazır kalır, ilk belirişte kare düşmez. */
 const REST = 0.001;
 /** Görünen yazı tam opak yapılmaz: tarayıcı opak katman için ayrı bir çizim yolu hazırlarken takılır. Fark göze görünmez. */
@@ -174,9 +175,6 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       });
     };
 
-    /** Her bölümün çözünürlük basamağı; -1: henüz girilmedi. */
-    const steps = [0, ...PARTS.map(() => -1)];
-    let part = 0;
     let step = 0;
     let dirty = true;
     /** Yeniden boyutlanan tuval boşalır; aynı karede yeniden çizilir ki boş kare görünmesin. */
@@ -185,7 +183,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     const tune = () => {
       // zayıf cihazda havadaki eşyalar da azalır
       film.after.light = step >= 3;
-      film.weak = steps.some((n) => n > 0);
+      film.weak = step > 0;
       film.quality(STEPS[step]);
     };
     /** Yazıların ölçüsü: film, kamera yolunu ve gezegenlerin yanındaki yerleri buna göre kurar. */
@@ -303,10 +301,13 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     const aim = { x: 0, y: 0 };
     const ptr = { x: 0, y: 0 };
     let times: number[] = [];
-    let skip = WINDOW;
-    /** Çözünürlük inmeden önceki basamak ve kare süresi; bölümde çözünürlüğün artık değiştirilmediği. */
-    let before = { step: 0, ms: 0 };
-    const settled = new Set<number>();
+    /** Üst üste yavaş ölçüm; son basamak değişikliği ve ondan önceki süre; tam çözünürlüğün yeniden deneneceği an ve aradaki bekleme. */
+    let slow = 0;
+    let before = 0;
+    let retry = 0;
+    let pause = RETRY;
+    /** İnmenin işe yaramadığı görülünce bu ana kadar yeniden inilmez. */
+    let hold = 0;
 
     const draw = (ms: number) => {
       dirty = false;
@@ -319,43 +320,49 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     paint = () => {
       if (drawn >= 0) draw(last);
     };
-    const turn = (to: number) => {
-      steps[part] = step = to;
-      times = [];
-      skip = 6;
+    const turn = (to: number, ms: number) => {
+      step = to;
+      slow = 0;
+      retry = ms + pause;
       tune();
       dirty = true;
     };
-    /** Bölümün en ağır karesi tahminen kaç ms sürer; ölçülemiyorsa 0. */
-    const expected = (n: number) => film.expected(n ? PARTS[n - 1] : 0, PARTS[n] ?? TOTAL);
 
-    /** Çözünürlüğü cihaza uydurur. */
-    const adapt = (raw: number) => {
-      const now = PARTS.filter((p) => t >= p).length;
-      if (now !== part) {
-        part = now;
-        times = [];
-        skip = 6;
-        before = { step: 0, ms: 0 };
-        // zayıf olduğu görülmüş cihazda yeni bölüm, orada takılmayı beklemeden uygun basamakla açılır
-        if (steps[part] < 0) steps[part] = film.weak || expected(part) > 22 ? STEPS.findIndex((s, i) => expected(part) * s * s < 15 || i === STEPS.length - 1) : 0;
-        if (steps[part] !== step) turn(steps[part]);
+    /**
+     * Çözünürlüğü cihaza uydurur. Geçici yavaşlık (başka bir program, uyanan ekran kartı) filmi bulanık bırakmaz:
+     * inilen basamakta kalınmaz, tam çözünürlük hep yeniden denenir.
+     */
+    const adapt = (raw: number, ms: number) => {
+      // sekme arkadayken ya da sayfa dururken geçen süre ölçü değildir
+      if (raw > 400) return void (times = []);
+      times.push(raw);
+      if (times.length < 8 || times.reduce((a, b) => a + b) < SPELL) return;
+      const mid = times.sort((a, b) => a - b)[times.length >> 1];
+      times = [];
+      if (mid > SLOW) {
+        // kart boşta olduğu hâlde yavaşsa nedeni çözünürlük değildir
+        const load = film.expected(t);
+        if (++slow < PROOF || (load > 0 && load < 8)) return;
+        // inmek işe yaramadıysa boşuna bulanık kalınmaz
+        if (step && mid > before * 0.9) {
+          pause = Math.min(pause * 3, 60_000);
+          hold = ms + pause;
+          return turn(0, ms);
+        }
+        if (ms < hold) return;
+        before = mid;
+        if (step < STEPS.length - 1) turn(Math.min(STEPS.length - 1, Math.max(step + 1, STEPS.findIndex((s) => (mid * s * s) / STEPS[step] ** 2 < SLOW * 0.85))), ms);
         return;
       }
-      if (settled.has(part) || raw > 400 || (skip > 0 && skip--)) return;
-      times.push(raw);
-      if (times.length < WINDOW) return;
-      const ms = times.sort((a, b) => a - b)[WINDOW >> 1];
-      times = [];
-      // ekran kartı boşta olduğu bilinen cihazda yavaşlığın nedeni çözünürlük değildir
-      const load = expected(part);
-      if (ms <= SLOW || (load > 0 && load < 8)) return;
-      if (!before.ms) before = { step, ms };
-      // indirmek işe yaramıyorsa (ekran zaten az kare gösteriyorsa ya da işlemci yetişemiyorsa) geri alınır
-      if (step - before.step >= 3 && ms > before.ms * 0.9) {
-        settled.add(part);
-        turn(before.step);
-      } else if (step < STEPS.length - 1) turn(step + 1);
+      slow = 0;
+      if (!step) {
+        // bir süre rahat çizildiyse sonraki deneme yine erken olur
+        if (ms > retry + 20_000) pause = RETRY;
+        return;
+      }
+      if (ms < retry || film.expected(t) > SLOW) return;
+      pause = Math.min(pause * 3, 60_000);
+      turn(0, ms);
     };
 
     let here: Section | null = null;
@@ -368,11 +375,11 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (box.bottom < 0) return void (last = ms);
       const to = scrolled(box);
       const far = Math.max(1, box.height - el.clientHeight);
-      const step = goal < 0 ? 0 : to - goal;
-      const by = Math.abs(step) * far;
+      const went = goal < 0 ? 0 : to - goal;
+      const by = Math.abs(went) * far;
       goal = to;
       const wheel = clicks.turning(performance.now());
-      if (wheel) clicks.add(step);
+      if (wheel) clicks.add(went, by);
       // iki yanı durgun iri bir sıçrama, tuşun ya da tanınmayan bir tekerleğin adımıdır
       if (!wheel && by > 45 && moved < by * 0.3) coarse = 1;
       else coarse *= Math.exp(-dt / 500);
@@ -410,7 +417,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
         return;
       }
       if (ms - since > ARRIVE) bar.current?.setAttribute('data-on', '');
-      if (!reduced) adapt(raw);
+      if (!reduced) adapt(raw, ms);
     };
     raf = requestAnimationFrame(loop);
 

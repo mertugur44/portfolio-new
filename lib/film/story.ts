@@ -81,9 +81,9 @@ const SCENES: Record<Tale, Scene> = {
   isik: { wide: { x: 0.226, y: 0.815, w: 0.38 }, tall: { x: 0.62, y: 0.21, w: 0.64 }, come: { x: 0.12, y: -0.12 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: -0.6, y: -0.4 }, shade: 0.2 },
   renk: { wide: { x: 0.35, y: 0.17, w: 0.45 }, tall: { x: 0.5, y: 0.2, w: 0.86 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
   // renkler sönerken, gökte henüz hiçbir şey yokken, ortada; arkası renklerin üstünde de okunacak kadar loştur
-  uzay: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.482, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.66, soft: 0.85 },
+  uzay: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.482, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.54, soft: 1.15 },
   // ekranı kaplayan elmanın koyu kabuğunda, tam ortada; tozu elmanın derinine çekilir
-  elma: { wide: { x: 0.5, y: 0.5, w: 0.72 }, tall: { x: 0.5, y: 0.5, w: 0.86 }, come: { x: 0.16, y: 0.03, out: true }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.46, soft: 1.15 },
+  elma: { wide: { x: 0.5, y: 0.5, w: 0.72 }, tall: { x: 0.5, y: 0.5, w: 0.86 }, come: { x: 0.16, y: 0.03, out: true }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.36, soft: 1.5 },
 };
 const IDS = Object.keys(SCENES) as Tale[];
 /** Yazıların anları, kaydırılan ekran cinsinden: toz saate değil kaydırmaya bağlıdır. */
