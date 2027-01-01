@@ -1,9 +1,9 @@
 /**
  * Filme sonradan eklenen süreler. SPACE: renkler sönerken ve gezegenler gelmeden önceki gök (hikâye yazısı oradadır).
- * LONE: elmaya yaklaşma ve kabuğu ekranı kaplamışken son hikâye yazısının okunması. READING: geri sarmanın, Newton'un kitabına döndüğü manzara görünsün diye uzayan payı.
+ * LONE: elmaya yaklaşma. READING: geri sarmanın, Newton'un kitabına döndüğü manzara görünsün diye uzayan payı.
  */
 export const SPACE = 1.27;
-export const LONE = 0.61;
+export const LONE = 0.35;
 export const READING = 0.15;
 const BOTH = SPACE + LONE;
 /** Filmin son anı. */
@@ -85,9 +85,9 @@ const PACED: { from: number; to: number; slope?: number; more?: number; rate?: n
   // beş sertifika karşımızda durur ve okunur (certificates.ts HOLD)
   { from: 22.94 + SPACE, to: 23.92 + SPACE, slope: 0, more: 1.1 },
   // masadaki elmaya yaklaşma: tek hareket, hep hızlanır
-  { from: 24.58 + SPACE, to: 24.75 + BOTH, rate: 1.6 },
-  // elma ekranı kaplamışken son yazı okunur
-  { from: 24.75 + BOTH, to: 25.15 + BOTH, rate: 2.8 },
+  { from: 24.58 + SPACE, to: 25.01 + BOTH, rate: 1.6 },
+  // elma ekranı kaplar, hiç beklemeden geri çekiliş başlar
+  { from: 25.01 + BOTH, to: 25.15 + BOTH, rate: 2 },
   // elmadan duvara geri sarma; yolunu timeline.ts verir. Sahneler geriye giderken seçilsin diye ağırdır
   { from: 25.15 + BOTH, to: 26.9 + BOTH + READING, rate: 2.8 },
   // etiket düştükten sonra kaydıracak bir şey kalmaz

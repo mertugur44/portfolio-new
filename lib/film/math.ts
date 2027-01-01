@@ -98,9 +98,13 @@ export class Clicks {
   private hits: { at: number; px: number }[] = [];
   /** Yakın geçmişteki aralar: el tekerleği çevirip parmağını yeniden yerleştirirken verdiği molalar da buradadır. */
   private gaps: { at: number; ms: number }[] = [];
+  /** Elin çevirmeye başladığı ve son moladan döndüğü an. */
   private since = -1e9;
+  private paused = -1e9;
   private smooth = -1e9;
   private span = LONE_SPAN;
+  /** Yayın gecikmesine eklenen pay (ms): tıklar seyrekleştikçe artar, molaların izini siler. */
+  drag = 0;
   private get at() {
     return this.hits.at(-1)?.at ?? -1e9;
   }
@@ -114,6 +118,7 @@ export class Clicks {
   }
   hit(now: number) {
     const gap = now - this.at;
+    if (gap > PAUSE) this.paused = now;
     if (gap > REST) {
       this.hits = this.gaps = [];
       this.since = now;
@@ -122,10 +127,12 @@ export class Clicks {
     // ilk tık hemen yanıt verir; el çevirmeyi sürdürdükçe hareket uzun soluklu olur
     const turned = now - this.since;
     const speed = this.hits.reduce((a, h) => a + h.px, 0) / Math.max(400, now - this.hits[0].at);
-    const longest = Math.max(...this.gaps.map((g) => g.ms), 0);
+    const pause = Math.max(...this.gaps.map((g) => g.ms), 0);
+    // mola henüz görülmediyse geleceği varsayılır; yoksa film her yeni çevirişin ilk molasında durur
+    const longest = pause <= PAUSE && now - this.paused < STROKE ? LIKELY : pause;
     // hareket, elin son verdiği en uzun molayı da örter; aralıksız çeviren el ise geride bekletilmez
     const calm = Math.max(clamp(speed > 0 ? TRAIL / speed : LONG, SHORT, LONG), longest > PAUSE ? Math.min(LONGEST, longest * 1.4) : 0);
-    this.span = lerp(LONE_SPAN, calm, ramp(turned, 0, 300));
+    this.span = lerp(LONE_SPAN, calm, ramp(turned, 0, 150));
     // el hızlanınca yolda olan tıklar da yeni süreye sığar; birikip geride kalmaz
     for (const p of this.parts) if (p.span - p.age > this.span) this.squeeze(p, this.span);
   }
@@ -152,6 +159,7 @@ export class Clicks {
     let left = 0;
     for (const p of this.parts) left += p.by * Math.max(0, 1 - (p.age += dt) / p.span);
     this.parts = this.parts.filter((p) => p.age < p.span);
+    this.drag += ((this.busy ? Math.max(30, this.span * 0.18) : 0) - this.drag) * (1 - Math.exp(-dt / 120));
     return left;
   }
   get busy() {
@@ -162,7 +170,7 @@ export class Clicks {
   }
 }
 /** Bir tıkın yayıldığı süre (ms): tek tıkta; sakin, çok seyrek ve hızlı çevirmede. TRAIL: kameranın elden en çok kaldığı yolun iki katı (piksel). */
-const LONE_SPAN = 420;
+const LONE_SPAN = 520;
 const LONG = 620;
 const LONGEST = 1150;
 const SHORT = 150;
@@ -173,6 +181,9 @@ const MEMORY = 900;
 const RHYTHM = 2200;
 const PAUSE = 200;
 const REST = 1300;
+/** Moladan beri STROKE'tan kısa süredir çeviren elin LIKELY kadar mola vereceği varsayılır; daha uzun çeviren aralıksız çeviriyordur (ms). */
+const STROKE = 800;
+const LIKELY = 450;
 
 /** Olay bir fare tekerleğinin tıkı mı? Bir tık 120 birimdir; dokunmatik yüzey ise ara değerlerle dolu, sürekli adımlar yollar. */
 function clicked(e: WheelEvent) {

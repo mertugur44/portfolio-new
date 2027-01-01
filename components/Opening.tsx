@@ -387,7 +387,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (t < 0 || reduced || by > 3 * el.clientHeight) {
         clicks.clear();
         cam.jump(to);
-      } else cam.step(to - clicks.step(dt), dt, film.lag(t, coarse) + (clicks.busy ? 30 : 0));
+      } else cam.step(to - clicks.step(dt), dt, film.lag(t, coarse) + clicks.drag);
       if (!clicks.busy && Math.abs(to - cam.at) * far < 0.25) cam.jump(to);
       t = clockOf(Math.min(1, Math.max(0, cam.at)));
 

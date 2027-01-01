@@ -27,13 +27,13 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  * 24.2 – 25.2  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
  * 25.1 – 25.9  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
  * 25.3 – 25.8  (ALONE) oda iyice loşlaşır, yıldız ışığı masada baştan beri kıpırdamadan duran elmada toplanır
- * 25.9 – 26.6  elmaya yaklaşma (FALL_IN), kabuğu ekranı kaplayana kadar (FILL); elma büyürken son hikâye yazısı toplanmaya başlar
- * 26.6 – 27.0  koyu kırmızı kabuğun üstünde yazı okunur, elmanın içine doğru dağılır (APPLE_END)
- * 27.0 – 28.1  geri sarma (rewind): kabuktan geri çekiliş, elmanın Newton'un başına çarptığı an (HANG),
+ * 25.9 – 26.6  elmaya yaklaşma (FALL_IN), kabuğu ekranı kaplayana kadar (FILL); elma büyürken son hikâye yazısı tamamlanır
+ * 26.6 – 26.8  koyu kırmızı kabuk ekranı kaplar, yazı okunur (APPLE_END)
+ * 26.8 – 27.9  geri sarma (rewind): kabuktan geri çekiliş, yazı sahnenin başında dağılır, elmanın Newton'un başına çarptığı an (HANG),
  *              elma başından ayrılınca (LEAVE) Newton kitabına döner, elma dalına yükselir
- * 27.6 – 28.9  elma dalına birkaç milimetre kala köşelerden bulutlar süzülür, kamerayı sarar; Dünya, çerçeve,
+ * 27.3 – 28.7  elma dalına birkaç milimetre kala köşelerden bulutlar süzülür, kamerayı sarar; Dünya, çerçeve,
  *              duvarda uzun ve yumuşak bir duruş (WALL_AT)
- * 28.9 – 29.6  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
+ * 28.7 – 29.3  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
  *
  * Yedi hikâye yazısının anları TALES'tedir; nasıl çizildikleri story.ts'te.
  */
@@ -99,9 +99,9 @@ export const LIFT = REVEAL + 1.3;
 export const ALONE: [number, number] = [LIFT + 2.75, LIFT + 3.2];
 /** Masadaki elmaya yaklaşmanın başladığı an ve elmanın ekranı kapladığı an. */
 export const FALL_IN = LIFT + 3.3;
-export const FILL = LIFT + 3.47 + LONE;
+export const FILL = LIFT + 3.73 + LONE;
 /** Gözlem odası bölümünün bittiği an. */
-export const APPLE_END = FILL + 0.4;
+export const APPLE_END = FILL + 0.14;
 const E = APPLE_END;
 /** Geri sarmada elmanın Newton'un başından ayrıldığı an (çarpma kadrajı; kamera o sırada geri çekiliyordur) ve dalına oturduğu an. */
 export const LEAVE = E + 0.42;
@@ -135,8 +135,8 @@ export const TALES: Record<Tale, [number, number, number, number]> = {
   renk: [10.16, PRISM + 0.06, 10.84, 10.965],
   // renkler hâlâ ekrandayken yazılmaya başlar, onlar sönerken tamamlanır; gittikten sonra ilk gezegen görünür
   uzay: [BURST + 0.14, BURST + 0.46, BURST + 1.285, TOUR - 0.06],
-  // elma yaklaşırken gelir, ekranı kapladığında okunur; kamera onun için beklemez
-  elma: [FILL - 0.25, FILL - 0.03, FILL + 0.24, APPLE_END - 0.02],
+  // elma yaklaşırken gelir; geri sarma başladığında hâlâ üstündedir, arkada "yaşanmadığı" sahne görünürken dağılır. Kamera onun için beklemez
+  elma: [FILL - 0.33, FILL - 0.12, APPLE_END + 0.23, APPLE_END + 0.35],
 };
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);
@@ -146,7 +146,7 @@ export const STOP_FROM = 0.52;
 export const GLIDE = 0.15;
 
 /** Hareketi azalt açıkken gösterilen duruşlar. */
-export const STILLS = [0, 1.3, 2.12, 3, 4.13, 5.08, 6.45, 7.87, 9.29, 10.78, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, BURST + 1, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, FILL + 0.24, HANG, READS, TOTAL];
+export const STILLS = [0, 1.3, 2.12, 3, 4.13, 5.08, 6.45, 7.87, 9.29, 10.78, 11.5, ...HITS.slice(0, 5).map((h) => h + READ + 0.02), ROOM_END, BURST + 1, ...[0, 1, 2, 3, 4, 5].map((i) => TOUR + STEP * (i + 0.5)), SKILL_END - 0.3, LIFT + 0.95, LIFT + 2.2, FILL + 0.07, HANG, READS, TOTAL];
 
 /** Menünün götürdüğü anlar: bölümün yazısının okunduğu ilk kare; projelerde altı rengin de açıldığı ve yazılarının okunduğu an. */
 export const TARGETS: Record<Section, number> = {
