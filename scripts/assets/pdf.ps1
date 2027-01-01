@@ -12,7 +12,7 @@ $plain = ($tasks | Where-Object { -not $_.IsGenericMethod -and $_.GetParameters(
 function Wait-Result($op, $type) { $t = $typed.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(); $t.Result }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$src = (Resolve-Path (Join-Path $PSScriptRoot '..\..\gorseller')).Path
+$src = (Resolve-Path (Join-Path $PSScriptRoot '..\..\assets')).Path
 $names = [ordered]@{ ibm = 'IBM*.pdf'; oracle = 'Oracle*.pdf'; cisco = 'Cisco*.pdf'; sap = 'SAP*.pdf'; hp = 'HP*.pdf' }
 foreach ($id in $names.Keys) {
   $file = Get-ChildItem $src -Filter $names[$id] | Select-Object -First 1

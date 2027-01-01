@@ -4,6 +4,7 @@ const config: NextConfig = {
   devIndicators: false,
   reactStrictMode: true,
   poweredByHeader: false,
+  agentRules: false,
   // her dilin kendi kök düzeni var; ortak 404 sayfası bu yüzden app/global-not-found.tsx'te
   experimental: { globalNotFound: true },
   async headers() {

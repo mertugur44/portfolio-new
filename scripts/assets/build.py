@@ -1,4 +1,4 @@
-"""gorseller/ -> public/film. Asil dosyalara dokunmaz. Kullanim: build.py <ham-firca-klasoru> [is]"""
+"""assets/ -> public/film. Asil dosyalara dokunmaz. Kullanim: build.py <ham-firca-klasoru> [is]"""
 import json
 import os
 import sys
@@ -10,7 +10,7 @@ from PIL import Image
 
 RAW = sys.argv[1]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-SRC, OUT = os.path.join(ROOT, 'gorseller'), os.path.join(ROOT, 'public', 'film')
+SRC, OUT = os.path.join(ROOT, 'assets'), os.path.join(ROOT, 'public', 'film')
 os.makedirs(OUT, exist_ok=True)
 W, H = 2688, 1512
 K = W / 2576  # olcumler 2576 genislikli onizlemede alindi
@@ -58,12 +58,12 @@ yy /= H
 
 
 def job_earth():
-    tiers(load('1-dunya.jpeg'), 'earth', (0.27, 1.0), 80)
+    tiers(load('earth.jpeg'), 'earth', (0.27, 1.0), 80)
 
 
 def job_frame():
     """Ince cerceve resmin kenarina kadar gelir; yalniz ici bosaltilir. Kose ve kenarlar ekranda ayri ayri oturtulur."""
-    f = load('2-cerceve-ince.jpeg').astype(np.float32)
+    f = load('painting-frame.jpeg').astype(np.float32)
     m = (f.max(2) - f.min(2) < 18) & (f.mean(2) > 185)
     row, colm = np.where(m[H // 2])[0], np.where(m[:, W // 2])[0]
     x0, x1, y0, y1 = row.min(), row.max() + 1, colm.min(), colm.max() + 1
@@ -85,7 +85,7 @@ def job_frame():
 
 
 def job_newton():
-    a, b = load('3-newton-uzak.jpeg'), load('4-newton-dank.jpeg')
+    a, b = load('newton-reading.jpeg'), load('newton-struck.jpeg')
     # Dusecek elma boyali agactan alinir; yerini cevresindeki yapraklar doldurur.
     ax, ay, r = 895, 569, 21
     hole = np.zeros((H, W), np.uint8)
@@ -135,7 +135,7 @@ def job_newton():
 
 
 def job_apple():
-    e = load('5-elma.jpeg').astype(np.float32)
+    e = load('apple.jpeg').astype(np.float32)
     n = e.shape[0]
     bgc = np.array([203, 203, 203], np.float32)
     dist = np.abs(e - bgc).max(2)
@@ -174,7 +174,7 @@ def job_apple():
 
 
 def job_workshop():
-    a = load('6-atolye-genis.jpeg')
+    a = load('workshop.jpeg')
     h, w = a.shape[:2]
     save(a, 'workshop-l', q=88)
     save(a, 'workshop-m', (2560, round(2560 * h / w)), 84)
@@ -197,7 +197,7 @@ def job_workshop():
 
 
 def job_room():
-    a = load('7-tuval.jpeg')
+    a = load('canvas-room.jpeg')
     tiers(a, 'room', (0.0, 1.0), 80, sh=1080, mw=2240)
     easel = poly([(664, 357), (1062, 357), (1062, 232), (1092, 232), (1092, 298), (1250, 298), (1262, 80), (1310, 80), (1325, 298), (1480, 298), (1482, 232), (1512, 232), (1512, 357),
                   (1914, 357), (1914, 973), (1537, 973), (1537, 1075), (1545, 1395), (1035, 1395), (1037, 973), (664, 973)]).astype(np.float32) / 255
@@ -228,8 +228,8 @@ def job_clouds():
 
 
 def job_objects():
-    """9-esyalar: sekiz esya, gri zemin tamamen atilir. Cam yari saydam kalir."""
-    e = load('9-esyalar.jpeg').astype(np.float32)
+    """objects-1: sekiz esya, gri zemin tamamen atilir. Cam yari saydam kalir."""
+    e = load('objects-1.jpeg').astype(np.float32)
     # zemin hafifce degisir; bos yerlerden yumusak bir yuzey cikarilir
     far = np.abs(e - np.median(e[:60].reshape(-1, 3), 0)).max(2)
     free = (cv2.dilate((far > 9).astype(np.uint8), np.ones((25, 25), np.uint8)) == 0).astype(np.float32)
@@ -319,8 +319,8 @@ def job_objects():
 
 
 def job_objects2():
-    """14-esyalar-2: on esya. Fenerin ve merceğin cami yari saydam kalir; cep saatinin kollari silinir, sahnede donerler."""
-    e = load('14-esyalar-2.jpeg').astype(np.float32)
+    """objects-2: on esya. Fenerin ve merceğin cami yari saydam kalir; cep saatinin kollari silinir, sahnede donerler."""
+    e = load('objects-2.jpeg').astype(np.float32)
     k = W / 1600
     box = lambda x0, y0, x1, y1: (slice(int(y0 * k), int(y1 * k)), slice(int(x0 * k), int(x1 * k)))
     def area(*shapes):
@@ -404,7 +404,7 @@ def job_objects2():
 
 
 def job_planets():
-    e = load('10-gezegenler.jpeg').astype(np.float32)
+    e = load('planets.jpeg').astype(np.float32)
     bg = np.median(e[:60].reshape(-1, 3), 0)
     k = W / 1600
     dist = np.abs(e - bg).max(2)
@@ -451,8 +451,8 @@ def job_planets():
 
 
 def job_observatory():
-    """12-gozlemevi-acik: kubbenin acikligindaki gok saydam olur; teleskop ve kemer onde kalir."""
-    a = load('12-gozlemevi-acik.jpeg').astype(np.float32)
+    """observatory: kubbenin acikligindaki gok saydam olur; teleskop ve kemer onde kalir."""
+    a = load('observatory.jpeg').astype(np.float32)
     B, G, R = a[..., 0], a[..., 1], a[..., 2]
     # gok mavidir, ahsap ve pirinc kahverengi: ustteki tek buyuk mavi bolge ve icindeki yildizlar
     blue = ((cv2.GaussianBlur(B, (0, 0), 1.0) - cv2.GaussianBlur(R, (0, 0), 1.0)) > 9).astype(np.uint8)
@@ -496,8 +496,8 @@ def job_observatory():
 
 
 def job_sky():
-    """13-gokyuzu: uzayda tam ekran, odada kubbenin arkasinda ayni resim."""
-    a = load('13-gokyuzu.jpeg')
+    """sky: uzayda tam ekran, odada kubbenin arkasinda ayni resim."""
+    a = load('sky.jpeg')
     # resmin en kenarindaki ince cizgi atilir
     a = cv2.resize(a[10:-10, 18:-18], (W, H), interpolation=cv2.INTER_CUBIC)
     save(a, 'sky-l', q=84)
@@ -506,9 +506,9 @@ def job_sky():
 
 
 def job_sheet():
-    """Sergi ortusu (16): yesil zemin saydama doner. Kenardaki yesil ve koyu cizgi, iceriden gelen kumas rengiyle degisir.
-    Kesim, 15 numaradaki cerceveye gore yerini bilir: finale.ts SHEET ayni sayilari kullanir."""
-    a = load('16-ortu-yesil.jpeg').astype(np.float32)
+    """Sergi ortusu (drape): yesil zemin saydama doner. Kenardaki yesil ve koyu cizgi, iceriden gelen kumas rengiyle degisir.
+    Kesim, drape-on-frame resmindeki cerceveye gore yerini bilir: finale.ts SHEET ayni sayilari kullanir."""
+    a = load('drape.jpeg').astype(np.float32)
     green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
     body = (green < 14).astype(np.uint8)
     _, lab, st, _ = cv2.connectedComponentsWithStats(body)
@@ -576,9 +576,9 @@ def refit(img, w, h, end):
 
 
 def job_certificates():
-    """20-sertifika-cerceve: bes cerceve, icinde sertifikalar (pdf.ps1 ciktisi). Hepsi tek dokuda; kutulari certificates.ts'tedir.
+    """certificate-frames: bes cerceve, icinde sertifikalar (pdf.ps1 ciktisi). Hepsi tek dokuda; kutulari certificates.ts'tedir.
     Cercevenin acikligi belgenin oranina birebir uydurulur; belge dort kenara oturur."""
-    a = load('20-sertifika-cerceve.jpeg').astype(np.float32)
+    a = load('certificate-frames.jpeg').astype(np.float32)
     # onizlemede cercevelerin kutusu; ceyrek donus dikey belge icindir
     shots = {'ibm': (948, 786, 1629, 1306, 0), 'oracle': (146, 146, 826, 666, 0), 'cisco': (1751, 786, 2431, 1304, 0),
              'sap': (951, 148, 1625, 664, 1), 'hp': (146, 786, 826, 1306, 0)}
@@ -679,7 +679,7 @@ def job_certificates():
 
 def job_label():
     """Duvardaki bos etiket ve ayri duran vidasi, tek dokuda yan yana. Zemin ve iki vida deliginin ici saydamdir."""
-    a = load('21-etiket.jpeg').astype(np.float32)
+    a = load('label.jpeg').astype(np.float32)
     green = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
     alpha = 1 - np.clip((green - 6) / 150, 0, 1)
     # yesile degen ince serit atilir, rengi iceriden tasar
@@ -716,7 +716,7 @@ def job_label():
 
 def job_plaster():
     """Tablonun asili oldugu sivali duvar. Resmin kendi isigi buyuk olcude alinir (sahneninkini golgelendirici verir), renk tek sicak tondur."""
-    a = load('22-duvar.jpeg').astype(np.float32) / 255
+    a = load('wall.jpeg').astype(np.float32) / 255
     y = a @ np.float32([0.114, 0.587, 0.299])
     small = cv2.resize(y, (W // 8, H // 8), interpolation=cv2.INTER_AREA)
     base = cv2.resize(cv2.GaussianBlur(small, (0, 0), 34), (W, H), interpolation=cv2.INTER_CUBIC)

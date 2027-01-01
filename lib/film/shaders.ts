@@ -644,7 +644,7 @@ void main(){
 }`;
 
 /** Ay ışığındaki gözlemevi. Gezegenler odaya kendi renklerini, yazılar yumuşak bir gölge bırakır. */
-/** 13-gokyuzu: uzayda ekranı kaplar, odada kubbenin arkasında kalır. */
+/** sky: uzayda ekranı kaplar, odada kubbenin arkasında kalır. */
 export const SKY = HEAD + `
 uniform sampler2D uTex, uDabs;
 uniform vec4 uRect;

@@ -10,7 +10,7 @@ const PIN = 0.2565;
 /** Bir logonun en küçük dokunma alanı, CSS pikseli. */
 const TOUCH = 48;
 
-/** Örtünün kesimi ve 15 numaralı görselde altındaki çerçeve; o görselin pikseli. sheet-*.webp bu kesimdir (build.py). */
+/** Örtünün kesimi ve drape-on-frame görselinde altındaki çerçeve; o görselin pikseli. sheet-*.webp bu kesimdir (build.py). */
 const SHEET = { x: 300, y: 185, w: 1432, h: 1077, right: 1703 };
 const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
 
@@ -197,7 +197,7 @@ export class Finale {
   }
 
   /**
-   * Çerçevenin üstüne atılmış toz örtüsü, 15 numaralı görseldeki yerinde: üst kenardan kıvrılır, çapraz iner,
+   * Çerçevenin üstüne atılmış toz örtüsü, drape-on-frame görselindeki yerinde: üst kenardan kıvrılır, çapraz iner,
    * sol alt köşe altından görünür. Kamera tablodan çıkarken örtü önünden sola çekilmiş gibi kadraja girer.
    */
   private sheet(u: number, s: Shut) {
