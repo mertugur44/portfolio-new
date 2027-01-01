@@ -27,13 +27,13 @@ import { glide, range, track, zoomTrack, type Track } from './math';
  * 24.2 – 25.2  sertifikalar karşımızda durur, oda arkalarında loşlaşır; sonra kubbeden göğe çıkarlar
  * 25.1 – 25.9  bütün eşyalar da onlarla yükselir: ortadakiler kubbeden göğe, kenardakiler ekranın üstünden çıkar
  * 25.3 – 25.8  (ALONE) oda iyice loşlaşır, yıldız ışığı masada baştan beri kıpırdamadan duran elmada toplanır
- * 25.9 – 26.6  elmaya yaklaşma (FALL_IN), kabuğu ekranı kaplayana kadar (FILL)
- * 26.6 – 27.3  koyu kırmızı kabuğun üstünde son hikâye yazısı okunur, elmanın içine doğru dağılır (APPLE_END)
- * 27.3 – 28.4  geri sarma (rewind): kabuktan geri çekiliş, elmanın Newton'un başına çarptığı an (HANG),
+ * 25.9 – 26.6  elmaya yaklaşma (FALL_IN), kabuğu ekranı kaplayana kadar (FILL); elma büyürken son hikâye yazısı toplanmaya başlar
+ * 26.6 – 27.0  koyu kırmızı kabuğun üstünde yazı okunur, elmanın içine doğru dağılır (APPLE_END)
+ * 27.0 – 28.1  geri sarma (rewind): kabuktan geri çekiliş, elmanın Newton'un başına çarptığı an (HANG),
  *              elma başından ayrılınca (LEAVE) Newton kitabına döner, elma dalına yükselir
- * 28.4 – 29.1  (READS) Newton ağacın altında kitabını okur, kamera çok yavaş geri çekilir
- * 28.9 – 30.0  bulutlar, Dünya, çerçeve, duvar; duvarda uzun ve yumuşak bir duruş (WALL_AT)
- * 30.0 – 30.6  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
+ * 27.6 – 28.9  elma dalına birkaç milimetre kala köşelerden bulutlar süzülür, kamerayı sarar; Dünya, çerçeve,
+ *              duvarda uzun ve yumuşak bir duruş (WALL_AT)
+ * 28.9 – 29.6  müze kapalıdır: karanlık, örtülü tablo; etiketin vidası düşer, etiket dik sarkar, arkasındaki logolar yanar
  *
  * Yedi hikâye yazısının anları TALES'tedir; nasıl çizildikleri story.ts'te.
  */
@@ -99,27 +99,26 @@ export const LIFT = REVEAL + 1.3;
 export const ALONE: [number, number] = [LIFT + 2.75, LIFT + 3.2];
 /** Masadaki elmaya yaklaşmanın başladığı an ve elmanın ekranı kapladığı an. */
 export const FALL_IN = LIFT + 3.3;
-export const FILL = LIFT + 3.25 + LONE;
+export const FILL = LIFT + 3.47 + LONE;
 /** Gözlem odası bölümünün bittiği an. */
-export const APPLE_END = FILL + 0.62;
+export const APPLE_END = FILL + 0.4;
 const E = APPLE_END;
 /** Geri sarmada elmanın Newton'un başından ayrıldığı an (çarpma kadrajı; kamera o sırada geri çekiliyordur) ve dalına oturduğu an. */
 export const LEAVE = E + 0.42;
-export const HOME = E + 1.24;
+export const HOME = E + 1.08;
 /** Hareketi azalt açıkken gösterilen duruş: elma Newton'un başında. */
 export const HANG = LEAVE - 0.01;
 /** Geri sarmanın müze duvarında durduğu an. */
 export const WALL_AT = E + 1.75 + READING;
 /**
- * Geri sarmanın üç payı (0..1), birbirine yumuşakça karışır: elmadan Newton'un okuduğu manzaraya tek çekiliş (elma bu sırada dalına kalkar); orada çok yavaş geri çekiliş; manzaradan duvara (uzun ve yumuşak bir duruşla). Yolun ne gösterdiği finale.ts'tedir.
+ * Geri sarmanın iki payı (0..1), birbirine yumuşakça karışır: elmadan Newton'un okuduğu manzaraya çekiliş (elma bu sırada dalına kalkar); manzaradan duvara (uzun ve yumuşak bir duruşla). Yolun ne gösterdiği finale.ts'tedir.
  */
 export const rewind = (t: number) => ({
-  back: glide(range(t, E, E + 1.36), 0.14, 0.6),
-  stay: glide(range(t, E + 1.1, E + 1.95), 0.2, 0.2),
-  out: glide(range(t, E + 1.68, WALL_AT), 0.34, 0.42),
+  back: glide(range(t, E, E + 1.2), 0.15, 0.6),
+  out: glide(range(t, E + 0.58, WALL_AT), 0.45, 0.42),
 });
-/** Newton'un okuduğu manzaranın ortası. */
-export const READS = E + 1.5;
+/** Hareketi azalt açıkken gösterilen duruş: elma dalında, Newton kitabını okur. */
+export const READS = E + 0.9;
 /** Etiketin sağ vidasının düştüğü an. */
 export const DROP = WALL_AT + 0.06;
 /**
@@ -136,8 +135,8 @@ export const TALES: Record<Tale, [number, number, number, number]> = {
   renk: [10.16, PRISM + 0.06, 10.84, 10.965],
   // renkler hâlâ ekrandayken yazılmaya başlar, onlar sönerken tamamlanır; gittikten sonra ilk gezegen görünür
   uzay: [BURST + 0.14, BURST + 0.46, BURST + 1.285, TOUR - 0.06],
-  // elma ekranı kaplayınca gelir, okunur, elmanın içine doğru dağılır
-  elma: [FILL - 0.06, FILL + 0.08, FILL + 0.4, APPLE_END - 0.03],
+  // elma yaklaşırken gelir, ekranı kapladığında okunur; kamera onun için beklemez
+  elma: [FILL - 0.25, FILL - 0.03, FILL + 0.24, APPLE_END - 0.02],
 };
 /** Durak yazıları: belirmeye başladığı ve tamamen söndüğü an. Üçü eşit sürer; biri sönerken öbürü başlar. */
 export const STOPS = [0, 1, 2].map((i): [number, number] => [5.72 + 1.42 * i, 5.72 + 1.42 * i + 1.46]);

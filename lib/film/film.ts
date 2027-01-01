@@ -82,7 +82,7 @@ const WARM = [0, 0.5, 1.7, 2.1, 2.5, 3.7, 4.5, 5, 6, 8, 10.8, 11.7, 12.5, ROOM_E
 const FIRST = ['earth', 'frame', 'museum', 'plaque', 'vignette'];
 /** Sahnelerin ekran kartına yükü: güçlü bir kartta, 2560 x 1230'da ölçülen süre (ms). Zayıf kartta sıradaki bölümü kestirmeye yarar. */
 const COST = track([[0, 0.37], [0.3, 0.24], [1.2, 0.12], [2.4, 0.36], [3.3, 0.17], [4.5, 0.2], [5.1, 0.28], [10.5, 0.25], [12.5, 0.38], [14.6, 0.56], [15.1, 0.6], [15.5, 1.2], [15.78, 1.7], [16.4, 0.9], [16.6, 0.15], ...([[20, 0.16], [21, 0.32], [22.8, 0.42], [23.9, 0.42]] as const).map(([t, c]): [number, number] => [t + SPACE, c]), ...([[25, 0.32], [25.4, 0.18], [27.6 + READING, 0.33]] as const).map(([t, c]): [number, number] => [t + SPACE + LONE, c])]);
-/** Zayıf kartta bulut katmanının ekrana oranı. */
+/** Renk bulutlarının çizildiği katmanın ekrana oranı. */
 const HALF = 0.5;
 /** Tablonun girişteki boyu; kamera yaklaşınca eski boyuna gelir. */
 const SMALL = 0.84;
@@ -415,10 +415,7 @@ export class Film {
   /** Bulutlar yarı boyda çizilirken patlamanın yükü iner. */
   private cost(t: number) {
     const c = COST(t);
-    return this.easy && t > DIVE && t < BURST + 0.8 ? 0.3 + Math.max(0, c - 0.3) * HALF * HALF : c;
-  }
-  private get easy() {
-    return this.weak || this.slowness >= 12;
+    return t > DIVE && t < BURST + 0.8 ? 0.3 + Math.max(0, c - 0.3) * HALF * HALF : c;
   }
   /** t anındaki karenin tam çözünürlükte ekran kartında süreceği tahmini süre, ms. 0: bilinmiyor. */
   expected(t: number) {
@@ -502,12 +499,11 @@ export class Film {
   }
 
   /**
-   * Yumuşak kenarlı, ekranı kat kat kaplayan bulutlar. Zayıf ekran kartında yarı boyda çizilip büyütülür:
+   * Yumuşak kenarlı, ekranı kat kat kaplayan bulutlar. Yarı boyda çizilip büyütülür:
    * hepsi buğu olduğu için göze aynı görünür, işi dörtte bire iner.
    */
   soft(draw: () => void) {
     const { gl } = this;
-    if (!this.easy) return draw();
     const full = { W: this.W, H: this.H, scale: this.scale, open: this.open, cover: this.cover };
     const W = Math.ceil(full.W * HALF);
     const H = Math.ceil(full.H * HALF);
@@ -523,8 +519,6 @@ export class Film {
     this.spread(this.veil, W, H, this.W, this.H);
   }
   private veil?: Surface;
-  /** Cihaz zayıf bulundu: çözünürlük düşürülmüştür. */
-  weak = false;
 
   private target() {
     if (this.fbo) return;
@@ -784,7 +778,14 @@ export class Film {
     sprites(0, 1.15);
     const go = seen(t);
     const left = 0.6 * ramp(t, 2.3, 2.65) * (1 - ramp(go, 0.6, 0.95));
-    if (this.close > 0 || t < SWAP || left <= 0) return;
+    if (this.close === 0 && t >= SWAP) this.corners(go, left, night);
+  }
+
+  /** Kadrajın köşelerindeki bulutlar. go: köşeden dışarı ne kadar çekildikleri (0..1). */
+  corners(go: number, alpha: number, night = 1) {
+    if (alpha <= 0) return;
+    const { gl, W, H } = this;
+    const unit = Math.max(H, W * 0.62);
     const p = this.use('cloud');
     gl.uniform1f(p.u('uNight'), night);
     LINGER.forEach((c, i) => {
@@ -797,7 +798,7 @@ export class Film {
       gl.uniform2f(p.u('uCenter'), x, y);
       gl.uniform2f(p.u('uSize'), w, w * 0.6);
       gl.uniform1f(p.u('uFlip'), c.f);
-      gl.uniform1f(p.u('uAlpha'), left);
+      gl.uniform1f(p.u('uAlpha'), alpha);
       this.box(x, y, w, w * 0.6, () => this.fill());
     });
   }
@@ -838,7 +839,7 @@ export class Film {
     // dikey ekranda Newton, kitabı ve ağacın tamamı ortadadır
     const end = tall ? { x: 0.3, y: T.newtonYTall(SWAP) } : this.hold(T.newtonX(SWAP), T.newtonY(SWAP), full, T.newtonDolly(SWAP), 0.6);
     // NEAR kat yakınken MID ekranın ortasındadır
-    const NEAR = 2.7;
+    const NEAR = 1.75;
     const from = (mid: number, last: number) => (mid - last / NEAR) / (1 - 1 / NEAR);
     const x0 = from(FRUIT[0] + 0.02, end.x);
     const y0 = from(0.59, end.y);
@@ -871,7 +872,7 @@ export class Film {
       kin: 1 - ramp(q, 0.1, 0.9),
     };
   }
-  /** Ağacın sağındaki boş gökte yazının yeri: ağaçla ekranın kenarı arasının ortası, ekranın yarı yüksekliğinde; tepelere (0,645) yaklaşırsa üstünde kalır. w: kenarlarından pay bırakılmış en. Ekrana oran. */
+  /** Ağacın sağındaki boş gökte yazının yeri: ağaçla ekranın kenarı arasının ortası, ekranın yarı yüksekliğinde; tepelere (0,645) yaklaşırsa üstünde kalır. w: kenarlarından pay bırakılmış en; from: yazının başladığı yer, dalların ucundan kısa bir nefes sonra. Ekrana oran. */
   sky(t: number) {
     const { W, H, close } = this;
     // geri sarma sürerken de açılışın kamerasıyla ölçülür
@@ -879,7 +880,7 @@ export class Film {
     const { at } = this.newtonCam(t);
     this.close = close;
     const left = at(0.533, 0).x / W;
-    return { x: (left + 1) / 2, y: Math.min(0.5, at(0, 0.645).y / H - 0.1), w: (1 - left) * 0.92 };
+    return { x: (left + 1) / 2, y: Math.min(0.5, at(0, 0.645).y / H - 0.1), w: (1 - left) * 0.92, from: left + 0.074 };
   }
   /** Çayırdaki bir yerin ekrandaki konumu. */
   meadowAt(t: number, x: number, y: number) {

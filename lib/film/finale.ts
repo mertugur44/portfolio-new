@@ -16,12 +16,13 @@ const FRAMED = { x: 436, y: 240, w: 1838, h: 1037 };
 
 /** Çayırdan uzaklaşırken açılışın saati bu hızla geri akar; bulutlar SWAP'in iki yanında aynı hızda geçer. */
 const CLOUDY = 1.18;
-/** Okuma sahnesi bulutsuzdur: bulutlar orada GATHER kadar uzakta bekler, sahnenin sonunda ROLL sürede (film saati) kamerayı sarar. */
+/** Bulutlar, elma dalına varmak üzereyken ROLL sürede (film saati) kamerayı sarar; o ana kadar GATHER kadar uzakta beklerler. */
 const GATHER = 0.95;
-const ROLL = 0.5;
-/** Newton'un kitap okuduğu manzara, resmin tamamına kalan yol olarak: geniş ve dikey ekranda; orada kamera DRIFT kadar geri çekilir. */
+const ROLL = 0.62;
+/** Elma dalına varmak üzere: ilk bulutların kadraja girdiği an. */
+const NEARLY = APPLE_END + 0.58;
+/** Elmanın dalına vardığı manzara, resmin tamamına kalan yol olarak: geniş ve dikey ekranda. */
 const VIEW = [0.13, 0.1];
-const DRIFT = 0.08;
 /** Kapanışta çerçevenin üstünde ve sarkan plakanın altında kalan duvar, ekranın boyuna oran. */
 const ABOVE = 0.026;
 const BELOW = 0.024;
@@ -67,7 +68,7 @@ export class Finale {
     const gone = this.gone(t);
     const left = meadow - gone;
     // bulutlar SWAP'in iki yanında aynı hızda geçer
-    if (left >= 0) return { left, u: Math.min(3.93, SWAP + left * CLOUDY + GATHER * (1 - ramp(t, swap - ROLL, swap - 0.01))) };
+    if (left >= 0) return { left, u: Math.min(3.93, SWAP + left * CLOUDY + GATHER * (this.f.reduced ? 1 : 1 - ramp(t, swap - ROLL, swap - 0.01))) };
     let [a, b] = [0, SWAP];
     for (let i = 0; i < 30; i++) {
       const m = (a + b) / 2;
@@ -80,9 +81,9 @@ export class Finale {
   /** t anına kadar alınan yol. */
   private gone(t: number) {
     const { meadow, all } = this.road!;
-    const { back, stay, out } = rewind(t);
+    const { back, out } = rewind(t);
     const view = meadow - VIEW[this.f.tall ? 1 : 0];
-    return view * back + DRIFT * stay + (all - view - DRIFT) * out;
+    return view * back + (all - view) * out;
   }
 
   /**
@@ -189,6 +190,9 @@ export class Finale {
       f.earth(u, s, () => this.sheet(u, s));
       if (u < 0.3) this.dust(t);
     }
+    // elma dalına birkaç milimetre kala bulutlar önce köşelerden süzülür, sonra kamerayı sarar
+    const come = ramp(t, NEARLY, NEARLY + 0.3);
+    if (left >= 0 && !f.reduced) f.corners(0.85 - 1.35 * come, 0.9 * ramp(come, 0, 0.3));
     if (u > 1.25 && u < 3.3) f.clouds(u);
   }
 
@@ -228,10 +232,11 @@ export class Finale {
     const { W, H, reduced } = f;
     // kamerayla birlikte kalkar, dalına yumuşakça oturur
     const r = range(t, LEAVE, HOME);
-    const low = 1 - glide(r, 0.36, 0.46);
-    // elma bize yakınken çayırdan hızlı küçülür; dalına yaklaştıkça ikisi aynı düzleme oturur
-    const x = Math.max(0, left - 0.7);
-    const ahead = (0.65 * x * x) / (x + 0.5);
+    const low = reduced && t >= READS ? 0 : 1 - glide(r, 0.36, 0.46);
+    // elma bize yakındır, çayır uzakta: açılışta kameraya geldiği gibi, elma hızla küçülürken çayır ağır ağır uzaklaşır.
+    // Kamera resme iki kattan fazla girmediği için arka plan net kalır; elma dalına yaklaştıkça ikisi aynı düzleme oturur
+    const x = Math.max(0, left - 0.2);
+    const ahead = 0.9 * (x - 0.32 * (1 - Math.exp(-x / 0.32)));
     f.close = Math.exp(left - ahead);
     if (ahead > 0) {
       const from = f.after.last();

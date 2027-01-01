@@ -96,6 +96,8 @@ export class Clicks {
   private parts: { by: number; age: number; span: number }[] = [];
   /** Son tıkların anı ve kaydırdığı yol (piksel). */
   private hits: { at: number; px: number }[] = [];
+  /** Yakın geçmişteki aralar: el tekerleği çevirip parmağını yeniden yerleştirirken verdiği molalar da buradadır. */
+  private gaps: { at: number; ms: number }[] = [];
   private since = -1e9;
   private smooth = -1e9;
   private span = LONE_SPAN;
@@ -107,21 +109,23 @@ export class Clicks {
     // deltaMode önce okunur: Firefox birimi ancak böyle satır olarak verir
     if (e.ctrlKey || (e.deltaMode === 0 && !e.deltaY)) return;
     if (!clicked(e)) this.smooth = now;
-    if (now - this.smooth < 300) this.hits = [];
+    if (now - this.smooth < 300) this.hits = this.gaps = [];
     else this.hit(now);
   }
   hit(now: number) {
     const gap = now - this.at;
     if (gap > REST) {
-      this.hits = [];
+      this.hits = this.gaps = [];
       this.since = now;
-    }
+    } else this.gaps = [...this.gaps.filter((g) => now - g.at < RHYTHM), { at: now, ms: gap }];
     this.hits = [...this.hits.filter((h) => now - h.at < MEMORY), { at: now, px: 0 }];
     // ilk tık hemen yanıt verir; el çevirmeyi sürdürdükçe hareket uzun soluklu olur
     const turned = now - this.since;
     const speed = this.hits.reduce((a, h) => a + h.px, 0) / Math.max(400, now - this.hits[0].at);
-    const calm = clamp(speed > 0 ? TRAIL / speed : LONG, SHORT, Math.max(LONG, Math.min(LONGEST, gap * 1.2)));
-    this.span = lerp(LONE_SPAN, calm, ramp(turned, 0, 450));
+    const longest = Math.max(...this.gaps.map((g) => g.ms), 0);
+    // hareket, elin son verdiği en uzun molayı da örter; aralıksız çeviren el ise geride bekletilmez
+    const calm = Math.max(clamp(speed > 0 ? TRAIL / speed : LONG, SHORT, LONG), longest > PAUSE ? Math.min(LONGEST, longest * 1.4) : 0);
+    this.span = lerp(LONE_SPAN, calm, ramp(turned, 0, 300));
     // el hızlanınca yolda olan tıklar da yeni süreye sığar; birikip geride kalmaz
     for (const p of this.parts) if (p.span - p.age > this.span) this.squeeze(p, this.span);
   }
@@ -158,15 +162,17 @@ export class Clicks {
   }
 }
 /** Bir tıkın yayıldığı süre (ms): tek tıkta; sakin, çok seyrek ve hızlı çevirmede. TRAIL: kameranın elden en çok kaldığı yolun iki katı (piksel). */
-const LONE_SPAN = 380;
-const LONG = 560;
-const LONGEST = 1050;
+const LONE_SPAN = 420;
+const LONG = 620;
+const LONGEST = 1150;
 const SHORT = 150;
-const TRAIL = 560;
+const TRAIL = 600;
 const TURN = 110;
-/** Hızın ölçüldüğü süre; bundan uzun ara, elin tekerleği bıraktığı anlamına gelir (ms). */
+/** Hızın ve ritmin ölçüldüğü süreler; PAUSE'dan uzun ara moladır, REST'ten uzunu elin tekerleği bıraktığı anlamına gelir (ms). */
 const MEMORY = 900;
-const REST = 1100;
+const RHYTHM = 2200;
+const PAUSE = 200;
+const REST = 1300;
 
 /** Olay bir fare tekerleğinin tıkı mı? Bir tık 120 birimdir; dokunmatik yüzey ise ara değerlerle dolu, sürekli adımlar yollar. */
 function clicked(e: WheelEvent) {

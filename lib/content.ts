@@ -21,11 +21,12 @@ export const META: { title: Text; description: Text } = {
 export const STORY = {
   bulut: { tr: 'Dünyama hoş geldiniz', en: 'Welcome to my world' },
   merak: { tr: 'Önce merak vardı', en: 'First, there was curiosity' },
-  an: { tr: 'Bir an yetti', en: 'One moment was enough' },
+  // bölünmez boşluk: dikey ekranda "o an geldi" bir arada kalır
+  an: { tr: 'Derken o\u00a0an\u00a0geldi', en: 'Then came the moment' },
   isik: { tr: 'Her şey böyle başladı', en: 'This is how it all began' },
-  renk: { tr: 'Sonra renklendi', en: 'Then came the colour' },
+  renk: { tr: 'Fikirler renklendi', en: 'Ideas took on colour' },
   uzay: { tr: 'Ayaklar yerden kesildi', en: 'Feet off the ground' },
-  elma: { tr: 'Ya hiç yaşanmasaydı?', en: 'What if it had never happened?' },
+  elma: { tr: 'Peki ya hiç yaşanmasaydı?', en: 'But what if it had never happened?' },
 } satisfies Record<string, Text>;
 export type Tale = keyof typeof STORY;
 /** Karşılama yazısının altındaki küçük satır; onunla gelir, onunla dağılır. */

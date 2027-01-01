@@ -54,6 +54,9 @@ vec3 bristle(vec3 c, vec2 u){
   vec2 q = u*vec2(16./9.,1.);
   float a = texture(uDabs, q*5.3).r, b = texture(uDabs, q.yx*11.7+.37).r;
   float g = (a-.45)*.6+(b-.45)*.5;
+  // çok yakında ince kıl izleri de seçilir
+  float close = smoothstep(2.4,5.,mag);
+  if(close>0.) g += (texture(uDabs, q*vec2(17.,31.)+.61).r-.45)*.9*close;
   return c*(1.+g*.34*k) + g*.012*k;
 }
 `;
@@ -299,6 +302,9 @@ void main(){
   u += uAir.x*crown*vec2(.0012*sin(uTime*1.1+u.x*38.+u.y*21.)+.0006*sin(uTime*1.9+u.y*57.), .0009*sin(uTime*1.4+u.x*44.+1.3));
   u.x -= .014*uAir.z*smoothstep(.42,.66,u.x)*(1.-smoothstep(.40,.55,u.y));
   vec3 c = beyond(u, u.y<.5?1.5:9.);
+  // kendi pikselinden fazla büyüyünce kenarlar keskinleşir
+  float big = smoothstep(1.,1.7,uSize.y/uTexPx.y);
+  if(big>0. && u.x>.02 && u.y>.02 && u.x<.98 && u.y<.98) c = max(c+(c-textureLod(uTex,(u-uRect.xy)/uRect.zw,1.6).rgb)*.6*big,0.);
   vec2 h = (u-uIdeaRect.xy)/uIdeaRect.zw;
   if(uIdea>0. && h.x>0. && h.y>0. && h.x<1. && h.y<1.){
     vec4 t = texture(uIdeaTex,h);
@@ -671,7 +677,9 @@ void main(){
   vec2 at = (fold(u)-uRect.xy)/uRect.zw;
   // küçültülürken net katman seçilir; kendi pikselinden fazla büyüyünce kenarlar keskinleştirilir ki oda hiç flulaşmasın
   vec4 t = texture(uTex,at,-.6);
-  float big = smoothstep(.95,1.8,uSize.y/uTexPx.y);
+  float mag = uSize.y/uTexPx.y;
+  // çok yakında keskinleştirme kenarlara hale çizer; orada yerini fırça izine bırakır
+  float big = smoothstep(.95,1.8,mag)*(1.-.65*smoothstep(2.4,5.,mag));
   if(big>0.){
     vec4 b = textureLod(uTex,at,1.7);
     t.rgb = clamp(t.rgb+(t.rgb-b.rgb*t.a/max(b.a,.02))*.8*big,0.,t.a);
