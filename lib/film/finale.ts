@@ -1,6 +1,6 @@
 import { FRUIT_SIZE, type Film, type Mark } from './film';
-import { clamp, lerp, ramp, range, type Pt } from './math';
-import { APPLE_END, DROP, HANG, HOVER, READS, rewind, SWAP, WALL_AT } from './timeline';
+import { clamp, glide, lerp, ramp, range, type Pt } from './math';
+import { APPLE_END, DROP, HOME, LEAVE, READS, rewind, SWAP, WALL_AT } from './timeline';
 
 /** Etiketin eni / boyu (build.py, job_label). */
 export const PLATE = 4.452;
@@ -22,8 +22,8 @@ const ROLL = 0.5;
 /** Newton'un kitap okuduğu manzara, resmin tamamına kalan yol olarak: geniş ve dikey ekranda; orada kamera DRIFT kadar geri çekilir. */
 const VIEW = [0.13, 0.1];
 const DRIFT = 0.08;
-/** Elmanın dalına kalktığı aralık, resmin tamamına kalan yol olarak: gözlem odasındaki yükselişi duraksamadan sürer. */
-const RISE = [3.9, 0.66];
+/** Elmanın Newton'un başına çarptığı an, aynı ölçüyle: kadraj açılışta çarptığı anınkidir. */
+const STRUCK = [0.46, 0.6];
 
 /** Kapanıştaki duvar: sergi kapalı, ışıklar sönük, tablo örtülü. */
 export interface Shut {
@@ -79,14 +79,11 @@ export class Finale {
   /** t anına kadar alınan yol. */
   private gone(t: number) {
     const { meadow, all } = this.road!;
-    const { back, stay, out } = rewind(t);
-    const view = meadow - VIEW[this.f.tall ? 1 : 0];
-    return view * back + DRIFT * stay + (all - view - DRIFT) * out;
-  }
-
-  /** Elmanın yükselişi, yolun neresinde olduğumuza göre (0..1). */
-  private risen(left: number) {
-    return range(-left, -RISE[0], -RISE[1]);
+    const { hit, back, stay, out } = rewind(t);
+    const v = this.f.tall ? 1 : 0;
+    const struck = meadow - STRUCK[v];
+    const view = meadow - VIEW[v];
+    return struck * hit + (view - struck) * back + DRIFT * stay + (all - view - DRIFT) * out;
   }
 
   /**
@@ -225,13 +222,13 @@ export class Finale {
     f.fill();
   }
 
-  /** Kabuktan geri çekiliş; elma küçülürken başın üstünden kalkar, dalın önünden geçip yaprakların altındaki yerine oturur. */
+  /** Kabuktan geri çekiliş; elma Newton'un başına çarptığı andadır, oradan kalkıp yaprakların altındaki yerine oturur. */
   private meadow(t: number, left: number, u: number) {
     const { f } = this;
     const { W, H, reduced } = f;
-    const r = reduced ? (t > HANG + 0.1 ? 1 : 0) : this.risen(left);
-    // hızla gelir, dalına yumuşakça oturur
-    const low = HOVER * (1 - r) ** 2 * (1 + 2 * r * 0.35);
+    // başından ağırca kopar, dalına yumuşakça oturur
+    const r = range(t, LEAVE, HOME);
+    const low = 1 - glide(r, 0.36, 0.46);
     // elma bize yakınken çayırdan hızlı küçülür; dalına yaklaştıkça ikisi aynı düzleme oturur
     const x = Math.max(0, left - 0.7);
     const ahead = (0.65 * x * x) / (x + 0.5);
@@ -248,7 +245,7 @@ export class Finale {
       };
       f.newton(u, { to: at, low, bare: true });
       f.apple(at, px, goal.rot, 1 - ramp(-left, -3.2, -1.6), 0, 1, 0.25 * (1 - ramp(-left, -4.4, -2.4)), goal.kin * w);
-    } else f.newton(u, { low, air: ramp(t, READS - 0.45, READS - 0.15) * (1 - ramp(t, READS + 0.2, READS + 0.4)), shake: reduced ? 0 : 0.7 * ramp(r, 0.8, 0.93) * (1 - ramp(-left, -0.68, -0.4)) });
+    } else f.newton(u, { low, air: ramp(t, READS - 0.45, READS - 0.15) * (1 - ramp(t, READS + 0.2, READS + 0.4)), shake: reduced ? 0 : 0.7 * ramp(r, 0.86, 0.97) * (1 - ramp(t, HOME, HOME + 0.12)) });
     if (!reduced) this.leaves(r, u);
   }
 

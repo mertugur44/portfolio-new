@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { Film } from '@/lib/film/film';
 import { HEIGHT, LONE, SPACE } from '@/lib/film/clock';
 import { clock, ROOM_END, sectionAt, shareAt, STILLS, TARGETS, TOTAL } from '@/lib/film/timeline';
-import { Spring } from '@/lib/film/math';
+import { Clicks, Spring } from '@/lib/film/math';
 import { prefetch, type Tier } from '@/lib/film/assets';
 import { BANDS } from '@/lib/film/bands';
 import { CERTIFICATES, PLAQUE, say, SKILLS, STATIONS, STORY, UI, UNDER, type Lang, type Section } from '@/lib/content';
@@ -297,8 +297,9 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     const cam = new Spring();
     let goal = -1;
     let moved = 0;
-    /** Kaydırma kesik adımlarla mı geliyor (tekerlek, 1), kesintisiz mi (dokunmatik, 0)? */
+    /** Kaydırma kesik adımlarla mı geliyor (klavye, 1), kesintisiz mi (dokunmatik, 0)? Tekerleğin tıkları ayrıca birleştirilir. */
     let coarse = 0;
+    const clicks = new Clicks();
     const aim = { x: 0, y: 0 };
     const ptr = { x: 0, y: 0 };
     let times: number[] = [];
@@ -367,16 +368,21 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       if (box.bottom < 0) return void (last = ms);
       const to = scrolled(box);
       const far = Math.max(1, box.height - el.clientHeight);
-      const by = goal < 0 ? 0 : Math.abs(to - goal) * far;
+      const step = goal < 0 ? 0 : to - goal;
+      const by = Math.abs(step) * far;
       goal = to;
-      // iki yanı durgun iri bir sıçrama, tekerleğin bir adımıdır
-      if (by > 45 && moved < by * 0.3) coarse = 1;
+      const wheel = clicks.turning(performance.now());
+      if (wheel) clicks.add(step);
+      // iki yanı durgun iri bir sıçrama, tuşun ya da tanınmayan bir tekerleğin adımıdır
+      if (!wheel && by > 45 && moved < by * 0.3) coarse = 1;
       else coarse *= Math.exp(-dt / 500);
       moved = by;
       // uzağa atlanınca (bağlantı, klavye, yenileme) aradaki film gösterilmez
-      if (t < 0 || reduced || by > 3 * el.clientHeight) cam.jump(to);
-      else cam.step(to, dt, film.lag(t, coarse));
-      if (Math.abs(to - cam.at) * far < 0.25) cam.jump(to);
+      if (t < 0 || reduced || by > 3 * el.clientHeight) {
+        clicks.clear();
+        cam.jump(to);
+      } else cam.step(to - clicks.step(dt), dt, film.lag(t, coarse));
+      if (!clicks.busy && Math.abs(to - cam.at) * far < 0.25) cam.jump(to);
       t = clockOf(Math.min(1, Math.max(0, cam.at)));
 
       if (!film.ready(t)) return void (last = ms);
@@ -422,8 +428,10 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
     const hover = (e: PointerEvent) => e.pointerType === 'mouse' && reach(e.clientX, e.clientY, true);
     const leave = () => film.after.poke(0, 0, false);
     const touch = (e: TouchEvent) => e.touches[0] && reach(e.touches[0].clientX, e.touches[0].clientY, true);
+    const wheel = (e: WheelEvent) => clicks.hear(e, performance.now());
     const lost = (e: Event) => e.preventDefault();
     const back = () => setLife((n) => n + 1);
+    addEventListener('wheel', wheel, { passive: true });
     addEventListener('pointermove', move, { passive: true });
     addEventListener('pointermove', hover, { passive: true });
     document.addEventListener('pointerleave', leave);
@@ -439,6 +447,7 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
       stage.current = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      removeEventListener('wheel', wheel);
       removeEventListener('pointermove', move);
       removeEventListener('pointermove', hover);
       document.removeEventListener('pointerleave', leave);

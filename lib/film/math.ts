@@ -86,3 +86,72 @@ export class Spring {
     this.v = (this.v - w * k) * f;
   }
 }
+
+/**
+ * Fare tekerleğinin tıkları. Tarayıcı sayfayı her tıkta kısa bir sıçramayla kaydırıp durur; burada her tıkın yolu,
+ * tıkların kendi aralığı kadar süreye eşit hızla yayılır. Biri biterken öbürü başladığı için art arda tıklar tek ve sabit
+ * hızlı bir harekete birleşir; tık kesilince hareket en çok bir aralık sonra biter. Hızlanıp yavaşlamasını Spring yumuşatır.
+ */
+export class Clicks {
+  private parts: { by: number; age: number; span: number }[] = [];
+  private beat = FIRST_BEAT;
+  private at = -1e9;
+  private smooth = -1e9;
+  private known = false;
+  /** Tekerlek olayı geldi (ms). Dokunmatik yüzeyin sürekli adımlarına karışılmaz. */
+  hear(e: WheelEvent, now: number) {
+    // deltaMode önce okunur: Firefox birimi ancak böyle satır olarak verir
+    if (e.ctrlKey || (e.deltaMode === 0 && !e.deltaY)) return;
+    if (!clicked(e)) this.smooth = now;
+    if (now - this.smooth < 300) this.at = -1e9;
+    else this.hit(now);
+  }
+  hit(now: number) {
+    const gap = now - this.at;
+    this.at = now;
+    // uzun aradan sonraki tık tek başınadır; art arda gelenlerin aralığı ölçülür, tek bir aksama hızı bozmaz
+    const alone = gap > ALONE_GAP;
+    if (alone) this.beat = FIRST_BEAT;
+    else this.beat = lerp(this.beat, clamp(gap, MIN_BEAT, MAX_BEAT), !this.known ? 1 : gap < this.beat ? 0.7 : 0.5);
+    this.known = !alone;
+    // el hızlanınca yolda olan tıklar da yeni aralığa sığar; birikip geride kalmaz
+    for (const p of this.parts) {
+      p.by *= 1 - p.age / p.span;
+      p.span = Math.min(p.span - p.age, this.beat);
+      p.age = 0;
+    }
+  }
+  /** Sayfa şu an tekerlekle mi kayıyor? */
+  turning(now: number) {
+    return now - this.at < 400;
+  }
+  /** Sayfanın bu karede tekerlekle kaydığı yol. */
+  add(by: number) {
+    if (by) this.parts.push({ by, age: 0, span: this.beat });
+  }
+  /** Süreyi ilerletir; sayfanın gittiği ama kameranın henüz almadığı yolu verir. */
+  step(dt: number) {
+    let left = 0;
+    for (const p of this.parts) left += p.by * Math.max(0, 1 - (p.age += dt) / p.span);
+    this.parts = this.parts.filter((p) => p.age < p.span);
+    return left;
+  }
+  get busy() {
+    return this.parts.length > 0;
+  }
+  clear() {
+    this.parts = [];
+  }
+}
+/** Tek tıkın süresi ve ölçülen aralığın sınırları (ms). */
+const FIRST_BEAT = 260;
+const MIN_BEAT = 90;
+const MAX_BEAT = 460;
+const ALONE_GAP = 700;
+
+/** Olay bir fare tekerleğinin tıkı mı? Bir tık 120 birimdir; dokunmatik yüzey ise ara değerlerle dolu, sürekli adımlar yollar. */
+function clicked(e: WheelEvent) {
+  if (e.deltaMode !== 0) return true;
+  const raw = Math.abs((e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0);
+  return raw >= 120 && raw % 120 === 0;
+}

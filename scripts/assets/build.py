@@ -705,11 +705,27 @@ def job_label():
     save(np.clip(out, 0, 255).astype(np.uint8), 'label', q=90, aq=100)
 
 
+def job_plaster():
+    """Tablonun asili oldugu sivali duvar. Resmin kendi isigi buyuk olcude alinir (sahneninkini golgelendirici verir), renk tek sicak tondur."""
+    a = load('22-duvar.jpeg').astype(np.float32) / 255
+    y = a @ np.float32([0.114, 0.587, 0.299])
+    small = cv2.resize(y, (W // 8, H // 8), interpolation=cv2.INTER_AREA)
+    base = cv2.resize(cv2.GaussianBlur(small, (0, 0), 34), (W, H), interpolation=cv2.INTER_CUBIC)
+    mid = float(base.mean())
+    y = y * (mid / base) ** 0.8
+    # catlaklar ve mala izleri biraz belirginlesir
+    y = y + 0.45 * (y - cv2.GaussianBlur(y, (0, 0), 3.2)) + 0.25 * (y - cv2.GaussianBlur(y, (0, 0), 18))
+    y = np.clip(y / mid * 0.74, 0, 1)[..., None]
+    # koyular biraz daha sicak, ton hep ayni
+    c = y ** np.float32([1.16, 1.05, 1.0]) * np.float32([0.828, 0.931, 1.0])
+    tiers((np.clip(c, 0, 1) * 255).astype(np.uint8), 'plaster', (0.24, 0.76), q=58)
+
+
 def job_placeholders():
     import base64
     import io
     out = {}
-    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'label']:
+    for n in ['earth', 'newton', 'workshop', 'room', 'wall', 'cloud0', 'apple', 'frame', 'sky', 'sheet', 'observatory', 'planets', 'objects', 'objects2', 'label', 'plaster']:
         p = os.path.join(OUT, n + ('-l' if n not in ('wall', 'cloud0', 'label') else '') + '.webp')
         im = Image.open(p)
         im.thumbnail((112, 112))

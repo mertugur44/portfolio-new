@@ -8,7 +8,7 @@ import { clamp, lerp, ramp, range, track, type Pt } from './math';
 import * as S from './shaders';
 import { LONE, READING, SPACE } from './clock';
 import type { Lang } from '../content';
-import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, GLIDE, HITS, HOLE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TOTAL } from './timeline';
+import { APPLE_END, BURST, DIVE, DROP_AT, FLIGHT, HIT, GLIDE, HITS, HOLE, LEAVE, PRISM, READ, ROOM, ROOM_END, SPREAD, STAY, STILLS, STOPS, STOP_FADE, STOP_FROM, seen, SWAP, T, TALES, TOTAL } from './timeline';
 
 const ASPECT = 16 / 9;
 const SHOP_ASPECT = 2986 / 1280;
@@ -474,9 +474,9 @@ export class Film {
     gl.uniform1f(p.u('uAlpha'), f);
     this.fill();
   }
-  /** Newton'un başındaki aydınlanma. Geri sarmada elma daha kadrajı doldururken kitabına dönmüştür. */
+  /** Newton'un başındaki aydınlanma. Geri sarmada elma başından ayrıldığı karede kitabına döner; açılıştaki çarpmanın tersi. */
   private awake(t: number) {
-    return t >= HIT && t < APPLE_END;
+    return t >= HIT && t < LEAVE;
   }
   private last = 0;
   /** Son çizilen an. */
@@ -678,7 +678,11 @@ export class Film {
 
     if (framed) {
       const m = this.use('museum');
-      this.bind(m, 'uDabs', this.tex.dabs, 0);
+      this.bind(m, 'uTex', this.tex.plaster, 0);
+      gl.uniform4fv(m.u('uRect'), this.tex.plaster.rect);
+      // duvar resmi ekranı tam örter, oranı hiç bozulmaz
+      const tall1 = Math.max(1.04, (1.04 * W) / H / ASPECT);
+      gl.uniform4f(m.u('uWall'), turn ? -0.06 : 0, (H / 2 - wall.cy) / H, tall1 * ASPECT, tall1);
       gl.uniform2f(m.u('uCenter'), cx, cy);
       gl.uniform2f(m.u('uHalf'), wall.w / 2, wall.h / 2);
       gl.uniform1f(m.u('uZoom'), zf);
@@ -838,7 +842,7 @@ export class Film {
     const NEAR = 2.7;
     const from = (mid: number, last: number) => (mid - last / NEAR) / (1 - 1 / NEAR);
     const x0 = from(FRUIT[0] + 0.02, end.x);
-    const y0 = from(0.548, end.y);
+    const y0 = from(0.59, end.y);
     const fx = x0 + (end.x - x0) / close;
     const fy = y0 + (end.y - y0) / close;
     return { fx, fy, ax: W / 2, ay: H / 2, h, dolly, d0: 0.6, shift: 1, at: (x: number, y: number): Pt => ({ x: W / 2 + (x - fx) * h * ASPECT, y: H / 2 + (y - fy) * h }) };
@@ -856,7 +860,7 @@ export class Film {
 
   /**
    * Dalındaki, düşmekte ya da geri yükselmekte olan elma. low: kapanışta dalından ne kadar aşağıda (1 = başın üstü);
-   * verilmezse açılıştaki düşüş. Gözlem odasında masadan nasıl kalktıysa öyle, dönmeden yükselir.
+   * verilmezse açılıştaki düşüş. Geri sarmada dönmeden yükselir.
    */
   fruit(t: number, low?: number) {
     const cam = this.newtonCam(t);
@@ -1031,6 +1035,8 @@ export class Film {
     const mx = Math.min(0.5, W / (h * SHOP_ASPECT) / 2 - 0.03);
     const my = Math.min(0.5, H / h / 2);
     x = lerp(x, Math.max(x, mx - 0.002), ramp(t, 5.0, 5.6));
+    // yazı okunurken kepengin aydınlık aralığı yazının sağında kalır; ışık kitaplara yönelirken kamera yoluna girer
+    if (!tall && t < STOPS[0][0]) x = lerp(LIGHT_A[0] + ((0.055 * W) / (h * SHOP_ASPECT)) * ramp(t, 5.0, 5.2), x, ramp(t, TALES.isik[2] - 0.04, STOPS[0][0]));
     // dikey ekranda yazı okunurken kamera neredeyse durur, kepengin kenarı da yazının solunda kalır
     if (tall) x += ((0.075 * W) / (h * SHOP_ASPECT)) * ramp(t, HOLE, 5.02) * (1 - ramp(t, 5.035, 5.2));
     y = clamp(y, my, 1 - my);
@@ -1238,8 +1244,9 @@ export class Film {
   /** Hikâye yazısının tozunun karıştığı yer: huzmenin içi, prizmanın renkleri ya da masadaki elma. Sahnenin pikseli. */
   sink(to: 'beam' | 'fan' | 'apple', t: number): { a: Pt; b: Pt; wide: [number, number]; /** Yol boyunca konulan pay. */ part: [number, number]; tints: readonly (readonly number[])[] } {
     if (to === 'apple') {
-      const { at, px } = this.after.fruit(t);
-      return { a: at, b: { x: at.x, y: at.y + 1 }, wide: [px * 0.3, px * 0.3], part: [0, 1], tints: [[1, 0.8, 0.55]] };
+      // elma ekranı kaplamıştır: toz, baktığımız yerin derinine çekilir
+      const at = { x: this.W / 2, y: this.H * 0.5 };
+      return { a: at, b: { x: at.x, y: at.y + 1 }, wide: [this.H * 0.03, this.H * 0.03], part: [0, 1], tints: [[1, 0.8, 0.55]] };
     }
     const cam = this.shopCam(t);
     if (to === 'beam') return { a: this.along(cam, 0), b: this.along(cam, 1), wide: [WIDE[0] * cam.h, WIDE[1] * cam.h * 0.8], part: [0.3 * this.stops.light(t), this.stops.light(t)], tints: [[0.95, 0.94, 0.92]] };

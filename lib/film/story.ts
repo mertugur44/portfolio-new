@@ -31,11 +31,11 @@ const ROWS = 32;
  * En dar yere sığmayan dilde yedisi birden küçülür. FLOOR, UNDER_FLOOR: telefonda rahat okunan en küçük boy, CSS pikseli.
  */
 const SIZE = [0.068, 0.076];
-const SCALE = 0.7;
-const FLOOR = 22;
+const SCALE = 0.84;
+const FLOOR = 26.4;
 /** Karşılama yazısının ikinci satırı, üsttekine oranla. */
 const UNDERLINE = 0.6;
-const UNDER_FLOOR = 14;
+const UNDER_FLOOR = 16.8;
 
 /** Ekranın enine ve boyuna oran: yazının ortası ve en çok eni. */
 interface Seat {
@@ -73,17 +73,17 @@ interface Scene {
 const SCENES: Record<Tale, Scene> = {
   // bulutlar iki yana açılır, toz da onlarla
   bulut: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.47, w: 0.86 }, come: { x: 0.2, y: 0.02, out: true }, go: { x: 0.5, y: 0.05, out: true }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.62 },
-  // hafif rüzgâr soldan eser
-  merak: { wide: 'sky', tall: { x: 0.5, y: 0.5, w: 0.84 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
+  // hafif rüzgâr soldan eser; dikey ekranda da ağacın sağındaki boş gökte
+  merak: { wide: 'sky', tall: { x: 0.77, y: 0.5, w: 0.45 }, come: { x: 0.26, y: 0.03 }, go: { x: 0.42, y: -0.07 }, form: { x: -1 }, fade: { x: 1 }, shade: 0.3 },
   // elma gibi aşağı düşer
   an: { wide: { x: 0.772, y: 0.615, w: 0.38 }, tall: { x: 0.768, y: 0.615, w: 0.372 }, come: { x: 0, y: 0.17 }, go: { x: 0.015, y: 0.3 }, form: { x: 0.7, y: -0.3 }, fade: { x: 0.45, y: -0.55 }, shade: 0.34 },
   // delikten giren ışıkla gelir: kepengin altındaki karanlıkta durur, tozu huzmenin içindekilere karışır
   isik: { wide: { x: 0.226, y: 0.815, w: 0.38 }, tall: { x: 0.62, y: 0.21, w: 0.64 }, come: { x: 0.12, y: -0.12 }, go: { x: 0, y: 0, to: 'beam' }, form: { x: 0.8, y: 0.2 }, fade: { x: -0.6, y: -0.4 }, shade: 0.2 },
   renk: { wide: { x: 0.35, y: 0.17, w: 0.45 }, tall: { x: 0.5, y: 0.2, w: 0.86 }, come: { x: 0.28, y: 0.03 }, go: { x: 0, y: 0, to: 'fan' }, form: { x: 1 }, fade: { x: -0.8, y: -0.2 }, shade: 0.25 },
   // renkler sönerken, gökte henüz hiçbir şey yokken, ortada; arkası renklerin üstünde de okunacak kadar loştur
-  uzay: { wide: { x: 0.5, y: 0.47, w: 0.74 }, tall: { x: 0.5, y: 0.46, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.66, soft: 0.85 },
-  // yükselen elmanın yolunun üstünde
-  elma: { wide: { x: 0.5, y: 0.412, w: 0.72 }, tall: { x: 0.5, y: 0.4, w: 0.86 }, come: { x: 0, y: -0.1 }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: 1 }, shade: 0.55 },
+  uzay: { wide: { x: 0.5, y: 0.5, w: 0.74 }, tall: { x: 0.5, y: 0.482, w: 0.86 }, come: { x: 0, y: -0.13 }, go: { x: 0.01, y: -0.26 }, form: { x: 0.5, y: 0.5 }, fade: { x: 0.35, y: 0.65 }, shade: 0.66, soft: 0.85 },
+  // ekranı kaplayan elmanın koyu kabuğunda, tam ortada; tozu elmanın derinine çekilir
+  elma: { wide: { x: 0.5, y: 0.5, w: 0.72 }, tall: { x: 0.5, y: 0.5, w: 0.86 }, come: { x: 0.16, y: 0.03, out: true }, go: { x: 0, y: 0, to: 'apple' }, form: { mid: 1 }, fade: { mid: -1 }, shade: 0.46, soft: 1.15 },
 };
 const IDS = Object.keys(SCENES) as Tale[];
 /** Yazıların anları, kaydırılan ekran cinsinden: toz saate değil kaydırmaya bağlıdır. */

@@ -146,7 +146,8 @@ void main(){
 
 /** Müze duvarı: kirli beyaz eski sıva, yukarıdan sergi ışığı, çerçevenin gölgesi. Kapanışta aynı duvar, ışıksız. */
 export const MUSEUM = HEAD + `
-uniform sampler2D uDabs;
+uniform sampler2D uTex;
+uniform vec4 uRect, uWall;      // dokunun elimizdeki kesiti; duvar resminin ortası ve ölçüsü (ekran boyu cinsinden)
 uniform vec2 uCenter, uHalf;   // çerçevenin ortası ve yarı ölçüsü (büyütülmemiş)
 uniform float uZoom, uUnit, uGlow;
 uniform float uShut;           // müze kapalı: lamba sönük, geriye loş ve soğuk bir aydınlık kalır
@@ -154,13 +155,8 @@ uniform vec4 uPool;            // logoların duvara vurduğu ışık: yer, yarı
 float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q.x,q.y),0.); }
 void main(){
   vec2 p = (P()-uCenter)/uZoom, q = p/uUnit, hf = uHalf/uUnit;
-  // sıva: geniş ve belirsiz lekeler, üstünde mala izi, en üstte ince pürüz
-  float big = textureLod(uDabs, q*.21+.37, 5.).r-.45, mid = textureLod(uDabs, q.yx*.47+.13, 3.5).r-.45;
-  float a = texture(uDabs, q*.62+.2).r-.45, b = texture(uDabs, q.yx*2.6+.6).r-.45;
-  float fine = texture(uDabs, q*6.7+.4).r-.45;
-  vec3 wall = vec3(.880,.853,.795)*(1.+big*.17+mid*.10+a*.06+b*.055+fine*.05);
-  // yılların isi: koyu lekeler biraz daha sarı ve gri
-  wall *= mix(vec3(1.), vec3(.960,.935,.880), sat(.5-big*2.6-mid*1.6));
+  // gerçek sıva: duvara sabittir, tablo yaklaştıkça onunla birlikte büyür
+  vec3 wall = texture(uTex, ((q-uWall.xy)/uWall.zw+.5-uRect.xy)/uRect.zw, -.4).rgb;
   // sergi lambası: tablonun çevresinde yumuşak bir hale, kenarlara doğru koyulur
   vec2 l = (q-vec2(0.,-hf.y*.55))/(hf+vec2(.34,.42));
   float halo = exp(-dot(l,l)*.62);
@@ -210,7 +206,7 @@ void main(){
   float sh = max(box(p-dn*.055,hs-.025,ROUND),0.), far = max(box(p-dn*.17,hs-.07,.14),0.);
   float shade = 1.-(1.-.74*exp(-sh*sh*520.))*(1.-.42*exp(-far*far*26.));
   vec2 uv = p/(2.*hs)+.5;
-  vec4 t = max(abs(p.x)-hs.x,abs(p.y)-hs.y)<.05 ? texture(uTex, PLATE.xy+uv*PLATE.zw, -.7) : vec4(0.);
+  vec4 t = max(abs(p.x)-hs.x,abs(p.y)-hs.y)<.05 ? texture(uTex, PLATE.xy+uv*PLATE.zw, -1.) : vec4(0.);
   vec3 c = t.rgb;
   // boş delikten levhanın arkasındaki loş duvar görünür
   float bore = 1.-smoothstep(HOLE-.01,HOLE+.03,length(vec2(abs(p.x)-hs.x+PIN,p.y)));
@@ -222,9 +218,11 @@ void main(){
   if(!gone||p.x<0.) c *= 1.-.45*exp(-pow(max(seat-HEAD_R,0.)*26.,2.));
   c = c*(1.-v.a)+v.rgb*.92;
   float on = t.a+v.a*(1.-t.a);
-  // mat ve çerçeveden bir tık koyu: parlak çizikler söner, renk eski altına yaklaşır
+  // mat, çerçevenin eskitilmiş altınında: geniş parlaklıklar söner, ince çizikler ve aşınma belirginleşir
   float L = luma(c)/max(on,.001);
-  c *= 1.32/(1.+.95*L)*vec3(.96,.885,.76);
+  float soft = luma(texture(uTex, PLATE.xy+uv*PLATE.zw, 2.).rgb);
+  c *= 1.60/(1.+.95*L)*vec3(.92,.895,.92);
+  c *= 1.+t.a*(1.-v.a)*clamp((luma(t.rgb)-soft)*4.2,-.42,.46);
   // sergi lambası yukarıdadır: üst kenar biraz aydınlık, alt kenar gölgede
   c *= mix(1.,mix(1.10,.80,smoothstep(-.5,.5,p0.y)),1.-uShut);
   c *= mix(1.,.90,uShut);
@@ -660,7 +658,6 @@ void main(){
 /** Gözlem odası; göğün yeri saydamdır. */
 export const OBSERVATORY = HEAD + PLANE + `
 uniform float uUnit, uBeamW, uFruit, uNear, uHush;   // uNear: burnumuzun dibindeyken 1. uHush: odanın loşlaşması
-uniform float uRise;              // elmanın masadan yüksekliği, elmanın boyu cinsinden
 uniform vec4 uBeam;               // kubbenin ortası ve elmanın masaya değdiği nokta
 float candle(vec2 u, vec2 at, float s){
   vec2 d = (u-at)*vec2(16./9.,1.);
@@ -701,10 +698,8 @@ void main(){
   c += raw*vec3(.95,1.0,1.1)*exp(-dot(e*vec2(.42,1.5),e*vec2(.42,1.5)))*.55*(1.+1.3*uHush);
   // yakından bakınca göz ışığa alışır: masa beyaza patlamaz
   c *= mix(1.,.40,smoothstep(.12,1.0,uFruit/uUnit));
-  // elma yükseldikçe gölgesi yayılır, yumuşar, solar
-  float up = 1.+1.1*uRise, gone = exp(-1.5*uRise);
-  vec2 g1 = (e-vec2(-.01,-.045))*vec2(2.9,14.)/vec2(up,1.+2.*uRise), g2 = (e-vec2(-.16,-.05))*vec2(1.6,8.)/up;
-  c *= (1.-.92*gone*exp(-dot(g1,g1)))*(1.-.55*sqrt(gone)*exp(-dot(g2,g2)));
+  vec2 g1 = (e-vec2(-.01,-.045))*vec2(2.9,14.), g2 = (e-vec2(-.16,-.05))*vec2(1.6,8.);
+  c *= (1.-.92*exp(-dot(g1,g1)))*(1.-.55*exp(-dot(g2,g2)));
   // mumlar hafifçe titrer
   float fire = candle(u,vec2(.181,.54),1.)+candle(u,vec2(.355,.545),2.)+candle(u,vec2(.241,.725),3.)+candle(u,vec2(.818,.54),4.);
   c += raw*vec3(1.,.56,.22)*fire*.62*(1.-.55*uHush);
