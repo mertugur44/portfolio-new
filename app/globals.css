@@ -614,3 +614,44 @@ h2,
 .still-name h1 {
   font-size: 1.75rem;
 }
+
+/* 404: ışığı kısık müze duvarında boş bir çerçeve */
+.lost {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(1.75rem, 5svh, 3rem);
+  padding: 1.5rem;
+  background:
+    radial-gradient(ellipse 60% 65% at 50% 40%, rgb(12 9 6 / 0.5), rgb(8 6 4 / 0.9)),
+    url(/film/plaster-m.webp) center / cover;
+  text-align: center;
+  color: #efe4cb;
+}
+.lost-frame {
+  width: min(86vw, 92svh, 46rem);
+  aspect-ratio: 16 / 9;
+  background: url(/film/frame-m.webp) center / 100% 100%;
+  filter: brightness(0.72) drop-shadow(0 1.1rem 1.1rem rgb(0 0 0 / 0.6));
+}
+.lost-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5rem 4rem;
+}
+.lost-words :is(h1, h2) {
+  font-size: clamp(1.6rem, 4.4vw, 2.1rem);
+  line-height: 1.2;
+}
+.lost-words a {
+  display: inline-block;
+  padding: 0.75rem 1rem;
+  font-size: 1.1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.lost-words a:focus-visible {
+  outline: 2px solid #efe4cb;
+}

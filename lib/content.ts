@@ -8,14 +8,25 @@ export type Text = string | Record<Lang, string>;
 /** Metnin o dildeki hali. */
 export const say = (text: Text, lang: Lang) => (typeof text === 'string' ? text : text[lang]);
 
-/** Sekmenin adı, arama sonuçlarındaki açıklama. */
-export const META: { title: Text; description: Text } = {
+/** Sekmenin adı, arama sonuçlarındaki ve paylaşımdaki açıklama, paylaşım görselinin anlatımı. */
+export const META: { title: Text; description: Text; image: Text } = {
   title: { tr: 'Mert Uğur, Yazılım Mühendisi', en: 'Mert Uğur, Software Engineer' },
   description: {
-    tr: 'Mert Uğur, yazılım mühendisi. Kişisel portfolyo.',
-    en: 'Mert Uğur, software engineer. Personal portfolio.',
+    tr: 'Yazılım mühendisi Mert Uğur’un kaydırdıkça ilerleyen portfolyosu: deneyim, projeler, yetenekler, sertifikalar ve iletişim.',
+    en: 'The scroll-driven portfolio of software engineer Mert Uğur: experience, projects, skills, certificates and contact.',
+  },
+  image: {
+    tr: 'Müze duvarında altın çerçeveli bir Dünya tablosu; altında Mert Uğur, Yazılım Mühendisi yazıyor.',
+    en: 'A gold-framed painting of the Earth on a museum wall; beneath it, Mert Uğur, Software Engineer.',
   },
 };
+
+/** Olmayan bir adres açılınca görünen sayfa. */
+export const LOST = {
+  title: { tr: 'Sayfa bulunamadı | Mert Uğur', en: 'Page not found | Mert Uğur' },
+  line: { tr: 'Bu tablo burada değil', en: 'This painting isn’t here' },
+  back: { tr: 'Girişe dön', en: 'Back to the entrance' },
+} satisfies Record<string, Text>;
 
 /** Sahnelerin üstünde altın tozundan toplanan kısa hikâye yazıları, filmdeki sırasıyla (yerleri lib/film/story.ts'te). */
 export const STORY = {

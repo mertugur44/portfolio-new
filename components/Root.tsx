@@ -1,17 +1,28 @@
 import type { Metadata, Viewport } from 'next';
-import local from 'next/font/local';
 import type { ReactNode } from 'react';
-import { META, say, type Lang } from '@/lib/content';
+import { LANGS, META, say, type Lang } from '@/lib/content';
 import { EARLY } from '@/lib/film/assets';
-import { RECALL } from '@/lib/lang';
+import { pathOf, RECALL } from '@/lib/lang';
+import { SITE } from '@/lib/site';
+import { FONTS } from './fonts';
 import '@/app/globals.css';
 
-/** Başlıklar ve hikâye yazıları: IM Fell English. Üç font da Türkçe harfli birer alt kümedir, lisansları yanlarındadır. İlk kare beklemesin diye önceden istenmez. */
-const fell = local({ src: '../app/fonts/fell.woff2', variable: '--font-fell', preload: false, display: 'swap' });
-/** Diğer bütün yazılar: EB Garamond, orta kalınlıkta. Küçük harfleri alçaktır; size-adjust onu verilen ölçüde göze doğru boyda gösterir. */
-const garamond = local({ src: '../app/fonts/garamond.woff2', variable: '--font-garamond', display: 'swap', adjustFontFallback: false, declarations: [{ prop: 'size-adjust', value: '120%' }] });
+const LOCALE: Record<Lang, string> = { tr: 'tr_TR', en: 'en_US' };
 
-export const metadataIn = (lang: Lang): Metadata => ({ title: say(META.title, lang), description: say(META.description, lang) });
+export const metadataIn = (lang: Lang): Metadata => {
+  const title = say(META.title, lang);
+  const description = say(META.description, lang);
+  // görseller scripts/paylasim.mjs ile hazırlanır
+  const images = [{ url: `/paylasim-${lang}.jpg`, width: 1200, height: 630, alt: say(META.image, lang) }];
+  return {
+    metadataBase: new URL(SITE),
+    title,
+    description,
+    alternates: { canonical: pathOf(lang), languages: { ...Object.fromEntries(LANGS.map((l) => [l, pathOf(l)])), 'x-default': '/' } },
+    openGraph: { type: 'website', url: pathOf(lang), siteName: 'Mert Uğur', title, description, images, locale: LOCALE[lang], alternateLocale: LANGS.filter((l) => l !== lang).map((l) => LOCALE[l]) },
+    twitter: { card: 'summary_large_image', title, description, images },
+  };
+};
 
 export const viewport: Viewport = {
   themeColor: '#050404',
@@ -21,7 +32,7 @@ export const viewport: Viewport = {
 /** İki adresin (/ ve /en) ortak iskeleti; html lang daha sunucudan doğru gelsin diye her dilin kendi kök düzeni vardır. */
 export default function Root({ lang, children }: { lang: Lang; children: ReactNode }) {
   return (
-    <html lang={lang} className={`${fell.variable} ${garamond.variable}`}>
+    <html lang={lang} className={FONTS}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: lang === 'tr' ? `${RECALL}else ${EARLY}` : EARLY }} />
       </head>

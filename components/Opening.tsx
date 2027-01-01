@@ -259,9 +259,9 @@ export default function Opening({ lang, bar, stage, onSection }: Props) {
           shade(0, RISE);
           film.ahead = [];
           leap = { ...leap, stage: 'rise', at: ms };
-          // klavye ve ekran okuyucu da oradan sürer
+          // klavye ve ekran okuyucu da oradan sürer; menü bu arada yeniden açıldıysa odak onda kalır, yoksa kapanırdı
           const place = { deneyim: tags[0], projeler: tags[STATIONS.length], yetenekler: tags[SKILL_AT], iletisim: contact.current }[leap.to];
-          place?.focus({ preventScroll: true });
+          if (!bar.current?.querySelector('[aria-expanded="true"]')) place?.focus({ preventScroll: true });
         }
       } else if (leap.stage === 'rise') {
         // plaka, ekran yarı açılınca düşer

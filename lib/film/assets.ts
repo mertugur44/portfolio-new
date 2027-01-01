@@ -74,7 +74,10 @@ const NEEDED: Partial<Record<TexName, number[]>> = {
   certificates: sky(22, 23.3),
 };
 
-/** Geç inen görsel, sahnesine bu kadar (film saati) kala istenir: gezegen turunun ortası. */
+/**
+ * Geç inen görsel, sahnesine bu kadar (film saati) kala istenir: gezegen turunun ortası.
+ * Sayfa açılınca da yalnız bu kadar ilerinin görselleri iner (atölyeye kadar); kalanı ziyaretçi kaydırınca ya da menüyü açınca başlar.
+ */
 const LATE = 5;
 
 /** Açılış karesinin görselleri; bant genişliğini paylaşmasınlar diye yalnız bunlar koddan önce istenir. */
@@ -147,11 +150,12 @@ export async function loadTextures(
   now: () => number[],
   /** Ekran kartı hazır olunca çözülür; ondan önce gönderilen veri sayfayı bekletir. */
   open: Promise<void>,
-  /** late: geç inen bir görsel hazır; anı verilir. */
-  onChange: (done: number, total: number, late?: number) => void,
+  /** ready: bekleyen bir grup (açılıştakiler ya da hepsi) tamam. late: geç inen bir görsel hazır; anı verilir. */
+  onChange: (ready: boolean, late?: number) => void,
 ) {
   const entries = Object.entries(DEFS) as [TexName, Def][];
   const first = entries.filter(([, d]) => !d.late);
+  const near = first.filter(([name]) => far(name, 0) <= LATE).length;
   const full = new Set<TexName>();
   let done = 0;
   const gate = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -187,9 +191,9 @@ export async function loadTextures(
         tex[name].full = true;
         tex[name].rect = d.rect?.(tier) ?? [0, 0, 1, 1];
         if ('close' in src) src.close();
-        if (d.late) onChange(done, first.length, NEEDED[name]!.at(-1));
-        else onChange(++done, first.length);
-      } else onChange(done, first.length);
+        if (d.late) onChange(false, NEEDED[name]!.at(-1));
+        else onChange(++done === near || done === first.length);
+      } else onChange(false);
       await breathe();
     });
     return chain;
@@ -220,9 +224,15 @@ export async function loadTextures(
     if (!signal.aborted) await fetchOne(e);
   };
   const queue = [...first];
+  /** Ziyaretçi yola çıktı mı: kaydırdı ya da menüyü açtı. */
+  const moved = () => now().some((t) => t > 0.01);
   const worker = async () => {
     while (queue.length && !signal.aborted) {
       const next = queue.reduce((a, b) => (gap(b[0]) < gap(a[0]) ? b : a));
+      if (gap(next[0]) > LATE && !moved()) {
+        await new Promise((r) => setTimeout(r, 50));
+        continue;
+      }
       queue.splice(queue.indexOf(next), 1);
       await fetchOne(next);
     }

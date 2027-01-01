@@ -14,7 +14,7 @@ const SCREENS = screens(h);
 const shareAt = (t) => {
   let a = 0;
   let b = SCREENS;
-  for (let i = 0; i < 40; i++) clock((a + b) / 2) < t ? (a = (a + b) / 2) : (b = (a + b) / 2);
+  for (let i = 0; i < 40; i++) if (clock((a + b) / 2) < t) a = (a + b) / 2; else b = (a + b) / 2;
   return b / SCREENS;
 };
 const phone = w < 600;

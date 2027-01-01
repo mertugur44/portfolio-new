@@ -170,14 +170,14 @@ export class Film {
     this.tex = createTextures(gl);
     // indirme, gölgelendiriciler derlenirken arkada sürer
     let ready = false;
-    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => [Math.max(0, this.lastT), ...this.ahead], new Promise((go) => (this.go = go)), (done, total, late) => {
+    void loadTextures(gl, this.tex, opt.tier, this.abort.signal, () => [Math.max(0, this.lastT), ...this.ahead], new Promise((go) => (this.go = go)), (grouped, late) => {
       this.version++;
       if (late) return void this.warming.push(late);
       if (!ready && this.tex.frame.w > 200 && this.tex.earth.w > 200) {
         ready = true;
         opt.onReady?.();
       }
-      if (done === total) this.warming = [...WARM];
+      if (grouped) this.warming = [...WARM];
     }).catch(() => undefined);
     this.p = {
       earth: program(gl, S.EARTH),
@@ -330,7 +330,7 @@ export class Film {
     this.story.destroy();
   }
 
-  /** Isıtılmayı bekleyen anlar; önce gölgelendiriciler derlenince, sonra bütün görseller inince. */
+  /** Isıtılmayı bekleyen anlar; önce gölgelendiriciler derlenince, sonra açılışın ve kalan sahnelerin görselleri inince. */
   private warming = [...WARM];
   /** Henüz derlenmeye başlamamış gölgelendiriciler, sahnelerin sırasıyla. */
   private asleep: string[] = [];
@@ -1262,7 +1262,7 @@ export class Film {
     const inShop = t < ROOM ? ramp(t, 5.1, 5.4) : 0;
     const inRoom = t < ROOM ? 0 : 1 - ramp(t, DIVE, DIVE + 0.4);
     if (Math.max(inShop, inRoom) <= 0.001) return;
-    const { W, H, seeds, time } = this;
+    const { H, seeds, time } = this;
     const px = H / 900;
     const fr = (x: number) => x - Math.floor(x);
     if (inShop > 0) {

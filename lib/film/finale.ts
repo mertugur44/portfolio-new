@@ -166,7 +166,7 @@ export class Finale {
 
   /** Plakanın o an örttüğü yer, rafın sol üstüne göre CSS pikseli: logolar yalnız bunun dışında görünür. */
   get mask() {
-    const { x, y, h } = this.shelf;
+    const { x, h } = this.shelf;
     const ph = this.wall().ph / this.f.scale;
     const a = this.f.reduced ? Math.PI / 2 : this.swing.a;
     // dik sarkarken logolara değmez; kesim kalkar ki dokunma alanları tam kalsın
