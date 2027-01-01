@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { LANGS, LOST, META, say } from '../lib/content';
 import { pathOf } from '../lib/lang';
+import { LIVE } from '../lib/site';
 
 // Ekran boyuna bağlı olmayan denetimler: bir kez çalışması yeter.
 test.skip(({ isMobile }) => isMobile);
@@ -12,6 +13,8 @@ for (const lang of LANGS) {
     expect(await meta('description')).toBe(say(META.description, lang));
     expect(await meta('og:title')).toBe(say(META.title, lang));
     expect(await meta('twitter:card')).toBe('summary_large_image');
+    // alan adı yazılana kadar arama motorlarına kapalı
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(LIVE ? 0 : 1);
     for (const l of LANGS) await expect(page.locator(`link[rel="alternate"][hreflang="${l}"]`)).toHaveCount(1);
     const image = await request.get(new URL((await meta('og:image'))!).pathname);
     expect(image.headers()['content-type']).toBe('image/jpeg');
@@ -26,7 +29,9 @@ test('olmayan adres 404 verir ve girişe döndürür', async ({ page }) => {
 });
 
 test('robots ve sitemap', async ({ request }) => {
-  expect(await (await request.get('/robots.txt')).text()).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
+  expect(robots).toMatch(LIVE ? /User-Agent: \*\nAllow: \/\n/ : /User-Agent: \*\nDisallow: \/\n/);
   const map = await (await request.get('/sitemap.xml')).text();
   expect(map.match(/<loc>/g)).toHaveLength(LANGS.length);
 });

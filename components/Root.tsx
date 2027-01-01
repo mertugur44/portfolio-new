@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { LANGS, META, say, type Lang } from '@/lib/content';
 import { EARLY } from '@/lib/film/assets';
 import { pathOf, RECALL } from '@/lib/lang';
-import { SITE } from '@/lib/site';
+import { LIVE, SITE } from '@/lib/site';
 import { FONTS } from './fonts';
 import '@/app/globals.css';
 
@@ -18,6 +18,7 @@ export const metadataIn = (lang: Lang): Metadata => {
     metadataBase: new URL(SITE),
     title,
     description,
+    robots: LIVE ? undefined : { index: false, follow: false },
     alternates: { canonical: pathOf(lang), languages: { ...Object.fromEntries(LANGS.map((l) => [l, pathOf(l)])), 'x-default': '/' } },
     openGraph: { type: 'website', url: pathOf(lang), siteName: 'Mert Uğur', title, description, images, locale: LOCALE[lang], alternateLocale: LANGS.filter((l) => l !== lang).map((l) => LOCALE[l]) },
     twitter: { card: 'summary_large_image', title, description, images },
