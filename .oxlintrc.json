@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "nextjs", "jsx-a11y", "import", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "rules": {
+    // görseller önceden üç boyda hazırlanır, next/image kullanılmaz
+    "nextjs/no-img-element": "off",
+    // kök düzen kendi <head>'ini yazar
+    "nextjs/no-head-element": "off",
+    // üst bileşenden gelen ref'e yazmak ve WebGL yoksa yedek sayfaya geçmek bilerek yapılır
+    "react/immutability": "off",
+    "react/set-state-in-effect": "off",
+    // canvas'ın karşılığı olan bir etiket yok
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // menünün ok tuşları listenin tamamında dinlenir; düğmelerin kendisi zaten odaklanır
+    "jsx-a11y/no-noninteractive-element-interactions": "off"
+  },
+  "ignorePatterns": [".next", "next-env.d.ts", "test-results", "playwright-report"]
+}
